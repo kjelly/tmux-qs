@@ -144,3 +144,53 @@ func TestEinkWidthSettingRejectsInvalidValues(t *testing.T) {
 		}
 	}
 }
+
+func TestEinkWidthsAddCommaSeparatedWidths(t *testing.T) {
+	withTestTmuxServer(t)
+	for _, tc := range []struct {
+		name    string
+		args    []string
+		want    string
+		wantErr bool
+	}{
+		{name: "single", args: []string{"add", "140"}, want: "140,165,167"},
+		{name: "multiple", args: []string{"add", "150,140,160"}, want: "140,150,160,165,167"},
+		{name: "spaces and duplicates", args: []string{"add", " 150, 140,150,165 "}, want: "140,150,165,167"},
+		{name: "existing widths", args: []string{"add", "167,165"}, want: "165,167"},
+		{name: "empty", args: []string{"add", ""}, wantErr: true},
+		{name: "invalid member", args: []string{"add", "140,bad"}, wantErr: true},
+		{name: "zero", args: []string{"add", "140,0"}, wantErr: true},
+		{name: "negative", args: []string{"add", "140,-1"}, wantErr: true},
+		{name: "empty member", args: []string{"add", "140,,150"}, wantErr: true},
+		{name: "trailing comma", args: []string{"add", "140,"}, wantErr: true},
+		{name: "overflow", args: []string{"add", "140,999999999999999999999999"}, wantErr: true},
+		{name: "extra argument", args: []string{"add", "140", "150"}, wantErr: true},
+		{name: "remove still requires one width", args: []string{"remove", "165,167"}, wantErr: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if err := tmuxRun("set-option", "-g", "@eink-widths", "165,167"); err != nil {
+				t.Fatal(err)
+			}
+			var commandErr error
+			out := captureStdout(t, func() {
+				commandErr = runEinkWidthsCommand(tc.args)
+			})
+			if (commandErr != nil) != tc.wantErr {
+				t.Fatalf("eink %v error = %v, wantErr %v", tc.args, commandErr, tc.wantErr)
+			}
+			want := tc.want
+			wantOut := want + "\n"
+			if tc.wantErr {
+				want = "165,167"
+				wantOut = ""
+			}
+			got, err := tmuxRunOut("show-options", "-gv", "@eink-widths")
+			if err != nil || got != want {
+				t.Fatalf("@eink-widths=%q, %v; want %q", got, err, want)
+			}
+			if out != wantOut {
+				t.Errorf("output=%q; want %q", out, wantOut)
+			}
+		})
+	}
+}

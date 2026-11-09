@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"strconv"
 	"strings"
@@ -233,7 +234,7 @@ func runThemeSubcommand(args []string) (handled bool, err error) {
 	if len(args) == 2 && args[1] == "apply" {
 		return true, applyTmuxTheme()
 	}
-	return true, errors.New("usage: tmux-qs theme apply | tmux-qs eink [list|set WIDTHS|add [WIDTH]|remove [WIDTH]|reset]")
+	return true, errors.New("usage: tmux-qs theme apply | tmux-qs eink [list|set WIDTHS|add [WIDTHS]|remove [WIDTH]|reset]")
 }
 
 // runEinkWidthsCommand manages the global tmux option used by theme apply.
@@ -288,35 +289,38 @@ func runEinkWidthsCommand(args []string) error {
 		}
 	case "add", "remove":
 		if len(args) > 2 {
+			if args[0] == "add" {
+				return errors.New("usage: tmux-qs eink add [WIDTHS] (for example 140,150)")
+			}
 			return fmt.Errorf("usage: tmux-qs eink %s [WIDTH]", args[0])
 		}
-		width := 0
+		var widths map[int]struct{}
 		if len(args) == 1 {
-			var err error
-			width, err = currentTmuxClientWidth()
+			width, err := currentTmuxClientWidth()
 			if err != nil {
 				return fmt.Errorf("cannot determine current tmux client width: %w", err)
 			}
+			if width <= 0 {
+				return fmt.Errorf("invalid current tmux client width %d", width)
+			}
+			widths = map[int]struct{}{width: {}}
 		} else {
-			widths, err := parseEinkWidthSetting(args[1])
-			if err != nil || len(widths) != 1 {
-				return fmt.Errorf("%s requires one positive integer width", args[0])
+			var err error
+			widths, err = parseEinkWidthSetting(args[1])
+			if err != nil {
+				return err
 			}
-			for value := range widths {
-				width = value
+			if args[0] == "remove" && len(widths) != 1 {
+				return errors.New("remove requires one positive integer width")
 			}
 		}
-		if width <= 0 {
-			return fmt.Errorf("invalid current tmux client width %d", width)
-		}
-		next = make(map[int]struct{}, len(current)+1)
-		for value := range current {
-			next[value] = struct{}{}
-		}
+		next = maps.Clone(current)
 		if args[0] == "add" {
-			next[width] = struct{}{}
+			maps.Copy(next, widths)
 		} else {
-			delete(next, width)
+			for width := range widths {
+				delete(next, width)
+			}
 			if len(next) == 0 {
 				return errors.New("cannot remove the last e-ink width")
 			}
@@ -327,7 +331,7 @@ func runEinkWidthsCommand(args []string) error {
 		}
 		next = parseConfiguredEinkWidths(defaultEinkWidths)
 	default:
-		return errors.New("usage: tmux-qs eink [list|set WIDTHS|add [WIDTH]|remove [WIDTH]|reset]")
+		return errors.New("usage: tmux-qs eink [list|set WIDTHS|add [WIDTHS]|remove [WIDTH]|reset]")
 	}
 
 	return writeEinkWidths(next)

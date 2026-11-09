@@ -214,6 +214,7 @@ tmux-qs eink list             # 顯示目前設定
 tmux-qs eink set 167,165,140 # 完整取代設定
 tmux-qs eink add              # 加入目前 tmux client 寬度
 tmux-qs eink add 140          # 加入指定寬度
+tmux-qs eink add 140,150,160  # 加入多個寬度，以逗號分隔（自動去重）
 tmux-qs eink remove           # 移除目前 tmux client 寬度
 tmux-qs eink remove 140       # 移除指定寬度
 tmux-qs eink reset           # 回到 167,165
@@ -221,6 +222,8 @@ tmux-qs eink force           # 強制標記目前 tmux client 為 e-ink
 tmux-qs eink unforce         # 清除目前 tmux client 的強制標記
 tmux-qs eink status          # 顯示目前 client 是 forced 還是 auto
 ```
+
+`add` 的所有寬度都必須是正整數；若有任一無效值，整筆操作不會修改設定。
 
 ---
 

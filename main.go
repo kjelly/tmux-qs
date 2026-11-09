@@ -38,7 +38,8 @@ Commands:
                   Light is selected only when client_width matches @eink-widths.
   eink            Manage e-ink widths or the current client override.
                   With no arguments, only list widths; use add to register a width.
-	                  Use list, set WIDTHS, add [WIDTH], remove [WIDTH], reset,
+	                  Use list, set WIDTHS, add [WIDTHS], remove [WIDTH], reset,
+	                  WIDTHS is a comma-separated list (for example 140,150).
 	                  force, unforce, or status.
   agent-event      Receive a Codex or Claude hook event on stdin (agent-event codex|claude).
 
