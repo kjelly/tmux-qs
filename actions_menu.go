@@ -13,8 +13,8 @@ const (
 	actionsButton         = "[Actions]"
 	actionsConfirmButton  = "[Confirm]"
 	actionsCancelButton   = "[Cancel]"
-	actionsConfirmHint    = "  Confirm destructive action · [Confirm] [Cancel] · Enter confirm · Esc cancel"
-	actionsConfirmBtnLine = "  [Confirm]  [Cancel]"
+	actionsConfirmHint    = "  Confirm destructive action · ↑↓ choose · Enter / click run · Esc cancel"
+	killServerCommand     = "Tmux: Kill Server (Danger)"
 	actionsDestructiveHdr = "  ── Destructive ──"
 )
 
@@ -54,6 +54,53 @@ type actionsMenuState struct {
 	offset       int
 	confirmKill  bool
 	confirmLabel string
+	// confirmArmed is true while [Confirm] has the focus. A confirmation
+	// opens on [Cancel], so repeating the key that opened it destroys nothing.
+	confirmArmed bool
+	// confirmNote is the dim line under the question, if any.
+	confirmNote string
+	// confirmCommand is the Commands entry to run on confirm; "" kills sessions.
+	confirmCommand string
+}
+
+const killUndoNote = "Undo recreates layout and directories only; process state is lost."
+
+// actionsConfirmButtons lists the confirmation buttons top to bottom.
+var actionsConfirmButtons = []string{actionsCancelButton, actionsConfirmButton}
+
+// actionsConfirmButtonRow is the screen row of the first confirmation button.
+func (m model) actionsConfirmButtonRow() int {
+	if m.actionsMenu.confirmNote != "" {
+		return 5
+	}
+	return 4
+}
+
+// openCommandConfirm asks before running a destructive Commands entry.
+func (m model) openCommandConfirm(command, question string) (tea.Model, tea.Cmd) {
+	m.pushReturnFrame()
+	m.mode = modeActions
+	m.errText = ""
+	m.actionsMenu = actionsMenuState{
+		targetLabel:    command,
+		sourceLabel:    sourceDisplayName(m.src),
+		confirmKill:    true,
+		confirmLabel:   question,
+		confirmCommand: command,
+	}
+	return m, nil
+}
+
+// cancelActionsConfirm returns to the menu, or to the list when the
+// confirmation was opened without one.
+func (m model) cancelActionsConfirm() (tea.Model, tea.Cmd) {
+	m.errText = ""
+	if len(m.actionsMenu.items) == 0 {
+		return m, m.leaveActionsMenu()
+	}
+	m.actionsMenu.confirmKill = false
+	m.actionsMenu.confirmArmed = false
+	return m, nil
 }
 
 type actionsVisualRow struct {
@@ -380,16 +427,31 @@ func (m model) viewActionsMenu() string {
 		b.WriteString(m.styles.dim.Render(clamp.Render(actionsConfirmHint)) + "\n")
 		b.WriteString("\n")
 		b.WriteString(m.styles.warn.Render(clamp.Render("  "+glyph("⚠", "[!]")+" "+m.actionsMenu.confirmLabel)) + "\n")
-		b.WriteString(m.styles.dim.Render(clamp.Render("  Undo recreates layout and directories only; process state is lost.")) + "\n")
-		b.WriteString(m.styles.selected.Render(clamp.Render(actionsConfirmBtnLine)) + "\n")
-		bodyLines := 4
+		if m.actionsMenu.confirmNote != "" {
+			b.WriteString(m.styles.dim.Render(clamp.Render("  "+m.actionsMenu.confirmNote)) + "\n")
+		}
+		for _, label := range actionsConfirmButtons {
+			focused := m.actionsMenu.confirmArmed == (label == actionsConfirmButton)
+			switch {
+			case focused && label == actionsConfirmButton:
+				b.WriteString(m.styles.cursor.Render("> ") + m.styles.err.Render(label) + "\n")
+			case focused:
+				b.WriteString(m.styles.cursor.Render("> ") + m.styles.selected.Render(label) + "\n")
+			case label == actionsConfirmButton:
+				b.WriteString("  " + m.styles.warn.Render(label) + "\n")
+			default:
+				b.WriteString("  " + label + "\n")
+			}
+		}
+		// Rows after the hint: blank, question, optional note, buttons.
+		bodyLines := m.actionsConfirmButtonRow() - 2 + len(actionsConfirmButtons)
 		for i := bodyLines; i < m.actionsViewportHeight(); i++ {
 			b.WriteString("\n")
 		}
 		if m.errText != "" {
 			b.WriteString(m.styles.err.Render(clamp.Render(glyph("✗", "[ERROR]") + " " + m.errText)))
 		} else {
-			b.WriteString(m.styles.dim.Render(clamp.Render("  Enter / click [Confirm] to kill · Esc / click [Cancel] to keep")))
+			b.WriteString(m.styles.dim.Render(clamp.Render("  Starts on [Cancel] · move to [Confirm], then Enter · Esc keeps everything")))
 		}
 		return b.String()
 	}
@@ -457,10 +519,15 @@ func (m model) handleActionsKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	if m.actionsMenu.confirmKill {
 		switch m.remapKey(msg.String()) {
 		case "esc":
-			m.actionsMenu.confirmKill = false
-			m.errText = ""
+			return m.cancelActionsConfirm()
+		case "up", "down", "left", "right", "tab", "shift+tab", "ctrl+p", "ctrl+n", "ctrl+k", "ctrl+j", "alt+p", "alt+n":
+			// Two buttons: every move key switches between them.
+			m.actionsMenu.confirmArmed = !m.actionsMenu.confirmArmed
 			return m, nil
 		case "enter":
+			if !m.actionsMenu.confirmArmed {
+				return m.cancelActionsConfirm()
+			}
 			return m.confirmActionsKill()
 		default:
 			return m, nil
@@ -503,24 +570,18 @@ func (m model) handleActionsMouse(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 		if msg.Button != tea.MouseButtonLeft || msg.Action != tea.MouseActionPress {
 			return m, nil
 		}
-		var line string
-		switch msg.Y {
-		case 1:
-			line = actionsConfirmHint
-		case 5:
-			line = actionsConfirmBtnLine
-		default:
+		idx := msg.Y - m.actionsConfirmButtonRow()
+		if idx < 0 || idx >= len(actionsConfirmButtons) {
 			return m, nil
 		}
-		if actionsButtonHit(line, actionsConfirmButton, msg.X) {
+		label := actionsConfirmButtons[idx]
+		if !actionsButtonHit("  "+label, label, msg.X) {
+			return m, nil
+		}
+		if label == actionsConfirmButton {
 			return m.confirmActionsKill()
 		}
-		if actionsButtonHit(line, actionsCancelButton, msg.X) {
-			m.actionsMenu.confirmKill = false
-			m.errText = ""
-			return m, nil
-		}
-		return m, nil
+		return m.cancelActionsConfirm()
 	}
 	switch msg.Button {
 	case tea.MouseButtonWheelUp:
@@ -559,6 +620,8 @@ func (m model) triggerActionsMenuItem(idx int) (tea.Model, tea.Cmd) {
 	}
 	if item.id == actionItemKill {
 		m.actionsMenu.confirmKill = true
+		m.actionsMenu.confirmArmed = false
+		m.actionsMenu.confirmNote = killUndoNote
 		if len(m.marked) > 0 {
 			m.actionsMenu.confirmLabel = fmt.Sprintf("Kill %d marked session(s)?", len(m.marked))
 		} else {
@@ -623,6 +686,11 @@ func (m model) actionsKillTargets() []string {
 }
 
 func (m model) confirmActionsKill() (tea.Model, tea.Cmd) {
+	if command := m.actionsMenu.confirmCommand; command != "" {
+		m.leaveActionsMenu()
+		m.resultCommand = command
+		return m, tea.Quit
+	}
 	names := m.actionsKillTargets()
 	m.leaveActionsMenu()
 	return m.executeKillSessions(names, len(m.marked) > 0)

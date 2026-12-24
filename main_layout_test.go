@@ -393,3 +393,28 @@ func TestEmptySearchOffersClearAndCreate(t *testing.T) {
 		t.Fatalf("load failure looks like an empty list:\n%s", view)
 	}
 }
+
+func TestWheelOverPreviewScrollsPreviewNotList(t *testing.T) {
+	m := newLayoutTestModel(t, 102, 12)
+	lines := make([]string, 40)
+	for i := range lines {
+		lines[i] = "row"
+	}
+	m.previewEntry, m.previewContent = "api", strings.Join(lines, "\n")
+	wheel := func(m model, x int, button tea.MouseButton) model {
+		next, _ := m.handleMouse(tea.MouseMsg{X: x, Y: m.listStartRow() + 2, Button: button, Action: tea.MouseActionPress})
+		return next.(model)
+	}
+	over := m.listWidth() + 5
+	down := wheel(m, over, tea.MouseButtonWheelDown)
+	if down.cursor != m.cursor || down.previewOffset != previewWheelLines {
+		t.Fatalf("wheel over preview: cursor %d→%d, offset %d", m.cursor, down.cursor, down.previewOffset)
+	}
+	if up := wheel(down, over, tea.MouseButtonWheelUp); up.cursor != m.cursor || up.previewOffset != 0 {
+		t.Fatalf("wheel up over preview: cursor %d, offset %d", up.cursor, up.previewOffset)
+	}
+	// Over the list the wheel still moves the cursor and leaves the preview alone.
+	if list := wheel(m, 4, tea.MouseButtonWheelDown); list.cursor != m.cursor+1 || list.previewOffset != 0 {
+		t.Fatalf("wheel over list: cursor %d, offset %d", list.cursor, list.previewOffset)
+	}
+}

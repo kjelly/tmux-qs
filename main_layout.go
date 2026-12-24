@@ -220,7 +220,7 @@ func (m model) keyHints() []string {
 		hints = append(hints, enter)
 	}
 	hints = append(hints, search)
-	if len(m.returnStack) > 0 {
+	if len(m.returnStack) > 0 || !m.atHomeSource() {
 		hints = append(hints, "Esc back")
 	}
 	hints = append(hints, m.fixedHint("?", "help"))

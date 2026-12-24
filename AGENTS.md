@@ -12,7 +12,7 @@
 | 左搖桿左／右 | `Left`／`Right` | 送出左右方向鍵；在目標 pane 或其他終端程式中使用 |
 | 右搖桿移動 | 滑鼠游標移動 | 移動終端滑鼠游標 |
 | 滑鼠左鍵 | Mouse left press | 選取清單列 |
-| 滑鼠滾輪上／下 | Wheel up／down | 上下移動清單 |
+| 滑鼠滾輪上／下 | Wheel up／down | 上下移動清單；游標在預覽欄上時捲動預覽 |
 | X | `Backspace` | 刪除輸入框前一個字元 |
 | Y | `Space` | 開啟 snippet；在 snippet 清單中送出並保持清單開啟 |
 | A | `Enter` | 連線、確認或送出 snippet 並關閉清單 |
@@ -21,7 +21,7 @@
 
 右搖桿與滑鼠按鍵不能被新的功能重新解讀；它們必須維持通用滑鼠操作。新增手把流程應優先使用既有的 `Space`、`Enter`、`Esc`、`Tab` 事件。
 
-頁首的 `[Actions]` 是手把操作選取工作區的入口：滑鼠左鍵點選開啟選單，以左搖桿上／下或滾輪移動，A（`Enter`）執行、B（`Esc`）返回；刪除類動作在獨立分區並需確認。
+頁首的 `[Actions]` 是手把操作選取工作區的入口：滑鼠左鍵點選開啟選單，以左搖桿上／下或滾輪移動，A（`Enter`）執行、B（`Esc`）返回；刪除類動作在獨立分區並需確認。確認畫面（含 Commands 的 `Tmux: Kill Server (Danger)`）預設停在 `[Cancel]`，需以左搖桿上／下移到 `[Confirm]` 再按 A，或直接點選按鈕；連按 A 不會刪除任何東西。
 
 ## 鍵盤友善操作
 
@@ -30,7 +30,7 @@
 - `↑`／`↓` 或 `Ctrl-n`／`Ctrl-p`：移動游標。
 - `Tab`：切換 session／window／pane 視圖。
 - `Enter`：連線到選取項目；在 snippet 清單中送出並關閉。
-- `Esc`：逐層返回並恢復上一層的搜尋、游標與預覽位置；在最外層才離開。
+- `Esc`：逐層返回並恢復上一層的搜尋、游標與預覽位置；在最外層才離開。最外層是啟動時的清單（`Sessions`／`All` 視為同一個）；從其他 source tab 按 `Esc` 會先回到該清單，避免手把連按 B 直接關閉 picker。
 - `Space`：開啟目前工作區的 snippets；在 snippet 清單中送出並保留清單。
 - `Ctrl-s`：對選取的 session／pane 開啟 snippets。
 - `Alt-Enter`：開啟固定目標 pane 的傳送編輯器；編輯器內 `Enter` 送出文字並按 Enter，`Alt-Enter` 只送入文字，`Esc` 取消。

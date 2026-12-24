@@ -834,7 +834,7 @@ func loadCommands() ([]string, error) {
 		"Tmux: Detach Client",
 		"Tmux: Detach Other Clients",
 		"Tmux: Reload Tmux Config",
-		"Tmux: Kill Server (Danger)",
+		killServerCommand,
 	}
 	if einkCreateCommandAvailable(currentSessionName()) {
 		// Creating the pair is only meaningful from the base session. In
