@@ -28,6 +28,10 @@ func sanitizeSessionName(name string) string {
 // with a sanitized user-provided name (or an auto-generated one if empty)
 // and emits a switchedMsg so the caller connects to it.
 func newSessionCmd(name string) tea.Cmd {
+	return newSessionCmdOn(name, getTmuxServer())
+}
+
+func newSessionCmdOn(name string, server tmuxServerSpec) tea.Cmd {
 	return func() tea.Msg {
 		name = sanitizeSessionName(name)
 		if name == "" {
@@ -38,7 +42,7 @@ func newSessionCmd(name string) tea.Cmd {
 			if i > 0 {
 				candidate = fmt.Sprintf("%s-%d", name, i)
 			}
-			if err := tmuxRun("new-session", "-d", "-s", candidate); err == nil {
+			if err := tmuxRunOn(server, "new-session", "-d", "-s", candidate); err == nil {
 				return switchedMsg{path: candidate}
 			}
 		}
@@ -61,7 +65,7 @@ type sessionRenamedMsg struct {
 
 func renameSessionCmdOn(oldName, newName string, server tmuxServerSpec) tea.Cmd {
 	return func() tea.Msg {
-		if err := tmuxRunOn(server, "rename-session", "-t", oldName, newName); err != nil {
+		if err := tmuxRunOn(server, "rename-session", "-t", "="+oldName, newName); err != nil {
 			return uiErrMsg{err}
 		}
 		// Keep a note attached to the workspace when the user renames its

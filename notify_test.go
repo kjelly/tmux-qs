@@ -71,9 +71,9 @@ func TestWatchMsgNoNotifyWhenStable(t *testing.T) {
 	}
 }
 
-// TestAltEnterSendsKeysToSession verifies Alt-Enter sends the input
-// box text to the selected session via tmux send-keys, then clears
-// the input.
+// TestAltEnterSendsKeysToSession verifies Alt-Enter opens the Send editor
+// pinned to the selected session, sends the entered text, and restores
+// the picker when confirmed.
 func TestAltEnterSendsKeysToSession(t *testing.T) {
 	withTestTmuxServer(t)
 	const session = "qs-sendkeys-test"
@@ -85,27 +85,63 @@ func TestAltEnterSendsKeysToSession(t *testing.T) {
 	m.items = []string{session}
 	m.sessionPaths = map[string]string{session: "/tmp"}
 	m.filtered = []int{0}
-	m.input.SetValue("hello world")
+	m.input.SetValue("")
 
+	// Open the Send editor with Alt-Enter.
 	updated, _ := m.Update(tea.KeyMsg{Type: tea.KeyEnter, Alt: true})
 	m2 := updated.(model)
-	if got := m2.input.Value(); got != "" {
-		t.Errorf("input should be cleared after send, got %q", got)
+	if m2.mode != modeActionInput || m2.actionKind != actionSend {
+		t.Fatalf("expected modeActionInput/actionSend, got mode=%v kind=%v err=%q", m2.mode, m2.actionKind, m2.errText)
+	}
+	if m2.actionTarget.session != session {
+		t.Fatalf("pinned session = %q, want %q", m2.actionTarget.session, session)
+	}
+
+	// Typing text with spaces goes into the Send editor, leaving list search untouched.
+	m2.actionInput.SetValue("hello world")
+	updated, cmd := m2.Update(tea.KeyMsg{Type: tea.KeyEnter, Alt: true})
+	m3 := updated.(model)
+	if cmd == nil {
+		t.Fatal("expected send cmd from Alt-Enter in Send editor")
+	}
+	updated, _ = m3.Update(cmd())
+	m4 := updated.(model)
+	if m4.mode != modeList {
+		t.Fatalf("expected return to modeList after send, got %v (err=%q)", m4.mode, m4.errText)
+	}
+	if got := m4.input.Value(); got != "" {
+		t.Errorf("search input should remain empty, got %q", got)
+	}
+	if m4.actionInput.Value() != "" {
+		t.Errorf("actionInput should be cleared after send, got %q", m4.actionInput.Value())
 	}
 }
 
-// TestAltEnterEmptyTextErrors verifies empty input box surfaces an
-// error and does not call send-keys.
+// TestAltEnterEmptyTextErrors verifies confirming an empty Send editor
+// surfaces an error and keeps the editor open.
 func TestAltEnterEmptyTextErrors(t *testing.T) {
-	withCleanCacheEnv(t)
+	withTestTmuxServer(t)
+	const session = "qs-sendkeys-empty"
+	if err := tmuxRun("new-session", "-d", "-s", session); err != nil {
+		t.Fatalf("cannot create test session: %v", err)
+	}
 	m := newModel()
-	m.items = []string{"work"}
-	m.sessionPaths = map[string]string{"work": "/tmp"}
+	m.items = []string{session}
+	m.sessionPaths = map[string]string{session: "/tmp"}
 	m.filtered = []int{0}
 	m.input.SetValue("")
+
 	updated, _ := m.Update(tea.KeyMsg{Type: tea.KeyEnter, Alt: true})
 	m2 := updated.(model)
-	if m2.errText != "type a prompt first" {
-		t.Errorf("errText = %q, want %q", m2.errText, "type a prompt first")
+	if m2.mode != modeActionInput || m2.actionKind != actionSend {
+		t.Fatalf("expected Send editor to open, got mode=%v err=%q", m2.mode, m2.errText)
+	}
+	updated, _ = m2.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	m3 := updated.(model)
+	if m3.errText != "type a prompt first" {
+		t.Errorf("errText = %q, want %q", m3.errText, "type a prompt first")
+	}
+	if m3.mode != modeActionInput {
+		t.Errorf("expected to stay in modeActionInput, got %v", m3.mode)
 	}
 }

@@ -282,6 +282,9 @@ func (m model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	if m.mode == modeSessionNote {
 		return m.handleSessionNoteKey(msg)
 	}
+	if m.mode == modeActionInput {
+		return m.handleActionInputKey(msg)
+	}
 	// Snippets send directly from their list: Enter sends and closes, while
 	// Space sends and keeps the list open for repeated inputs.
 	if m.mode == modeSnippetSelect {
@@ -619,11 +622,7 @@ func (m model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 
 	case "alt+m":
 		if m.mode == modeList {
-			name := strings.TrimSpace(m.input.Value())
-			if name != "" {
-				m.recordInput(name)
-			}
-			return m, newSessionCmd(name)
+			return m.openNewSessionAction()
 		}
 		return m, nil
 
@@ -674,48 +673,11 @@ func (m model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return m.choose()
 
 	case "alt+enter":
-		// Send the current input box text to the selected session via
-		// `tmux send-keys`, then clear the input. Useful for "drop a
-		// prompt to the agent without leaving the picker" (e.g. type
-		// "/continue" and tap Alt-Enter). When the session has a
-		// waiting agent pane, target that pane directly — the session
-		// default would land on the active pane, which is not
-		// necessarily where the agent is blocked.
+		// Open the dedicated Send editor pinned to the selected target
+		// (or last selected target when the search matched 0 rows,
+		// prefilling the typed query for compatibility).
 		if m.mode == modeList {
-			if sel, ok := m.selected(); ok {
-				text := m.input.Value()
-				if text == "" {
-					m.errText = "type a prompt first"
-					return m, nil
-				}
-				bare, label, server := m.tmuxContextForEntry(sel)
-				dest, err := resolvePaneTargetOn(bare, server)
-				if err != nil {
-					m.errText = "cannot resolve target pane"
-					return m, nil
-				}
-				// A selected pane row always wins. For a session row, retain
-				// the existing waiting-agent preference.
-				if label == "" && !hasPaneEnvelope(sel) {
-					for _, wp := range m.waiting.panes {
-						if wp.session == dest.session {
-							if exact, err := resolvePaneTargetOn(wp.paneID, server); err == nil {
-								dest = exact
-							}
-							break
-						}
-					}
-				}
-				if err := sendTextToPaneOn(dest.server, dest.paneID, text, false); err != nil {
-					m.errText = "send failed"
-					return m, nil
-				}
-				m.recordInput(text)
-				if isAgentCommand(dest.command, m.watchOpt) {
-					appendScopedPromptHistory(dest.path, dest.command, text)
-				}
-				m.input.SetValue("")
-			}
+			return m.openSendAction()
 		}
 		return m, nil
 
@@ -730,20 +692,10 @@ func (m model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	case "alt+r":
 		return m.reload(srcZoxideRoot)
 	case "ctrl+r":
-		// Rename the selected session. The new name is taken from
-		// the current input box (so the user types the new name
-		// before pressing Ctrl-r). Session name entries only.
+		// Open the dedicated Rename editor pinned to the selected session
+		// (or last selected target when the search matched 0 rows).
 		if m.mode == modeList {
-			if sel, ok := m.selected(); ok {
-				newName := strings.TrimSpace(m.input.Value())
-				if newName == "" {
-					m.errText = "type a new name first"
-					return m, nil
-				}
-				m.recordInput(newName)
-				bare, _, server := tmuxTargetContext(sel, "")
-				return m, renameSessionCmdOn(bare, newName, server)
-			}
+			return m.openRenameAction()
 		}
 		return m, nil
 	case "ctrl+e":
@@ -961,6 +913,9 @@ func (m model) handleHelpMouse(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 func (m model) handleMouse(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 	if m.mode == modeHelp {
 		return m.handleHelpMouse(msg)
+	}
+	if m.mode == modeActionInput || m.mode == modeSessionNote {
+		return m, nil
 	}
 	if m.mode == modeList && m.src == srcLoopSessions {
 		if m.loopCleanup.running {

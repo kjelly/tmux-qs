@@ -211,31 +211,35 @@ func TestJumpToSessionNoSessions(t *testing.T) {
 	}
 }
 
-// TestAltMCreatesNewSession verifies the key handler returns a
-// non-nil cmd that, when run, produces a switchedMsg.
+// TestAltMCreatesNewSession verifies Alt-m opens the independent New session
+// editor and confirming it creates a session and emits switchedMsg.
 func TestAltMCreatesNewSession(t *testing.T) {
 	withTestTmuxServer(t)
 
 	m := newModel()
 	m.items = []string{"anything"}
 	m.filtered = []int{0}
-	_, cmd := m.handleKey(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'m'}, Alt: true})
+	updated, _ := m.handleKey(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'m'}, Alt: true})
+	m2 := updated.(model)
+	if m2.mode != modeActionInput || m2.actionKind != actionNewSession {
+		t.Fatalf("alt+m should open New session editor, got mode=%v kind=%v", m2.mode, m2.actionKind)
+	}
+	_, cmd := m2.handleKey(tea.KeyMsg{Type: tea.KeyEnter})
 	if cmd == nil {
-		t.Fatal("alt+m should return a non-nil cmd")
+		t.Fatal("Enter in New session editor should return a non-nil cmd")
 	}
 	msg := cmd()
 	switched, ok := msg.(switchedMsg)
 	if !ok {
-		t.Fatalf("alt+m should produce switchedMsg, got %T", msg)
+		t.Fatalf("new session cmd should produce switchedMsg, got %T", msg)
 	}
 	if !startsWith(switched.path, "qs-") {
 		t.Errorf("new session name should start with qs-, got %q", switched.path)
 	}
 }
 
-// TestCtrlRRenamesSession verifies rename returns a cmd that, on
-// success, returns nil (no UI update needed) and on failure returns
-// a uiErrMsg.
+// TestCtrlRRenamesSession verifies Ctrl-r opens the Rename editor pinned to
+// the selected session and confirming it renames the session cleanly.
 func TestCtrlRRenamesSession(t *testing.T) {
 	withTestTmuxServer(t)
 	if err := tmuxRun("new-session", "-d", "-s", "qs-rename-src"); err != nil {
@@ -245,17 +249,29 @@ func TestCtrlRRenamesSession(t *testing.T) {
 	m := newModel()
 	m.items = []string{"qs-rename-src"}
 	m.filtered = []int{0}
-	m.input.SetValue("qs-rename-dst")
-	_, cmd := m.handleKey(tea.KeyMsg{Type: tea.KeyCtrlR})
+	updated, _ := m.handleKey(tea.KeyMsg{Type: tea.KeyCtrlR})
+	m2 := updated.(model)
+	if m2.mode != modeActionInput || m2.actionKind != actionRename {
+		t.Fatalf("ctrl+r should open Rename editor, got mode=%v kind=%v err=%q", m2.mode, m2.actionKind, m2.errText)
+	}
+	m2.actionInput.SetValue("qs-rename-dst")
+	updated, cmd := m2.handleKey(tea.KeyMsg{Type: tea.KeyEnter})
 	if cmd == nil {
-		t.Fatal("ctrl+r should return a non-nil cmd")
+		t.Fatal("Enter in Rename editor should return a non-nil cmd")
 	}
 	msg := cmd()
-	if msg != nil {
-		if errMsg, ok := msg.(uiErrMsg); ok {
-			t.Fatalf("ctrl+r should succeed, got uiErrMsg: %v", errMsg.err)
-		}
-		t.Fatalf("ctrl+r should return nil on success, got %T: %+v", msg, msg)
+	done, ok := msg.(actionRenameDoneMsg)
+	if !ok {
+		t.Fatalf("rename cmd should return actionRenameDoneMsg, got %T: %+v", msg, msg)
+	}
+	if done.err != nil {
+		t.Fatalf("ctrl+r should succeed, got error: %v", done.err)
+	}
+	m3 := updated.(model)
+	updated, _ = m3.Update(done)
+	m4 := updated.(model)
+	if m4.mode != modeList {
+		t.Errorf("expected return to modeList after rename, got %v", m4.mode)
 	}
 	// Verify the rename actually happened.
 	out, _ := tmuxRunOut("list-sessions", "-F", "#{session_name}")
@@ -264,19 +280,29 @@ func TestCtrlRRenamesSession(t *testing.T) {
 	}
 }
 
-// TestCtrlREmptyNameErrors verifies that ctrl+r with no input text
+// TestCtrlREmptyNameErrors verifies that confirming an empty Rename editor
 // surfaces a "type a new name first" error instead of calling tmux.
 func TestCtrlREmptyNameErrors(t *testing.T) {
-	withCleanCacheEnv(t)
+	withTestTmuxServer(t)
+	if err := tmuxRun("new-session", "-d", "-s", "work"); err != nil {
+		t.Fatalf("cannot create session: %v", err)
+	}
 	m := newModel()
 	m.items = []string{"work"}
 	m.sessionPaths = map[string]string{"work": "/home/u/work"}
 	m.filtered = []int{0}
-	m.input.SetValue("")
 	updated, _ := m.handleKey(tea.KeyMsg{Type: tea.KeyCtrlR})
 	m2 := updated.(model)
-	if m2.errText != "type a new name first" {
-		t.Errorf("errText = %q, want %q", m2.errText, "type a new name first")
+	if m2.mode != modeActionInput || m2.actionKind != actionRename {
+		t.Fatalf("expected Rename editor to open, got mode=%v err=%q", m2.mode, m2.errText)
+	}
+	updated, _ = m2.handleKey(tea.KeyMsg{Type: tea.KeyEnter})
+	m3 := updated.(model)
+	if m3.errText != "type a new name first" {
+		t.Errorf("errText = %q, want %q", m3.errText, "type a new name first")
+	}
+	if m3.mode != modeActionInput {
+		t.Errorf("expected to stay in modeActionInput, got %v", m3.mode)
 	}
 }
 
