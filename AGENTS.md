@@ -17,7 +17,7 @@
 | Y | `Space` | 開啟 snippet；在 snippet 清單中送出並保持清單開啟 |
 | A | `Enter` | 連線、確認或送出 snippet 並關閉清單 |
 | B | `Esc` | 返回上一層或離開 TUI |
-| 額外按鍵 | `Tab` | 在 session 清單與 window／pane 清單間切換 |
+| 額外按鍵 | `Tab` | 在 session 清單與 window／pane 清單間切換；在 snippet 清單中循環切換分類 |
 
 右搖桿與滑鼠按鍵不能被新的功能重新解讀；它們必須維持通用滑鼠操作。新增手把流程應優先使用既有的 `Space`、`Enter`、`Esc`、`Tab` 事件。
 
@@ -47,7 +47,7 @@ snippet 清單是手把操作 Agent 的主要入口：
 - 清單依目標狀態（shell／執行中 Agent／等待中 Agent／等待批准）安排順序；Favorite 項目排在內建狀態動作之前，並依使用次數遞減排序，同頻率維持設定檔順序。
 - 目標等待批准時，第一項是不送出任何按鍵的 `Review approval request`；`y`、`allow`、`Enter` 等高風險項目移到後段，必須明確移動游標選取才會送出。
 - 從一般 session 列開啟，且目前工作區與游標選取目標不同時，清單顯示 `Target: Current · Selected` 切換列，可用滑鼠左鍵或 `Ctrl-s` 切換；從明確的 pane 列開啟則固定操作該 pane。
-- `[`／`]` 或滑鼠左鍵切換 snippet 分類。
+- `Tab`（手把額外按鍵）／`Shift-Tab`、`[`／`]` 或滑鼠左鍵切換 snippet 分類；在 snippet 清單中 `Tab` 不移動游標。
 - 內建 Agent 動作包括 `Continue`、`Review changes`、`Run tests`、`Explain status`、`Inspect error`。
 - 這些 prompt 會自動送出 Enter，無需螢幕鍵盤。
 - 最近使用且不重複的 prompt 會顯示為 `Recent: ...`，可直接重送。
