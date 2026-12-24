@@ -544,6 +544,11 @@ func findFiles(dir string) ([]string, error) {
 	maxFiles := 1000
 	err := filepath.WalkDir(dir, func(path string, d os.DirEntry, err error) error {
 		if err != nil {
+			// An unreadable root is a failed load; unreadable
+			// descendants are just skipped.
+			if path == dir {
+				return err
+			}
 			return nil
 		}
 		if len(files) >= maxFiles {

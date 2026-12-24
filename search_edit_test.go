@@ -2,6 +2,7 @@ package main
 
 import (
 	"errors"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -393,16 +394,26 @@ func TestNoMatchesVsLoadFailure(t *testing.T) {
 		t.Fatalf("itemsMsg should clear errText, got %q", m.errText)
 	}
 
-	// 4. viewErrMsg on srcFiles marks loadFailed and shows "Load failed" instead of "No matches".
+	// 4. A failed Files load shows "Load failed" instead of "No matches".
 	fm := newSearchEditTestModel()
 	fm.src = srcFiles
 	fm.loadGeneration = 2
 	fm.input.SetValue("missing")
-	next, _ = fm.Update(viewErrMsg{generation: 2, err: errors.New("permission denied")})
+	next, _ = fm.Update(loadFilesCmd(filepath.Join(t.TempDir(), "gone"), 2)())
 	fm = next.(model)
 	filesView := fm.View()
-	if !fm.loadFailed || !strings.Contains(filesView, "Load failed: permission denied") || strings.Contains(filesView, "No matches") {
-		t.Fatalf("srcFiles viewErrMsg wrong state/view: loadFailed=%v\n%s", fm.loadFailed, filesView)
+	if !fm.loadFailed || !strings.Contains(filesView, "Load failed: ") || strings.Contains(filesView, "No matches") {
+		t.Fatalf("failed Files load wrong state/view: loadFailed=%v\n%s", fm.loadFailed, filesView)
+	}
+
+	// An unrelated view error raised from Files keeps the loaded list.
+	om := newSearchEditTestModel()
+	om.src = srcFiles
+	om.loadGeneration = 4
+	next, _ = om.Update(viewErrMsg{generation: 4, err: errors.New("no windows for this session")})
+	om = next.(model)
+	if om.loadFailed || len(om.items) == 0 || len(om.filtered) == 0 {
+		t.Fatalf("unrelated viewErrMsg must keep Files list: loadFailed=%v items=%d", om.loadFailed, len(om.items))
 	}
 
 	// 5. viewErrMsg on srcDefault keeps items and does not set loadFailed.
@@ -413,5 +424,18 @@ func TestNoMatchesVsLoadFailure(t *testing.T) {
 	dm = next.(model)
 	if dm.loadFailed || len(dm.items) == 0 || !strings.Contains(dm.errText, "not a git repository") {
 		t.Fatalf("srcDefault viewErrMsg should keep items: loadFailed=%v items=%d err=%q", dm.loadFailed, len(dm.items), dm.errText)
+	}
+}
+
+func TestSearchEditKeepsCleanupHeaderButtonsVisible(t *testing.T) {
+	for src, header := range map[sourceKind]string{srcCleanup: cleanupSessionsHeader, srcLoopSessions: loopSessionsHeader} {
+		m := newSearchEditTestModel()
+		m.src = src
+		m.width = 200
+		m = enterSearchEdit(m)
+		view := m.View()
+		if !strings.Contains(view, header) || !strings.Contains(view, "-- SEARCH --") {
+			t.Fatalf("source %v search-edit must keep its clickable header and show the indicator:\n%s", src, view)
+		}
 	}
 }

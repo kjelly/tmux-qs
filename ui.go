@@ -1250,13 +1250,6 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		m.loading = false
 		m.errText = msg.err.Error()
-		if m.src == srcFiles {
-			m.loadFailed = true
-			m.items = nil
-			m.filtered = nil
-			m.cursor = 0
-			m.offset = 0
-		}
 		return m, nil
 
 	case copyDoneMsg:
@@ -3009,7 +3002,7 @@ func loadFilesCmd(dir string, generation uint64) tea.Cmd {
 	return func() tea.Msg {
 		files, err := findFiles(dir)
 		if err != nil {
-			return viewErrMsg{generation: generation, err: err}
+			return loadErrMsg{generation: generation, err: err}
 		}
 		return filesMsg{generation: generation, dir: dir, files: files}
 	}

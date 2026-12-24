@@ -56,7 +56,7 @@ func (m model) View() string {
 	}
 	headerLine := header
 	if m.mode == modeList {
-		if m.searchEdit {
+		if m.searchEdit && m.src != srcCleanup && m.src != srcLoopSessions {
 			headerLine = "  Search: Space inserts space · ↑/↓ move · Enter select · Esc exit search"
 			headerLine = lipgloss.NewStyle().MaxWidth(max(1, m.width)).Render(headerLine)
 		} else {
