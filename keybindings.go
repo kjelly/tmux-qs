@@ -258,6 +258,9 @@ func (q fuzzyQuery) sessionBonus(rawItem string, engine *fuzzyEngine) int {
 // one place makes it easy to audit the keymap and to keep helpText in
 // help.go in sync.
 func (m model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
+	if m.mode == modeHelp {
+		return m.handleHelpKey(msg)
+	}
 	if m.mode == modeList && m.src == srcLoopSessions {
 		key := m.remapKey(msg.String())
 		if m.vimMode == vimNormal && msg.String() == "d" {
@@ -377,7 +380,7 @@ func (m model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			m.refilter()
 			return m, nil
 		}
-		if m.mode == modeBranch || m.mode == modeHelp {
+		if m.mode == modeBranch {
 			m.mode = modeList
 			m.errText = ""
 			m.refilter()
@@ -386,12 +389,8 @@ func (m model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return m, tea.Quit
 
 	case "?":
-		// Toggle help overlay.
-		if m.mode == modeHelp {
-			m.mode = modeList
-		} else {
-			m.mode = modeHelp
-		}
+		// Open help overlay (closing is handled in handleHelpKey).
+		m.openHelp()
 		return m, nil
 
 	case "ctrl+up":
@@ -885,7 +884,50 @@ func (m model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 // Scroll-wheel events (encoded as MouseButtonWheelUp/...) are mapped
 // to up/down moves. Middle-click is ignored (terminal compatibility
 // — many terminals send middle-click as paste).
+func (m model) handleHelpKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
+	switch m.remapKey(msg.String()) {
+	case "ctrl+c":
+		return m, tea.Quit
+	case "esc", "?":
+		m.closeHelp()
+		return m, nil
+	case "down", "j", "ctrl+n", "ctrl+j", "alt+n":
+		m.scrollHelp(1)
+		return m, nil
+	case "up", "k", "ctrl+p", "ctrl+k", "alt+p":
+		m.scrollHelp(-1)
+		return m, nil
+	case "pgdown":
+		m.scrollHelp(m.helpViewportHeight())
+		return m, nil
+	case "pgup":
+		m.scrollHelp(-m.helpViewportHeight())
+		return m, nil
+	case "home", "g":
+		m.helpOffset = 0
+		return m, nil
+	case "end", "G":
+		m.helpOffset = m.helpMaxOffset()
+		return m, nil
+	default:
+		return m, nil
+	}
+}
+
+func (m model) handleHelpMouse(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
+	switch msg.Button {
+	case tea.MouseButtonWheelUp:
+		m.scrollHelp(-1)
+	case tea.MouseButtonWheelDown:
+		m.scrollHelp(1)
+	}
+	return m, nil
+}
+
 func (m model) handleMouse(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
+	if m.mode == modeHelp {
+		return m.handleHelpMouse(msg)
+	}
 	if m.mode == modeList && m.src == srcLoopSessions {
 		if m.loopCleanup.running {
 			return m, nil

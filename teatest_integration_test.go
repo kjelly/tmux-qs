@@ -251,7 +251,7 @@ func TestTeatestHelpToggle(t *testing.T) {
 
 	// Wait for help text to appear.
 	waitForOutput(t, tm, 3*time.Second, func(s string) bool {
-		return strings.Contains(s, "Ctrl-o            Command Palette")
+		return strings.Contains(s, "tmux-qs · key bindings")
 	})
 
 	// Press ? again to close help.

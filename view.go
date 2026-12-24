@@ -346,27 +346,66 @@ func (m model) detailLine() string {
 	return b.String()
 }
 
-// viewHelp renders the help overlay (modeHelp). Layout: a small title,
-// a blank line, the helpText entries, a blank line, and a dismiss hint.
-// All lines are written as-is; the popup's existing top-margin logic
-// (recalcInputPad) is bypassed for help because the overlay uses the
-// full terminal height.
+// viewHelp renders the scrollable help overlay (modeHelp). Help owns the
+// full terminal height, wraps long lines to m.width, and displays a compact
+// position indicator so short viewports can read both the start and end.
 func (m model) viewHelp() string {
-	var b strings.Builder
-	// Match the list-mode top padding so the overlay sits where the
-	// list normally does.
-	for i := 0; i < m.inputPad; i++ {
-		b.WriteString("\n")
-	}
-	b.WriteString(m.styles.dim.Render("  ? for help · Esc to close") + "\n")
-	for _, line := range helpText {
+	lines := m.helpLines()
+	total := len(lines)
+	bodyH := m.helpViewportHeight()
+	start := min(max(0, m.helpOffset), max(0, total-bodyH))
+	end := min(total, start+bodyH)
+
+	clamp := lipgloss.NewStyle().MaxWidth(max(1, m.width))
+	body := make([]string, 0, bodyH)
+	for _, line := range lines[start:end] {
 		if line == "" {
-			b.WriteString("\n")
+			body = append(body, "")
 		} else {
-			b.WriteString(m.styles.dim.Render(line) + "\n")
+			body = append(body, m.styles.dim.Render(clamp.Render(line)))
 		}
 	}
-	return b.String()
+
+	if m.height <= 1 {
+		if len(body) == 0 {
+			return ""
+		}
+		return body[0]
+	}
+
+	var pos string
+	if total == 0 {
+		pos = "  0 / 0"
+	} else {
+		pos = fmt.Sprintf("  %d–%d / %d", start+1, end, total)
+		switch {
+		case start == 0 && end == total:
+			pos += " · All"
+		case start == 0:
+			pos += " · Top"
+		case end == total:
+			pos += " · End"
+		}
+	}
+	footer := m.styles.dim.Render(clamp.Render(pos))
+
+	if m.height == 2 {
+		first := ""
+		if len(body) > 0 {
+			first = body[0]
+		}
+		return strings.Join([]string{first, footer}, "\n")
+	}
+
+	headerLine := m.styles.dim.Render(clamp.Render("  Help · ↑↓ / PgUp / PgDn / wheel scroll · ? / Esc close"))
+	for len(body) < bodyH {
+		body = append(body, "")
+	}
+	out := make([]string, 0, bodyH+2)
+	out = append(out, headerLine)
+	out = append(out, body...)
+	out = append(out, footer)
+	return strings.Join(out, "\n")
 }
 
 func (m model) renderEntry(idx int, isCursor bool) string {

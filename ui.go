@@ -177,6 +177,8 @@ type model struct {
 	watchEvents             *watchEventHub
 	input                   textinput.Model
 	mode                    uiMode
+	helpReturnMode          uiMode
+	helpOffset              int
 	src                     sourceKind
 	items                   []string          // current entries (raw)
 	annots                  map[string]string // raw entry -> git branch (without dirty mark)
@@ -736,6 +738,13 @@ func copyToClipboardCmd(path string) tea.Cmd {
 }
 
 func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	if m.mode == modeHelp {
+		switch msg.(type) {
+		case tea.KeyMsg, tea.MouseMsg:
+		default:
+			return m.updateBehindHelp(msg)
+		}
+	}
 	switch msg := msg.(type) {
 	case tagsMsg:
 		return m.applyTags(msg)
@@ -1464,6 +1473,19 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, m.noteEditor.update(msg)
 	}
 	m.input, cmd = m.input.Update(msg)
+	return m, cmd
+}
+
+// updateBehindHelp applies a non-input message (async result, tick, resize) to
+// the screen underneath Help, so handlers that check m.mode still see it. Any
+// mode the handler switches to becomes the screen Help returns to.
+func (m model) updateBehindHelp(msg tea.Msg) (tea.Model, tea.Cmd) {
+	m.mode = m.helpReturnMode
+	next, cmd := m.Update(msg)
+	m = next.(model)
+	m.helpReturnMode = m.mode
+	m.mode = modeHelp
+	m.clampHelpScroll()
 	return m, cmd
 }
 

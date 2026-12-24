@@ -366,7 +366,7 @@ TUI 內有多個畫面模式，由 `uiMode` 控制：
 |------|------|------|
 | `modeList` | 預設 | 主列表 |
 | `modeBranch` | `Ctrl-b` | 列出選定 repo 的 git branches |
-| `modeHelp` | `?` | 按鍵說明覆蓋層 |
+| `modeHelp` | `?` | 可捲動按鍵說明覆蓋層（獨立處理捲動／點擊／滾輪；`?` 或 `Esc` 恢復原畫面） |
 | `modeFiles` | `Ctrl-f` | 在選定／目前目錄下 fuzzy 搜尋檔案 |
 | `modeAgentSelect` | `Alt-v` / `Alt-t` | 選擇 AI agent / 套用 template |
 | `modeTag` | `Ctrl-,` | 依標籤過濾 |
@@ -503,7 +503,7 @@ TUI 內有多個畫面模式，由 `uiMode` 控制：
 | `Alt-o` | 開啟選定專案的 git remote URL（`xdg-open`） |
 | `Alt-e` | 在選定 workspace 與其 `-eink` 配對 session 間切換（不存在時建立） |
 | `Ctrl-Space` | 切換 per-pane 詳情面板（顯示哪個 pane 在等、tty 多久沒動） |
-| `?` | 切換說明覆蓋層（`helpText`） |
+| `?` | 開啟說明覆蓋層（`helpText`）；說明頁獨立處理 `↑`／`↓`、`PgUp`／`PgDn`、`Home`／`End` 與滑鼠滾輪，忽略 `Enter` 與底層點擊，`?` 或 `Esc` 恢復原模式與狀態 |
 
 ### 滑鼠
 
