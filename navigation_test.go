@@ -858,3 +858,52 @@ func TestVimModeAndCtrlCSemanticsPreserved(t *testing.T) {
 		}
 	})
 }
+
+func TestEscFromSubSourceRestoresSourceMetadata(t *testing.T) {
+	m := newNavTestModel(t, false)
+	info := map[string]sessionInfo{
+		"alpha": {path: "/tmp/a/work"},
+		"beta":  {path: "/tmp/b/work"},
+	}
+	updated, _ := m.Update(itemsMsg{generation: m.loadGeneration, src: srcTmux, items: []string{"alpha", "beta"}, info: info, sourceTopology: "parent"})
+	m = updated.(model)
+	m.annots["alpha"] = "main"
+	m.dirty["alpha"] = true
+
+	updated, _ = m.Update(tea.KeyMsg{Type: tea.KeyCtrlO})
+	m = updated.(model)
+	updated, _ = m.Update(itemsMsg{generation: m.loadGeneration, src: srcCommands, items: []string{"cmd"}, sourceTopology: "child"})
+	m = updated.(model)
+	updated, cmd := m.Update(tea.KeyMsg{Type: tea.KeyEsc})
+	m = updated.(model)
+
+	if m.sessionPaths["beta"] != "/tmp/b/work" || m.sessionInfo["alpha"].path != "/tmp/a/work" {
+		t.Errorf("session metadata not restored: paths=%v info=%v", m.sessionPaths, m.sessionInfo)
+	}
+	if m.annots["alpha"] != "main" || !m.dirty["alpha"] {
+		t.Errorf("git annotations not restored: annots=%v dirty=%v", m.annots, m.dirty)
+	}
+	if len(m.entryHintPath) != 2 || !m.dupBasenames["work"] {
+		t.Errorf("path hints not restored: hints=%v dup=%v", m.entryHintPath, m.dupBasenames)
+	}
+	if m.watchSourceTopology != "parent" {
+		t.Errorf("watchSourceTopology = %q, want parent", m.watchSourceTopology)
+	}
+	if cmd == nil {
+		t.Error("expected async refresh commands after returning to the parent source")
+	}
+}
+
+func TestEscFromSubSourceRestartsInterruptedParentLoad(t *testing.T) {
+	m := newNavTestModel(t, false)
+	updated, _ := m.reload(srcTmux)
+	m = updated.(model)
+	updated, _ = m.Update(tea.KeyMsg{Type: tea.KeyCtrlO})
+	m = updated.(model)
+	updated, cmd := m.Update(tea.KeyMsg{Type: tea.KeyEsc})
+	m = updated.(model)
+
+	if m.src != srcTmux || !m.loading || cmd == nil {
+		t.Fatalf("src=%v loading=%v cmd=%v, want the parent load restarted", m.src, m.loading, cmd != nil)
+	}
+}

@@ -21,6 +21,7 @@ type returnFrame struct {
 	items              []string
 	sourceBaseItems    []string
 	loadGeneration     uint64
+	loading            bool
 	fileSearchDir      string
 	windowsServerLabel string
 	loops              map[string]loopSession
@@ -29,6 +30,17 @@ type returnFrame struct {
 	cleanup            cleanupState
 	marked             map[int]bool
 	waitingRows        []string
+
+	// Per-source metadata that loading a sub-source overwrites.
+	sessionPaths        map[string]string
+	sessionMeta         map[string]sessionMeta
+	sessionInfo         map[string]sessionInfo
+	dupBasenames        map[string]bool
+	entryHintPath       map[int]string
+	annots              map[string]string
+	dirty               map[string]bool
+	zoxideScores        map[string]float64
+	watchSourceTopology string
 
 	snippetTarget           paneTarget
 	snippetChoices          []SnippetConfig
@@ -70,6 +82,17 @@ func cloneCleanupState(s cleanupState) cleanupState {
 
 func (m *model) captureReturnFrame() returnFrame {
 	frame := returnFrame{
+		sessionPaths:        maps.Clone(m.sessionPaths),
+		sessionMeta:         maps.Clone(m.sessionMeta),
+		sessionInfo:         maps.Clone(m.sessionInfo),
+		dupBasenames:        maps.Clone(m.dupBasenames),
+		entryHintPath:       maps.Clone(m.entryHintPath),
+		annots:              maps.Clone(m.annots),
+		dirty:               maps.Clone(m.dirty),
+		zoxideScores:        maps.Clone(m.zoxideScores),
+		watchSourceTopology: m.watchSourceTopology,
+		loading:             m.loading,
+
 		mode:               m.mode,
 		src:                m.src,
 		vimMode:            m.vimMode,
@@ -201,7 +224,17 @@ func (m *model) restoreReturnFrame() (tea.Cmd, bool) {
 		m.repo = frame.repo
 	}
 
-	if frame.src != prevSrc {
+	crossSource := frame.src != prevSrc
+	if crossSource {
+		m.sessionPaths = maps.Clone(frame.sessionPaths)
+		m.sessionMeta = maps.Clone(frame.sessionMeta)
+		m.sessionInfo = maps.Clone(frame.sessionInfo)
+		m.dupBasenames = maps.Clone(frame.dupBasenames)
+		m.entryHintPath = maps.Clone(frame.entryHintPath)
+		m.annots = maps.Clone(frame.annots)
+		m.dirty = maps.Clone(frame.dirty)
+		m.zoxideScores = maps.Clone(frame.zoxideScores)
+		m.watchSourceTopology = frame.watchSourceTopology
 		m.loadGeneration++
 		m.loading = false
 		m.watchSourceLoading = false
@@ -290,8 +323,32 @@ func (m *model) restoreReturnFrame() (tea.Cmd, bool) {
 			m.previewOffset = 0
 			m.previewFollowTail = true
 		}
+		if crossSource {
+			return tea.Batch(m.updatePreviewCmd(), m.resumeSourceCmd(frame.loading)), true
+		}
 		return m.updatePreviewCmd(), true
 	}
 
 	return nil, true
+}
+
+// resumeSourceCmd re-issues the asynchronous work of a restored source. Its
+// earlier results are discarded by the generation bump, or arrived while the
+// sub-source was active.
+func (m *model) resumeSourceCmd(wasLoading bool) tea.Cmd {
+	if wasLoading {
+		m.loading = true
+		if m.src == srcFiles {
+			return loadFilesCmd(m.fileSearchDir, m.loadGeneration)
+		}
+		return loadCmd(m.src, m.loadGeneration, m.currentSession, m.sessionInfo)
+	}
+	if m.src == srcFiles || m.src == srcWindows {
+		return nil
+	}
+	cmds := []tea.Cmd{repositoryCmd(m.items, m.sessionPaths, m.loadGeneration), m.updateTagsCmd(true)}
+	if (m.src == srcDefault || m.src == srcAll) && !allServersMode {
+		cmds = append(cmds, zoxideEnrichmentCmd(m.sessionInfo, m.loadGeneration))
+	}
+	return tea.Batch(cmds...)
 }
