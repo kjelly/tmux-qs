@@ -266,8 +266,12 @@ func previewHasApprovalPrompt(preview string) bool {
 		return true
 	}
 	lower := strings.ToLower(previewLastNonEmptyLines(preview, 5))
-	return strings.Contains(lower, "permission") || strings.Contains(lower, "approve") || strings.Contains(lower, "allow")
+	return approvalWordPattern.MatchString(lower)
 }
+
+// Whole words only: Claude Code's permanent "bypass permissions on" footer (or
+// "allowed" in ordinary output) is not an approval request.
+var approvalWordPattern = regexp.MustCompile(`\b(permission|approve|allow)\b`)
 
 func classifySnippetTargetState(target paneTarget, preview string, event agentEvent, watchOpt WatchingConfig, src sourceKind) snippetTargetState {
 	if !isAgentTarget(target, event, watchOpt) {
@@ -1010,7 +1014,21 @@ type snippetSendMsg struct {
 	closeAfter bool
 }
 
-func snippetSendCmd(generation uint64, target paneTarget, snippet SnippetConfig, closeAfter bool) tea.Cmd {
+// approvalAppeared re-reads the pane for a picker that opened without the
+// approval guard: Space keeps the list open, so a request can arrive between
+// two presses and the next Enter would answer it.
+func approvalAppeared(target paneTarget, watchOpt WatchingConfig) bool {
+	preview, err := tmuxRunOutOn(target.server, "capture-pane", "-p", "-t", target.paneID, "-S", "-20")
+	if err != nil {
+		return false // the send itself reports an unreachable pane
+	}
+	preview = sanitizePanePreview(preview)
+	event := readPaneAgentEvent(target.server, target.paneID)
+	return previewHasYesNoPrompt(preview) ||
+		classifySnippetTargetState(target, preview, event, watchOpt, srcDefault) == snippetStateAgentApproval
+}
+
+func snippetSendCmd(generation uint64, target paneTarget, snippet SnippetConfig, closeAfter, guarded bool, watchOpt WatchingConfig) tea.Cmd {
 	return func() tea.Msg {
 		msg := snippetSendMsg{
 			generation: generation,
@@ -1024,6 +1042,10 @@ func snippetSendCmd(generation uint64, target paneTarget, snippet SnippetConfig,
 		}
 		if snippet.Snooze {
 			msg.err = snoozePaneAgent(target, 10*time.Minute)
+			return msg
+		}
+		if !guarded && approvalAppeared(target, watchOpt) {
+			msg.err = fmt.Errorf("approval request appeared; reopen snippets before sending")
 			return msg
 		}
 		msg.err = sendSnippetToTarget(target, snippet)
@@ -1168,7 +1190,8 @@ func (m model) sendSelectedSnippet(idx int, closeAfter bool) (tea.Model, tea.Cmd
 	}
 	m.loading = true
 	m.errText = ""
-	return m, snippetSendCmd(m.snippetGeneration, m.snippetTarget, m.selectedSnippet, closeAfter)
+	guarded := m.snippetState == snippetStateAgentApproval || previewHasYesNoPrompt(m.snippetPreview)
+	return m, snippetSendCmd(m.snippetGeneration, m.snippetTarget, m.selectedSnippet, closeAfter, guarded, m.watchOpt)
 }
 
 // startSnippetPicker opens snippets for either the current workspace (Space)

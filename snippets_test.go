@@ -1762,3 +1762,38 @@ func TestSnippetSendAndActionSendRecordScopedHistoryForShell(t *testing.T) {
 		t.Fatalf("scoped shell history = %v, want both shell sends", got)
 	}
 }
+
+func TestApprovalPromptMatchesWholeWords(t *testing.T) {
+	if previewHasApprovalPrompt("done\n⏵⏵ bypass permissions on (shift+tab to cycle)\n3 hosts allowed") {
+		t.Fatal("status footer treated as an approval request")
+	}
+	if !previewHasApprovalPrompt("Claude needs your permission\n") {
+		t.Fatal("permission request not detected")
+	}
+}
+
+func TestSnippetSendBlockedWhenApprovalAppearsAfterOpen(t *testing.T) {
+	withCleanCacheEnv(t)
+	withTestTmuxServer(t)
+	if err := tmuxRun("new-session", "-d", "-s", "late", "sh", "-c", "printf 'Continue? [y/N]\\n'; cat"); err != nil {
+		t.Fatalf("new-session: %v", err)
+	}
+	waitPaneContains(t, getTmuxServer(), "late", "[y/N]")
+	target, err := resolvePaneTargetOn("=late:", getTmuxServer())
+	if err != nil {
+		t.Fatalf("resolve: %v", err)
+	}
+	snippet := SnippetConfig{Name: "S", Text: "late-send", Submit: true}
+
+	msg := snippetSendCmd(1, target, snippet, false, false, WatchingConfig{})().(snippetSendMsg)
+	if msg.err == nil || !strings.Contains(msg.err.Error(), "approval request appeared") {
+		t.Fatalf("unguarded picker sent into an approval prompt: %v", msg.err)
+	}
+	if text, err := tmuxRunOut("capture-pane", "-p", "-t", target.paneID); err != nil || strings.Contains(text, "late-send") {
+		t.Fatalf("blocked send reached the pane: %q, %v", text, err)
+	}
+	msg = snippetSendCmd(1, target, snippet, false, true, WatchingConfig{})().(snippetSendMsg)
+	if msg.err != nil {
+		t.Fatalf("explicit send from a guarded picker failed: %v", msg.err)
+	}
+}

@@ -67,6 +67,7 @@ var helpText = []string{
 	"                    ordered by state (shell / running / waiting / approval)",
 	"                    approval needed defaults to Review approval request (no send on Y/A)",
 	"                    high-risk y/allow/C-c/C-d/C-z/Enter require explicit selection",
+	"                    a request appearing after the list opened blocks sends; reopen",
 	"                    duplicate actions deduped; paste clipboard snippet",
 	"                    recheck target pane; review or snooze agent hints",
 	"                    Recent prompts and usage ranking isolated per directory + command",
