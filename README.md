@@ -459,7 +459,7 @@ TUI 內有多個畫面模式，由 `uiMode` 控制：
 |------|------|
 | `Enter` | 連線：tmux session 直接切換；目錄若有 session 則切換、否則新建（必要時跑 layout script） |
 | `Alt-l` / 點選 `Read-only` | 用獨立的唯讀 client 查看所選 tmux session |
-| 點選 `[Actions]` | 開啟目前選取目標的 Actions 選單（顯示作用目標、來源與實際快捷鍵）：依來源提供連線、指定目標 snippets、唯讀、釘選／取消釘選、筆記、AI agent、新建 worktree agent、Git 分支、改名、E-ink 切換，Waiting 列另有標記已讀與暫緩十分鐘，session 列另有 Windows 清單與複製路徑；`General` 分區不需要選取目標（清單為空時選單仍可開啟，只顯示此分區）：刪除後的 Undo last kill、New session、Filter by tag／group、Cleanup stale sessions、Help，讓只有手把時也能使用這些原本僅有快捷鍵的功能；破壞性刪除獨立分區並需確認：確認畫面預設停在 `[Cancel]`，以 `↑`/`↓` 移到 `[Confirm]` 再按 `Enter`，或直接點選按鈕，連按 `Enter`（手把 A）不會刪除。支援滑鼠左鍵、滾輪、`↑`/`↓`、`Enter`（手把 A）、`Esc`（手把 B），不改變既有鍵盤與右搖桿滑鼠行為 |
+| 點選 `[Actions]` | 開啟目前選取目標的 Actions 選單（顯示作用目標、來源與實際快捷鍵）：依來源提供連線、指定目標 snippets、唯讀、釘選／取消釘選、筆記、AI agent、新建 worktree agent、Git 分支、改名、E-ink 切換，Waiting 列另有標記已讀與暫緩十分鐘，session 列另有 Windows 清單與複製路徑；`General` 分區不需要選取目標（清單為空時選單仍可開啟，只顯示此分區）：刪除後的 Undo last kill、New session、Filter by tag／group、Cleanup stale sessions、Help，讓只有手把時也能使用這些原本僅有快捷鍵的功能；破壞性刪除獨立分區並需確認：確認畫面預設停在 `[Cancel]`，以 `↑`/`↓` 移到 `[Confirm]` 再按 `Enter`，或直接點選按鈕，連按 `Enter`（手把 A）不會刪除。游標會跳過無法使用的項目（仍顯示原因）；滑鼠第一次點選只選取項目，再點一次才執行。支援滑鼠左鍵、滾輪、`↑`/`↓`、`Enter`（手把 A）、`Esc`（手把 B），不改變既有鍵盤與右搖桿滑鼠行為 |
 | `Alt-Enter` | 開啟獨立傳送編輯器，顯示並固定 server、session 與實際目標 pane（若過濾變成 0/N，相容沿用上次選取並預填輸入文字）。編輯器內 `Enter` 送出文字並按 Enter、`Alt-Enter` 只送入文字、`Esc` 取消 |
 | `Space` | Sessions／All 開啟**目前 session** 的 active pane snippets，游標選取其他 session 也一樣。明確的 pane 列則開啟該 pane 的 snippets。Cleanup 與 Loop Sessions 中切換勾選 |
 | `Alt-/` / `Ctrl-/` | 進入多詞搜尋編輯模式（`-- SEARCH --`；vim normal 模式按 `/` 亦可進入）：`Space` 輸入空白做多詞 AND 搜尋、支援直接貼上多詞查詢、`Backspace`／`Ctrl-u` 刪字、`Enter` 確認選取、`Esc` 退出搜尋編輯並保留查詢與游標（`--vim` 時回到 normal）；不影響預設 `Space`（手把 Y）與 `Ctrl-Space` 詳情面板，預設清單輸入 `/`（如 `/continue`）亦維持原字元輸入 |
@@ -589,11 +589,12 @@ TUI 內有多個畫面模式，由 `uiMode` 控制：
 
 ### 滑鼠
 
-TUI 啟動時即自動開啟 `tea.WithMouseCellMotion()`。
+TUI 啟動時即自動開啟 `tea.WithMouseAllMotion()`，以便在沒有按鍵時也能收到游標移動。
 
-- **左鍵點選**：直接點某個 row 跳 cursor
+- **左鍵點選**：直接點某個 row 跳 cursor；再點一次已選取的 row 等同 `Enter`（連線／開啟／執行），只靠滑鼠或手把右搖桿也能完成操作。Snippet、分支、tag 等選單以及 Cleanup／Loop Sessions 仍只選取，不會因點擊而送出
+- **游標停留提示**：游標移到可點選的目標（row、source tab、`[Read-only]`／`[Actions]`、snippet 分類與 Target、Actions 選單項目與確認按鈕、說明頁分類）時，該目標加上底線，按下前就知道會點到什麼。停留不會移動 cursor 或執行任何動作；電子紙顯示下關閉
 - **滾輪上 / 下**：cursor 上 / 下捲一列；寬畫面下游標停在右側預覽欄時，改為捲動預覽（每格 3 行），不移動 cursor
-- **source tabs 左鍵點選**：切換 `Sessions`、`All ^a`、`Waiting ^w`、`Tmux ^t`、`Panes ^e`、`Config ^g`、`Files ^f`、`Commands ^o`；tab 仍保留鍵盤快捷鍵提示（重新綁定後顯示第一個生效的按鍵），窄畫面會完整換行而非裁掉後段 tab
+- **source tabs 左鍵點選**：切換 `Sessions`、`All ^a`、`Waiting ^w`、`Tmux ^t`、`Panes ^e`、`Config ^g`、`Files ^f`、`Commands ^o`；tab 仍保留鍵盤快捷鍵提示（重新綁定後顯示第一個生效的按鍵），窄畫面會完整換行而非裁掉後段 tab；窄畫面省略各 tab 的 `[ ]`，只保留在目前的 tab 上，不靠顏色也能辨識
 - 寬畫面右側的預覽欄沒有清單列，點選預覽欄不會移動 cursor
 - 中鍵不處理（terminal 普遍把中鍵當 paste，避免衝突）
 

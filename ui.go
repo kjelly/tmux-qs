@@ -179,6 +179,8 @@ type model struct {
 	mode                    uiMode
 	returnStack             []returnFrame
 	homeSrc                 sourceKind // list the picker started on; Esc exits only from it
+	hoverX, hoverY          int        // pointer cell, valid while hoverSet
+	hoverSet                bool
 	helpReturnMode          uiMode
 	helpOffset              int
 	helpCategory            int // index into helpCategories
@@ -1598,6 +1600,11 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, m.updatePreviewCmd()
 
 	case tea.MouseMsg:
+		m.trackHover(msg)
+		if msg.Action == tea.MouseActionMotion {
+			// Moving the pointer only moves the hover underline.
+			return m, nil
+		}
 		prevCursor := m.cursor
 		prevFilteredLen := len(m.filtered)
 		resModel, cmd := m.handleMouse(msg)

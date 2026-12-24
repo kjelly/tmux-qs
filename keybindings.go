@@ -1013,20 +1013,14 @@ func (m model) handleMouse(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 			if m.wideLayout() && msg.X >= m.listWidth() {
 				return m, nil
 			}
-			if row >= 0 {
-				visualRow := 0
-				for target := m.offset; target < len(m.filtered) && visualRow < m.listHeight(); target++ {
-					span := 1
-					if target == m.cursor {
-						span += m.detailLineCount()
-					}
-					if row >= visualRow && row < visualRow+span {
-						m.cursor = target
-						m.clampScroll()
-						break
-					}
-					visualRow += span
+			if target, ok := m.listRowAt(msg.Y); ok {
+				// The first click selects; a click on the selected row acts
+				// like Enter, so a pointer alone can finish the job.
+				if target == m.cursor && m.clickActivatesRow() {
+					return m.choose()
 				}
+				m.cursor = target
+				m.clampScroll()
 			}
 		}
 	}

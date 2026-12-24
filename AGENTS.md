@@ -10,8 +10,8 @@
 | --- | --- | --- |
 | 左搖桿上／下 | `Up`／`Down` | 移動清單游標 |
 | 左搖桿左／右 | `Left`／`Right` | 送出左右方向鍵；在目標 pane 或其他終端程式中使用 |
-| 右搖桿移動 | 滑鼠游標移動 | 移動終端滑鼠游標 |
-| 滑鼠左鍵 | Mouse left press | 選取清單列 |
+| 右搖桿移動 | 滑鼠游標移動 | 移動終端滑鼠游標；游標下的可點選目標加上底線（不改變選取） |
+| 滑鼠左鍵 | Mouse left press | 選取清單列；再點一次已選取的列等同 A（主清單與 Actions 選單） |
 | 滑鼠滾輪上／下 | Wheel up／down | 上下移動清單；游標在預覽欄上時捲動預覽 |
 | X | `Backspace` | 刪除輸入框前一個字元 |
 | Y | `Space` | 開啟 snippet；在 snippet 清單中送出並保持清單開啟 |
@@ -21,7 +21,7 @@
 
 右搖桿與滑鼠按鍵不能被新的功能重新解讀；它們必須維持通用滑鼠操作。新增手把流程應優先使用既有的 `Space`、`Enter`、`Esc`、`Tab` 事件。
 
-頁首的 `[Actions]` 是手把操作選取工作區的入口，也是只有快捷鍵的功能在手把上的入口（`General` 分區：Undo last kill、New session、Filter by tag／group、Cleanup、Help；清單為空時仍可開啟）。新增只有鍵盤快捷鍵的功能時，同時在 Actions 選單提供項目。操作方式：滑鼠左鍵點選開啟選單，以左搖桿上／下或滾輪移動，A（`Enter`）執行、B（`Esc`）返回；刪除類動作在獨立分區並需確認。確認畫面（含 Commands 的 `Tmux: Kill Server (Danger)`）預設停在 `[Cancel]`，需以左搖桿上／下移到 `[Confirm]` 再按 A，或直接點選按鈕；連按 A 不會刪除任何東西。
+頁首的 `[Actions]` 是手把操作選取工作區的入口，也是只有快捷鍵的功能在手把上的入口（`General` 分區：Undo last kill、New session、Filter by tag／group、Cleanup、Help；清單為空時仍可開啟）。新增只有鍵盤快捷鍵的功能時，同時在 Actions 選單提供項目。操作方式：滑鼠左鍵點選開啟選單，以左搖桿上／下或滾輪移動（游標跳過無法使用的項目），A（`Enter`）執行、B（`Esc`）返回；刪除類動作在獨立分區並需確認。確認畫面（含 Commands 的 `Tmux: Kill Server (Danger)`）預設停在 `[Cancel]`，需以左搖桿上／下移到 `[Confirm]` 再按 A，或直接點選按鈕；連按 A 不會刪除任何東西。
 
 ## 鍵盤友善操作
 

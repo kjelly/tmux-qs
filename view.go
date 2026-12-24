@@ -24,6 +24,10 @@ func previewColumnWidthFor(total int) int {
 }
 
 func (m model) View() string {
+	return m.applyHover(m.renderView())
+}
+
+func (m model) renderView() string {
 	// Help overlay short-circuits the normal layout.
 	if m.mode == modeHelp {
 		return m.viewHelp()

@@ -407,9 +407,15 @@ func TestActionsMenuPinLabelReflectsStateAndToggles(t *testing.T) {
 		t.Fatalf("pin label = %q, want Unpin workspace", pin.label)
 	}
 	row := actionsItemRow(got, idx)
-	after, cmd := got.handleMouse(tea.MouseMsg{X: 4, Y: row, Button: tea.MouseButtonLeft, Action: tea.MouseActionPress})
+	click := tea.MouseMsg{X: 4, Y: row, Button: tea.MouseButtonLeft, Action: tea.MouseActionPress}
+	// The first click only selects; the second one runs the item.
+	selected, cmd := got.handleMouse(click)
+	if sm := selected.(model); cmd != nil || sm.mode != modeActions || sm.actionsMenu.cursor != idx {
+		t.Fatalf("first click: cmd=%v mode=%v cursor=%d, want item %d selected only", cmd != nil, sm.mode, sm.actionsMenu.cursor, idx)
+	}
+	after, cmd := selected.(model).handleMouse(click)
 	if cmd == nil {
-		t.Fatal("clicking Unpin should return togglePinCmd")
+		t.Fatal("clicking the selected Unpin should return togglePinCmd")
 	}
 	msg, ok := cmd().(pinMsg)
 	if !ok || msg.entry != "work" || msg.pinned {
@@ -714,5 +720,74 @@ func TestKillServerCommandNeedsConfirmation(t *testing.T) {
 	ran, cmd := m.handleKey(tea.KeyMsg{Type: tea.KeyEnter})
 	if cmd == nil || ran.(model).resultCommand != "Tmux: Detach Client" {
 		t.Fatalf("plain command: result=%q", ran.(model).resultCommand)
+	}
+}
+
+func TestActionsMenuCursorSkipsDisabledItems(t *testing.T) {
+	m := newModel()
+	m.width, m.height = 100, 24
+	m.mode = modeActions
+	m.actionsMenu.items = []actionMenuItem{
+		{id: actionItemSnippets, label: "off", disabled: true, reason: "needs tmux"},
+		{id: actionItemConnect, label: "a"},
+		{id: actionItemBranch, label: "off", disabled: true, reason: "needs git"},
+		{id: actionItemRename, label: "off", disabled: true},
+		{id: actionItemPin, label: "b"},
+		{id: actionItemKill, label: "off", disabled: true},
+	}
+	m.actionsMenu.cursor = 1
+	press := func(m model, key tea.KeyType) model {
+		next, _ := m.handleKey(tea.KeyMsg{Type: key})
+		return next.(model)
+	}
+	down := press(m, tea.KeyDown)
+	if down.actionsMenu.cursor != 4 {
+		t.Fatalf("Down from 1 = %d, want 4 (two disabled items skipped)", down.actionsMenu.cursor)
+	}
+	if end := press(down, tea.KeyDown); end.actionsMenu.cursor != 4 {
+		t.Fatalf("Down past the last enabled item moved to %d", end.actionsMenu.cursor)
+	}
+	up := press(down, tea.KeyUp)
+	if up.actionsMenu.cursor != 1 {
+		t.Fatalf("Up from 4 = %d, want 1", up.actionsMenu.cursor)
+	}
+	if top := press(up, tea.KeyUp); top.actionsMenu.cursor != 1 {
+		t.Fatalf("Up past the first enabled item moved to %d", top.actionsMenu.cursor)
+	}
+	wheel, _ := m.handleMouse(tea.MouseMsg{Button: tea.MouseButtonWheelDown, Action: tea.MouseActionPress})
+	if wheel.(model).actionsMenu.cursor != 4 {
+		t.Fatalf("wheel down = %d, want 4", wheel.(model).actionsMenu.cursor)
+	}
+
+	// A click on a disabled item explains it and leaves the cursor alone.
+	clicked, cmd := m.handleMouse(tea.MouseMsg{X: 4, Y: actionsItemRow(m, 2), Button: tea.MouseButtonLeft, Action: tea.MouseActionPress})
+	if cm := clicked.(model); cmd != nil || cm.actionsMenu.cursor != 1 || cm.errText != "needs git" {
+		t.Fatalf("click on disabled: cursor=%d err=%q", cm.actionsMenu.cursor, cm.errText)
+	}
+}
+
+func TestActionsMenuOpensOnFirstEnabledItem(t *testing.T) {
+	withCleanCacheEnv(t)
+	resetConfigCache()
+	m := newModel()
+	m.width, m.height = 100, 40
+	m.items = []string{"work"}
+	m.sessionPaths = map[string]string{"work": t.TempDir()}
+	m.refilter()
+	opened, _ := m.openActionsMenu()
+	menu := opened.(model)
+	if item := menu.actionsMenu.items[menu.actionsMenu.cursor]; item.disabled || item.id != actionItemConnect {
+		t.Fatalf("menu opens on %+v, want Connect", item)
+	}
+	// Walking the whole menu never rests on a disabled item.
+	for range menu.actionsMenu.items {
+		next, _ := menu.handleKey(tea.KeyMsg{Type: tea.KeyDown})
+		menu = next.(model)
+		if item := menu.actionsMenu.items[menu.actionsMenu.cursor]; item.disabled {
+			t.Fatalf("cursor rests on disabled %q", item.label)
+		}
+	}
+	if last := menu.actionsMenu.items[menu.actionsMenu.cursor]; last.id != actionItemKill {
+		t.Fatalf("walk ended on %q, want Kill", last.label)
 	}
 }

@@ -239,7 +239,13 @@ func TestWaitingActionsReviewAndSnoozeExactPane(t *testing.T) {
 			if !ok {
 				t.Fatal("Waiting Actions menu lacks the item")
 			}
-			next, cmd := m.handleActionsMouse(tea.MouseMsg{X: 4, Y: actionsItemRow(m, idx), Button: tea.MouseButtonLeft, Action: tea.MouseActionPress})
+			click := tea.MouseMsg{X: 4, Y: actionsItemRow(m, idx), Button: tea.MouseButtonLeft, Action: tea.MouseActionPress}
+			// The first click selects the item, the second runs it.
+			next, cmd := m.handleActionsMouse(click)
+			if cmd != nil || next.(model).actionsMenu.cursor != idx {
+				t.Fatal("first click should only select the item")
+			}
+			next, cmd = next.(model).handleActionsMouse(click)
 			if cmd == nil {
 				t.Fatal("click did not start the action")
 			}
