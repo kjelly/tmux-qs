@@ -714,14 +714,8 @@ func (m model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	case "alt+u":
 		// Undo the most recent kill: recreate the captured session(s),
 		// then reload so they reappear in the list.
-		if m.mode == modeList && len(m.killedUndo) > 0 {
-			snaps := m.killedUndo
-			m.killedUndo = nil
-			m.loopCleanup.result = ""
-			m.cleanup.result = ""
-			restored := undoKillCmd(snaps)
-			model, reloadCmd := m.reload(m.src)
-			return model, tea.Sequence(restored, reloadCmd)
+		if m.mode == modeList {
+			return m.undoLastKill()
 		}
 		return m, nil
 
@@ -782,18 +776,7 @@ func (m model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	case "ctrl+v":
 		// List the windows of the selected tmux session and jump to one.
 		if m.mode == modeList {
-			if sel, ok := m.selected(); ok {
-				name := strings.TrimSpace(sel)
-				if label, bare := sessionServer(name); label != "" {
-					if server, ok := allServerEndpoint(label); ok {
-						return m.showWindowsOnServer(bare, server, label)
-					}
-				}
-				if _, isSession := m.sessionPaths[name]; isSession {
-					return m.showWindows(name)
-				}
-				m.errText = "not a running tmux session"
-			}
+			return m.openSelectedWindows()
 		}
 		return m, nil
 	case "ctrl+h":
@@ -836,40 +819,13 @@ func (m model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 
 	case "ctrl+,":
 		if m.mode == modeList {
-			frame := m.captureReturnFrame()
-			tags := m.allTags()
-			m.savedItems = m.items
-			m.items = tags
-			m.mode = modeTag
-			cmd := m.updateTagsCmd(false)
-			if len(tags) == 0 && !m.tagsLoading {
-				m.items = m.savedItems
-				m.mode = modeList
-				m.errText = "no tags available"
-				return m, nil
-			}
-			m.returnStack = append(m.returnStack, frame)
-			m.errText = ""
-			m.input.SetValue("")
-			m.refilterFromTop()
-			return m, cmd
+			return m.openTagFilter()
 		}
 		return m, nil
 
 	case "ctrl+;":
 		if m.mode == modeList {
-			groups := allGroups()
-			if len(groups) == 0 {
-				m.errText = "no groups defined in config"
-				return m, nil
-			}
-			m.pushReturnFrame()
-			m.savedItems = m.items
-			m.items = groups
-			m.mode = modeGroup
-			m.input.SetValue("")
-			m.refilterFromTop()
-			return m, nil
+			return m.openGroupFilter()
 		}
 		return m, nil
 
@@ -890,13 +846,7 @@ func (m model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		if m.mode != modeList {
 			return m, nil
 		}
-		if sel, ok := m.selected(); ok {
-			if dir := entryDir(sel, m.sessionPaths); dir != "" {
-				return m, copyToClipboardCmd(dir)
-			}
-			m.errText = "no directory for this entry"
-		}
-		return m, nil
+		return m.copySelectedPath()
 
 	case "ctrl+@":
 		// Ctrl-Space (which Bubble Tea reports as "ctrl+@") toggles
@@ -1440,6 +1390,83 @@ func (m model) dispatchAsInsert(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	m = resModel.(model)
 	m.vimMode = savedMode
 	return m, cmd
+}
+
+// undoLastKill recreates the sessions of the most recent kill, then reloads
+// the list so they reappear.
+func (m model) undoLastKill() (tea.Model, tea.Cmd) {
+	if len(m.killedUndo) == 0 {
+		return m, nil
+	}
+	snaps := m.killedUndo
+	m.killedUndo = nil
+	m.loopCleanup.result = ""
+	m.cleanup.result = ""
+	restored := undoKillCmd(snaps)
+	model, reloadCmd := m.reload(m.src)
+	return model, tea.Sequence(restored, reloadCmd)
+}
+
+// openSelectedWindows lists the windows of the selected tmux session.
+func (m model) openSelectedWindows() (tea.Model, tea.Cmd) {
+	if sel, ok := m.selected(); ok {
+		name := strings.TrimSpace(sel)
+		if label, bare := sessionServer(name); label != "" {
+			if server, ok := allServerEndpoint(label); ok {
+				return m.showWindowsOnServer(bare, server, label)
+			}
+		}
+		if _, isSession := m.sessionPaths[name]; isSession {
+			return m.showWindows(name)
+		}
+		m.errText = "not a running tmux session"
+	}
+	return m, nil
+}
+
+func (m model) openTagFilter() (tea.Model, tea.Cmd) {
+	frame := m.captureReturnFrame()
+	tags := m.allTags()
+	m.savedItems = m.items
+	m.items = tags
+	m.mode = modeTag
+	cmd := m.updateTagsCmd(false)
+	if len(tags) == 0 && !m.tagsLoading {
+		m.items = m.savedItems
+		m.mode = modeList
+		m.errText = "no tags available"
+		return m, nil
+	}
+	m.returnStack = append(m.returnStack, frame)
+	m.errText = ""
+	m.input.SetValue("")
+	m.refilterFromTop()
+	return m, cmd
+}
+
+func (m model) openGroupFilter() (tea.Model, tea.Cmd) {
+	groups := allGroups()
+	if len(groups) == 0 {
+		m.errText = "no groups defined in config"
+		return m, nil
+	}
+	m.pushReturnFrame()
+	m.savedItems = m.items
+	m.items = groups
+	m.mode = modeGroup
+	m.input.SetValue("")
+	m.refilterFromTop()
+	return m, nil
+}
+
+func (m model) copySelectedPath() (tea.Model, tea.Cmd) {
+	if sel, ok := m.selected(); ok {
+		if dir := entryDir(sel, m.sessionPaths); dir != "" {
+			return m, copyToClipboardCmd(dir)
+		}
+		m.errText = "no directory for this entry"
+	}
+	return m, nil
 }
 
 func (m model) toggleSelectedPin() (tea.Model, tea.Cmd) {

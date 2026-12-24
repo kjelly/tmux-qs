@@ -21,7 +21,7 @@
 
 右搖桿與滑鼠按鍵不能被新的功能重新解讀；它們必須維持通用滑鼠操作。新增手把流程應優先使用既有的 `Space`、`Enter`、`Esc`、`Tab` 事件。
 
-頁首的 `[Actions]` 是手把操作選取工作區的入口：滑鼠左鍵點選開啟選單，以左搖桿上／下或滾輪移動，A（`Enter`）執行、B（`Esc`）返回；刪除類動作在獨立分區並需確認。確認畫面（含 Commands 的 `Tmux: Kill Server (Danger)`）預設停在 `[Cancel]`，需以左搖桿上／下移到 `[Confirm]` 再按 A，或直接點選按鈕；連按 A 不會刪除任何東西。
+頁首的 `[Actions]` 是手把操作選取工作區的入口，也是只有快捷鍵的功能在手把上的入口（`General` 分區：Undo last kill、New session、Filter by tag／group、Cleanup、Help；清單為空時仍可開啟）。新增只有鍵盤快捷鍵的功能時，同時在 Actions 選單提供項目。操作方式：滑鼠左鍵點選開啟選單，以左搖桿上／下或滾輪移動，A（`Enter`）執行、B（`Esc`）返回；刪除類動作在獨立分區並需確認。確認畫面（含 Commands 的 `Tmux: Kill Server (Danger)`）預設停在 `[Cancel]`，需以左搖桿上／下移到 `[Confirm]` 再按 A，或直接點選按鈕；連按 A 不會刪除任何東西。
 
 ## 鍵盤友善操作
 
