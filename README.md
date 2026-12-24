@@ -428,7 +428,7 @@ TUI 內有多個畫面模式，由 `uiMode` 控制：
 |------|------|
 | `Enter` | 連線：tmux session 直接切換；目錄若有 session 則切換、否則新建（必要時跑 layout script） |
 | `Alt-l` / 點選 `Read-only` | 用獨立的唯讀 client 查看所選 tmux session |
-| `Alt-Enter` | 把輸入框文字以 `tmux send-keys` 送進選中 session；若該 session 有 waiting agent pane，自動送進那個 pane，然後清空輸入框 |
+| `Alt-Enter` | 開啟獨立傳送編輯器，顯示並固定 server、session 與實際目標 pane（若過濾變成 0/N，相容沿用上次選取並預填輸入文字）。編輯器內 `Enter` 送出文字並按 Enter、`Alt-Enter` 只送入文字、`Esc` 取消 |
 | `Space` | Sessions／All 開啟**目前 session** 的 active pane snippets，游標選取其他 session 也一樣。明確的 pane 列則開啟該 pane 的 snippets。Cleanup 與 Loop Sessions 中切換勾選 |
 | `Ctrl-s` | 開啟 snippet 清單，目標是游標選定的 session active pane，或 pane/window 清單的精確 pane |
 
@@ -446,13 +446,13 @@ TUI 內有多個畫面模式，由 `uiMode` 控制：
 系統提供智慧畫面萃取（自動擷取 `[y/N]` 回應、`FAIL:` 錯誤修復與剪貼簿內容）與組合式 Prompt 積木（`Block: ` 搭配 `Space`／`Y` 手把鍵進行無鍵盤 Prompt 拼接）。
 
 `tmux-qs --snippets` 會直接開啟**目前 session active pane**的 snippet 清單，適合綁定遊戲手把按鍵。
-| `Alt-n` | 建立新的空白 tmux session（用輸入框文字當名稱，空的話自動命名 `qs-<timestamp>`）並切換 |
+| `Alt-m` | 開啟獨立新建 session 名稱編輯器（不影響搜尋與選取；空白自動命名 `qs-<timestamp>`，若 0/N 則預填輸入文字），`Enter` 建立、`Esc` 取消 |
 | `Alt-q` | 離開 TUI 並切換到**目前 tmux client**的上一個不同工作區，否則選最近活動的其他 client 工作區；略過目前的 normal／`-eink` 配對（`--toggle` 的第二段） |
-| `Ctrl-r` | 用輸入框文字重新命名選中 session（清空輸入框） |
+| `Ctrl-r` | 開啟獨立改名編輯器，顯示並固定 server、session 與目標 pane（確認前重驗目標，失敗保留文字並提示；`Esc` 取消） |
 | `Ctrl-d` | 砍掉選中 tmux session（**需連按兩次確認**）；若有標記則批次刪除；`Alt-c` 清理模式下可一次砍掉所有過期 session |
 | `Alt-u` | **復原上一次砍除**：重建剛被 `Ctrl-d` 砍掉的 session（含 window/pane layout、cwd 與白名單內的執行中程式）；批次 / 清理刪除也能一次復原全部 |
 | `Ctrl-v` | 列出選定 session 的所有 **window** 並直接跳到選中的那個（跳到該 window 的 active pane） |
-| `Ctrl-↑` / `Ctrl-↓` | 叫回**輸入框歷史**上一筆 / 下一筆（`Alt-Enter` 送出、`Ctrl-r` 改名、`Alt-n` 新建時輸入的文字） |
+| `Ctrl-↑` / `Ctrl-↓` | 叫回**輸入框歷史**上一筆 / 下一筆（搜尋框與傳送／改名／新建編輯器皆可使用） |
 
 ### 多重選取
 

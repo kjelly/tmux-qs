@@ -41,6 +41,7 @@ const (
 	modeGroup
 	modeSnippetSelect
 	modeSessionNote
+	modeActionInput
 )
 
 // vimModeType tracks the input modality within modeList. vimInsert is
@@ -221,6 +222,18 @@ type model struct {
 	noteReturnHistory int
 	noteSaveSequence  uint64
 	noteConfirm       string
+
+	// Dedicated editor state for Send (Alt-Enter), Rename (Ctrl-r), and
+	// New session (Alt-m), keeping fuzzy search separate from action text.
+	actionKind        actionInputKind
+	actionInput       textinput.Model
+	actionTarget      paneTarget
+	actionServerLabel string
+	actionWaitingPane bool
+	actionClearSearch bool
+	actionPending     bool
+	actionHistoryPos  int
+	lastSelected      string
 
 	// vimMode is the input modality within modeList. vimInsert is
 	// the default; vimNormal disables textinput and accepts vim
@@ -540,6 +553,7 @@ func newModel(opts ...bool) model {
 		previewGit:     newGitPreviewCache(),
 		sessionNotes:   loadSessionNotes(),
 		noteEditor:     newSessionNoteEditor(),
+		actionInput:    newActionInput(),
 		pinned:         loadPinned(),
 		currentSession: startup.session,
 		currentSocket:  startup.socket,
@@ -764,6 +778,7 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.WindowSizeMsg:
 		m.width, m.height = msg.Width, msg.Height
 		m.resizeNoteEditor()
+		m.resizeActionInput()
 		m.recalcInputPad()
 		m.clampScroll()
 		if m.width < previewColumnMinWidth {
@@ -1159,6 +1174,49 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return m, nil
 
+	case actionSendDoneMsg:
+		if msg.err != nil {
+			m.actionPending = false
+			m.errText = msg.err.Error()
+			return m, nil
+		}
+		m.recordInput(msg.text)
+		if isAgentCommand(msg.target.command, m.watchOpt) {
+			appendScopedPromptHistory(msg.target.path, msg.target.command, msg.text)
+		}
+		previewCmd := m.leaveActionInput(msg.clearSearch)
+		if msg.submit {
+			m.sendConfirm = "sent + Enter to " + msg.target.label()
+		} else {
+			m.sendConfirm = "sent text to " + msg.target.label()
+		}
+		return m, tea.Batch(previewCmd, tea.Tick(1500*time.Millisecond, func(time.Time) tea.Msg { return sendClearMsg{} }))
+
+	case actionRenameDoneMsg:
+		if msg.err != nil {
+			m.actionPending = false
+			m.errText = msg.err.Error()
+			return m, nil
+		}
+		if m.sessionNotes != nil {
+			oldKey := sessionNoteKey(msg.oldName, msg.server)
+			if note := m.sessionNotes[oldKey]; note != "" {
+				delete(m.sessionNotes, oldKey)
+				m.sessionNotes[sessionNoteKey(msg.newName, msg.server)] = note
+			}
+		}
+		m.recordInput(msg.newName)
+		m.leaveActionInput(msg.clearSearch)
+		m.sendConfirm = fmt.Sprintf("renamed %s → %s", msg.oldName, msg.newName)
+		next, reloadCmd := m.reload(m.src)
+		m = next.(model)
+		return m, tea.Batch(reloadCmd, tea.Tick(1500*time.Millisecond, func(time.Time) tea.Msg { return sendClearMsg{} }))
+
+	case actionNewSessionErrMsg:
+		m.actionPending = false
+		m.errText = msg.err.Error()
+		return m, nil
+
 	case uiErrMsg:
 		m.loading = false
 		m.errText = msg.err.Error()
@@ -1466,18 +1524,23 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, cmd
 
 	case tea.KeyMsg:
+		m.rememberSelection()
 		prevCursor := m.cursor
 		prevFilteredLen := len(m.filtered)
 		prevInputVal := m.input.Value()
 		resModel, cmd := m.handleKey(msg)
 		m = resModel.(model)
-		if m.cursor != prevCursor || len(m.filtered) != prevFilteredLen || m.input.Value() != prevInputVal {
+		if m.mode != modeActionInput && (m.cursor != prevCursor || len(m.filtered) != prevFilteredLen || m.input.Value() != prevInputVal) {
 			return m, tea.Batch(cmd, m.updatePreviewCmd())
 		}
 		return m, cmd
 	}
 
 	var cmd tea.Cmd
+	if m.mode == modeActionInput {
+		m.actionInput, cmd = m.actionInput.Update(msg)
+		return m, cmd
+	}
 	// In vimNormal mode the textinput is disabled — keys are
 	// interpreted as vim commands, not as input text. Skip the
 	// input.Update to prevent stray characters from leaking in.
@@ -1601,6 +1664,7 @@ func (m *model) reload(src sourceKind) (tea.Model, tea.Cmd) {
 	}
 	m.marked = nil
 	m.tagFilter = ""
+	m.lastSelected = ""
 	return *m, loadCmd(src, m.loadGeneration, m.currentSession, m.sessionInfo)
 }
 
@@ -2105,6 +2169,7 @@ func (m *model) move(delta int) {
 	m.cursor = next
 	m.clearPendingKill()
 	m.clampScroll()
+	m.rememberSelection()
 }
 
 // jumpToSession moves the cursor to the next/prev entry in the filtered
@@ -2346,6 +2411,7 @@ func (m *model) refilter() {
 	m.clearPendingKill()
 	m.recalcInputPad()
 	m.clampScroll()
+	m.rememberSelection()
 }
 
 // exactBasenameMatch reports whether a single-term query exactly matches the

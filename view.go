@@ -32,6 +32,9 @@ func (m model) View() string {
 	if m.mode == modeSessionNote {
 		return m.viewSessionNote()
 	}
+	if m.mode == modeActionInput {
+		return m.viewActionInput()
+	}
 	if m.mode == modeList && m.src == srcLoopSessions && (m.loopCleanup.running || len(m.loopCleanup.targets) > 0) {
 		return m.viewLoopConfirmation()
 	}
