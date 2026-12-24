@@ -754,8 +754,8 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.WindowSizeMsg:
 		m.width, m.height = msg.Width, msg.Height
 		m.resizeNoteEditor()
-		m.clampScroll()
 		m.recalcInputPad()
+		m.clampScroll()
 		if m.width < previewColumnMinWidth {
 			m.previewRequest++
 			m.previewEntry = ""
@@ -1070,7 +1070,7 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.loading = false
 		m.errText = ""
 		m.input.SetValue("")
-		m.refilter()
+		m.refilterFromTop()
 		return m, nil
 
 	case windowsMsg:
@@ -1085,7 +1085,7 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.errText = ""
 		m.loading = false
 		m.marked = nil
-		m.refilter()
+		m.refilterFromTop()
 		return m, m.updatePreviewCmd()
 
 	case toggleWorkspaceMsg:
@@ -1285,6 +1285,7 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		} else {
 			m.cursor = prevCursor
 		}
+		m.clampScroll()
 		return m, nil
 
 	case previewTickMsg:
@@ -1382,7 +1383,7 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.items = msg.files
 		m.errText = ""
 		m.input.SetValue("")
-		m.refilter()
+		m.refilterFromTop()
 		return m, nil
 
 	case pinMsg:
@@ -1548,7 +1549,7 @@ func (m model) showWaiting() (tea.Model, tea.Cmd) {
 	m.input.SetValue("")
 	m.errText = ""
 	m.loading = false
-	m.refilter()
+	m.refilterFromTop()
 	return m, tea.Batch(repositoryCmd(m.items, m.sessionPaths, m.loadGeneration), m.updatePreviewCmd())
 }
 
@@ -1717,7 +1718,7 @@ func (m model) choose() (tea.Model, tea.Cmd) {
 		m.items = m.savedItems
 		m.mode = modeList
 		m.input.SetValue("")
-		m.refilter()
+		m.refilterFromTop()
 		return m, nil
 	}
 	if m.mode == modeGroup {
@@ -1725,7 +1726,7 @@ func (m model) choose() (tea.Model, tea.Cmd) {
 		m.items = m.savedItems
 		m.mode = modeList
 		m.input.SetValue("")
-		m.refilter()
+		m.refilterFromTop()
 		return m, nil
 	}
 	if m.mode == modeAgentSelect {
@@ -1911,13 +1912,13 @@ func (m *model) recallHistory(delta int) {
 		m.historyPos = len(m.inputHistory)
 		m.input.SetValue("")
 		m.input.CursorEnd()
-		m.refilter()
+		m.refilterFromTop()
 		return
 	}
 	m.historyPos = pos
 	m.input.SetValue(m.inputHistory[pos])
 	m.input.CursorEnd()
-	m.refilter()
+	m.refilterFromTop()
 }
 
 func (m *model) move(delta int) {
@@ -2057,6 +2058,14 @@ func (m *model) entryCount() int {
 	return len(m.items)
 }
 
+// refilterFromTop resets selection and viewport to the top before refiltering.
+// Use it for active search/filter changes so the user starts from the best match.
+func (m *model) refilterFromTop() {
+	m.cursor = 0
+	m.offset = 0
+	m.refilter()
+}
+
 // refilter applies fzf-like subsequence matching. With an empty query
 // the source order is preserved (the original workspace script runs fzf
 // with --no-sort); once the user types, matches are ranked by fuzzy
@@ -2166,9 +2175,9 @@ func (m *model) refilter() {
 		})
 	}
 	m.cursor = max(0, min(m.cursor, len(m.filtered)-1))
-	m.offset = 0
 	m.pendingKill = ""
 	m.recalcInputPad()
+	m.clampScroll()
 }
 
 // exactBasenameMatch reports whether a single-term query exactly matches the
@@ -2381,7 +2390,15 @@ func (m *model) detailLineCount() int {
 }
 
 func (m *model) clampScroll() {
+	if len(m.filtered) == 0 {
+		// Keep the cursor: a restored last view sets it before items load.
+		m.offset = 0
+		return
+	}
+	m.cursor = max(0, min(m.cursor, len(m.filtered)-1))
 	h := m.listItemCapacity()
+	maxOffset := max(0, len(m.filtered)-h)
+	m.offset = min(max(0, m.offset), maxOffset)
 	if m.cursor < m.offset {
 		m.offset = m.cursor
 	}

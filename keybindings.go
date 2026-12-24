@@ -360,7 +360,7 @@ func (m model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			m.tagFilter = ""
 			m.errText = ""
 			m.input.SetValue("")
-			m.refilter()
+			m.refilterFromTop()
 			return m, nil
 		}
 		if m.mode == modeGroup {
@@ -368,7 +368,7 @@ func (m model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			m.groupFilter = ""
 			m.errText = ""
 			m.input.SetValue("")
-			m.refilter()
+			m.refilterFromTop()
 			return m, nil
 		}
 		if m.src == srcFiles {
@@ -484,7 +484,7 @@ func (m model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 				m.agentSelectPath = selectedDir
 				m.mode = modeAgentSelect
 				m.input.SetValue("")
-				m.refilter()
+				m.refilterFromTop()
 				return m, nil
 			}
 		}
@@ -578,7 +578,7 @@ func (m model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 				m.agentSelectPath = dir
 				m.templateMode = true
 				m.input.SetValue("")
-				m.refilter()
+				m.refilterFromTop()
 				return m, nil
 			}
 		}
@@ -805,7 +805,7 @@ func (m model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			}
 			m.errText = ""
 			m.input.SetValue("")
-			m.refilter()
+			m.refilterFromTop()
 			return m, cmd
 		}
 		return m, nil
@@ -821,7 +821,7 @@ func (m model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			m.items = groups
 			m.mode = modeGroup
 			m.input.SetValue("")
-			m.refilter()
+			m.refilterFromTop()
 			return m, nil
 		}
 		return m, nil
@@ -863,6 +863,7 @@ func (m model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		// a per-pane detail panel for the cursor row.
 		if m.mode == modeList {
 			m.showDetail = !m.showDetail
+			m.clampScroll()
 		}
 		return m, nil
 	}
@@ -874,7 +875,7 @@ func (m model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		// Manual editing exits history recall, so the next Ctrl-Up
 		// starts from the newest entry again.
 		m.historyPos = len(m.inputHistory)
-		m.refilter()
+		m.refilterFromTop()
 	}
 	return m, cmd
 }
@@ -1215,7 +1216,7 @@ func (m model) handleVimNormal(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		// /: focus input box, enter insert mode, clear input.
 		m.vimMode = vimInsert
 		m.input.SetValue("")
-		m.refilter()
+		m.refilterFromTop()
 		m.input.Focus()
 		return m, nil
 	case "i", "a":
