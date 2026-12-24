@@ -449,3 +449,57 @@ func TestActionNewSessionIndependentFieldAndEscRestore(t *testing.T) {
 		t.Fatalf("created session = %q, want my-workspace", msg.path)
 	}
 }
+
+// A grouped sibling (like the normal/-eink pair) shares every pane, so
+// verification must stay bound to the session the user selected.
+func TestActionGroupedSessionKeepsSelectedSession(t *testing.T) {
+	server := getTmuxServer()
+	pane := startShellSession(t, server, "grouped")
+	if err := tmuxRunOn(server, "new-session", "-d", "-s", "grouped-eink", "-t", "=grouped"); err != nil {
+		t.Fatalf("create grouped session: %v", err)
+	}
+	t.Cleanup(func() {
+		for _, name := range []string{"grouped", "grouped-eink", "grouped-renamed"} {
+			_ = tmuxRunOn(server, "kill-session", "-t", "="+name)
+		}
+	})
+
+	for _, session := range []string{"grouped", "grouped-eink"} {
+		target, err := resolveSessionPaneOn(session, pane, server)
+		if err != nil || target.session != session {
+			t.Fatalf("resolve %s = %q, %v", session, target.session, err)
+		}
+		msg := actionSendCmd(target, "to-"+session, true, false)().(actionSendDoneMsg)
+		if msg.err != nil {
+			t.Fatalf("send via %s: %v", session, msg.err)
+		}
+		waitForPaneText(t, server, pane, "GOT:to-"+session)
+	}
+
+	target, err := resolveSessionPaneOn("grouped", pane, server)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if msg := actionRenameCmd(target, "grouped-renamed", false)().(actionRenameDoneMsg); msg.err != nil {
+		t.Fatalf("rename: %v", msg.err)
+	}
+	if err := tmuxRunOn(server, "has-session", "-t", "=grouped-eink"); err != nil {
+		t.Fatalf("rename touched the grouped sibling: %v", err)
+	}
+
+	other := startShellSession(t, server, "grouped-other")
+	t.Cleanup(func() { _ = tmuxRunOn(server, "kill-session", "-t", "=grouped-other") })
+	if _, err := resolveSessionPaneOn("grouped-eink", other, server); err == nil {
+		t.Fatal("pane outside the session must be rejected")
+	}
+}
+
+func TestActionEscIgnoredWhilePending(t *testing.T) {
+	m := newModel()
+	m.mode = modeActionInput
+	m.actionPending = true
+	next, _ := m.Update(tea.KeyMsg{Type: tea.KeyEsc})
+	if got := next.(model).mode; got != modeActionInput {
+		t.Fatalf("mode = %v, want the editor to wait for its result", got)
+	}
+}

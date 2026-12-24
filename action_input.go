@@ -79,6 +79,27 @@ func (m model) resolveActionSelection() (entry, prefill string, clearSearch, ok 
 	return "", "", false, false
 }
 
+// resolveSessionPaneOn resolves a pane as a member of one exact session.
+// Grouped sessions (e.g. the normal/-eink pair) and linked windows share panes,
+// so a pane ID alone does not say which session the user selected.
+func resolveSessionPaneOn(session, paneID string, server tmuxServerSpec) (paneTarget, error) {
+	dest, err := resolvePaneTargetOn(paneID, server)
+	if err != nil {
+		return paneTarget{}, err
+	}
+	rows, err := tmuxRunLinesOn(server, "list-panes", "-s", "-t", "="+session+":", "-F", "#{pane_id}\t#{window_index}")
+	if err != nil {
+		return paneTarget{}, err
+	}
+	for _, row := range rows {
+		if id, window, _ := strings.Cut(row, "\t"); id == dest.paneID {
+			dest.session, dest.window = session, window
+			return dest, nil
+		}
+	}
+	return paneTarget{}, fmt.Errorf("pane %s is not in session %s", paneID, session)
+}
+
 func (m model) resolveActionTarget(entry string, preferWaiting bool) (paneTarget, string, bool, error) {
 	switch m.src {
 	case srcFiles, srcCommands, srcSSH:
@@ -88,11 +109,15 @@ func (m model) resolveActionTarget(entry string, preferWaiting bool) (paneTarget
 	if !hasPaneEnvelope(entry) && looksLikePath(bare) {
 		return paneTarget{}, "", false, fmt.Errorf("not a running tmux target")
 	}
-	lookup := bare
-	if !hasPaneEnvelope(entry) {
-		lookup = "=" + bare + ":"
+	var dest paneTarget
+	var err error
+	if hasPaneEnvelope(entry) {
+		// display\tsession\tpaneID: keep the row's session, not whichever
+		// grouped sibling tmux would report for a bare pane ID.
+		dest, err = resolveSessionPaneOn(strings.Split(bare, "\t")[1], paneLookupTarget(bare), server)
+	} else {
+		dest, err = resolvePaneTargetOn("="+bare+":", server)
 	}
-	dest, err := resolvePaneTargetOn(lookup, server)
 	if err != nil {
 		return paneTarget{}, "", false, err
 	}
@@ -101,7 +126,7 @@ func (m model) resolveActionTarget(entry string, preferWaiting bool) (paneTarget
 		wantSession := qualifyWatchSession(label, dest.session)
 		for _, wp := range m.waiting.panes {
 			if wp.session == wantSession {
-				if exact, err := resolvePaneTargetOn(wp.paneID, server); err == nil && exact.session == dest.session {
+				if exact, err := resolveSessionPaneOn(dest.session, wp.paneID, server); err == nil {
 					dest = exact
 					isWaiting = true
 				}
@@ -216,13 +241,15 @@ func (m model) handleActionInputKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	switch msg.String() {
 	case "ctrl+c":
 		return m, tea.Quit
-	case "esc":
-		return m, m.leaveActionInput(false)
 	}
+	// The in-flight command's result message closes the editor; leaving early
+	// would make it pop a second, unrelated return frame.
 	if m.actionPending {
 		return m, nil
 	}
 	switch msg.String() {
+	case "esc":
+		return m, m.leaveActionInput(false)
 	case "ctrl+up":
 		m.recallActionHistory(-1)
 		return m, nil
@@ -264,11 +291,11 @@ func (m *model) confirmActionSend(submit bool) (tea.Model, tea.Cmd) {
 
 func actionSendCmd(target paneTarget, text string, submit, clearSearch bool) tea.Cmd {
 	return func() tea.Msg {
-		current, err := resolvePaneTargetOn(target.paneID, target.server)
+		current, err := resolveSessionPaneOn(target.session, target.paneID, target.server)
 		if err != nil {
 			return actionSendDoneMsg{target: target, text: text, submit: submit, clearSearch: clearSearch, err: fmt.Errorf("target pane is no longer available")}
 		}
-		if current.paneID != target.paneID || current.session != target.session || (target.command != "" && current.command != target.command) {
+		if target.command != "" && current.command != target.command {
 			return actionSendDoneMsg{
 				target: target, text: text, submit: submit, clearSearch: clearSearch,
 				err: fmt.Errorf("target pane changed (now %s [%s])", current.label(), current.command),
@@ -298,15 +325,8 @@ func (m *model) confirmActionRename() (tea.Model, tea.Cmd) {
 
 func actionRenameCmd(target paneTarget, newName string, clearSearch bool) tea.Cmd {
 	return func() tea.Msg {
-		current, err := resolvePaneTargetOn(target.paneID, target.server)
-		if err != nil {
+		if _, err := resolveSessionPaneOn(target.session, target.paneID, target.server); err != nil {
 			return actionRenameDoneMsg{oldName: target.session, newName: newName, server: target.server, clearSearch: clearSearch, err: fmt.Errorf("target session is no longer available")}
-		}
-		if current.paneID != target.paneID || current.session != target.session {
-			return actionRenameDoneMsg{
-				oldName: target.session, newName: newName, server: target.server, clearSearch: clearSearch,
-				err: fmt.Errorf("target session changed (now %s)", current.session),
-			}
 		}
 		if err := tmuxRunOn(target.server, "rename-session", "-t", "="+target.session, newName); err != nil {
 			return actionRenameDoneMsg{oldName: target.session, newName: newName, server: target.server, clearSearch: clearSearch, err: err}
