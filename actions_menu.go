@@ -37,6 +37,8 @@ const (
 	actionItemRename
 	actionItemEink
 	actionItemKill
+	actionItemReviewed
+	actionItemSnooze
 )
 
 type actionMenuItem struct {
@@ -345,6 +347,14 @@ func (m model) openActionsMenu() (tea.Model, tea.Cmd) {
 		}
 	}
 
+	if m.src == srcWaiting {
+		// Directly after Connect and Snippets: view, respond, then triage.
+		items = slices.Insert(items, 2,
+			actionMenuItem{id: actionItemReviewed, label: "Mark agent reviewed"},
+			actionMenuItem{id: actionItemSnooze, label: "Snooze agent 10m"},
+		)
+	}
+
 	m.pushReturnFrame()
 	m.mode = modeActions
 	m.errText = ""
@@ -573,6 +583,10 @@ func (m model) triggerActionsMenuItem(idx int) (tea.Model, tea.Cmd) {
 		return m.choose()
 	case actionItemSnippets:
 		return m.openSelectedSnippets()
+	case actionItemReviewed:
+		return m.waitingActionCmd(SnippetConfig{Name: item.label, Acknowledge: true, NoHistory: true})
+	case actionItemSnooze:
+		return m.waitingActionCmd(SnippetConfig{Name: item.label, Snooze: true, NoHistory: true})
 	case actionItemReadOnly:
 		return m.chooseReadOnly()
 	case actionItemPin:

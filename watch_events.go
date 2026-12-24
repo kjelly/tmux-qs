@@ -302,8 +302,10 @@ func collectAllWatchMessages(endpoints []tmuxServerEndpoint, self paneKey, opts 
 		msg := collectWatchMessage(endpoint.spec, localSelf, opts, localPrev, prevErrs, localPinned, now)
 		if msg.err != nil {
 			errs = append(errs, msg.err)
+			result.info.scope.failedServers++
 			continue
 		}
+		result.info.scope = result.info.scope.add(msg.info.scope)
 		for name, value := range msg.info.bySession {
 			result.info.bySession[qualifyWatchSession(endpoint.label, name)] = value
 		}

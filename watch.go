@@ -146,6 +146,8 @@ type waitingInfo struct {
 	// version is bumped on every refresh; the UI uses it to invalidate
 	// its entry-render cache.
 	version int64
+	// scope is what the pass inspected; unknown for a cached snapshot.
+	scope watchScope
 	// lastUpdated is the wall-clock time the snapshot was taken. Used
 	// for the cross-process cache (see cache.go): a fresh TUI reopens
 	// can reuse the snapshot only if it's within waitingCacheTTL.
@@ -166,6 +168,7 @@ type waitingPane struct {
 	state        string
 	task         string
 	summary      string
+	question     string // what the agent asks; never written to the disk cache
 	conversation string
 	ttyIdle      time.Duration
 }
@@ -179,15 +182,18 @@ func agentState(signal, buf string) string {
 	case "error":
 		return "error"
 	case "prompt":
-		lines := strings.Split(buf, "\n")
-		lower := strings.ToLower(strings.Join(lines[max(0, len(lines)-5):], "\n"))
-		if strings.Contains(lower, "permission") || strings.Contains(lower, "approve") || strings.Contains(lower, "allow") || strings.Contains(lower, "[y/n]") {
+		if previewHasApprovalPrompt(buf) {
 			return "approval needed"
 		}
 		return "answer needed"
-	case "stuck":
-		return "possibly stalled"
-	case "idle":
+	case "stuck", "idle":
+		// Codex and Claude Code approval menus match no default prompt regex.
+		if previewHasApprovalMenu(buf) {
+			return "approval needed"
+		}
+		if signal == "stuck" {
+			return "possibly stalled"
+		}
 		return "quiet"
 	default:
 		return ""
@@ -684,6 +690,7 @@ func aggregateWaiting(states map[paneKey]paneState, self paneKey, opts WatchingC
 		bySession: map[string][]procCount{},
 		byPath:    map[string][]procCount{},
 		paths:     paths,
+		scope:     collectWatchScope(states, self, opts, pinned),
 	}
 	// Sort pane keys so aggregation is deterministic across runs.
 	keys := make([]paneKey, 0, len(states))
@@ -738,6 +745,7 @@ func aggregateWaiting(states map[paneKey]paneState, self paneKey, opts WatchingC
 			state:        state,
 			task:         s.agentEvent.Task,
 			summary:      s.agentEvent.Summary,
+			question:     pendingQuestion(state, s.buf),
 			conversation: s.agentEvent.Conversation,
 			ttyIdle:      s.outputIdle(now),
 		})

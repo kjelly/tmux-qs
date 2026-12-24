@@ -428,7 +428,7 @@ TUI 內有多個畫面模式，由 `uiMode` 控制：
 |------|------|
 | `Enter` | 連線：tmux session 直接切換；目錄若有 session 則切換、否則新建（必要時跑 layout script） |
 | `Alt-l` / 點選 `Read-only` | 用獨立的唯讀 client 查看所選 tmux session |
-| 點選 `[Actions]` | 開啟目前選取目標的 Actions 選單（顯示作用目標、來源與實際快捷鍵）：依來源提供連線、指定目標 snippets、唯讀、釘選／取消釘選、筆記、AI agent、新建 worktree agent、Git 分支、改名、E-ink 切換；破壞性刪除獨立分區並需確認。支援滑鼠左鍵、滾輪、`↑`/`↓`、`Enter`（手把 A）、`Esc`（手把 B），不改變既有鍵盤與右搖桿滑鼠行為 |
+| 點選 `[Actions]` | 開啟目前選取目標的 Actions 選單（顯示作用目標、來源與實際快捷鍵）：依來源提供連線、指定目標 snippets、唯讀、釘選／取消釘選、筆記、AI agent、新建 worktree agent、Git 分支、改名、E-ink 切換，Waiting 列另有標記已讀與暫緩十分鐘；破壞性刪除獨立分區並需確認。支援滑鼠左鍵、滾輪、`↑`/`↓`、`Enter`（手把 A）、`Esc`（手把 B），不改變既有鍵盤與右搖桿滑鼠行為 |
 | `Alt-Enter` | 開啟獨立傳送編輯器，顯示並固定 server、session 與實際目標 pane（若過濾變成 0/N，相容沿用上次選取並預填輸入文字）。編輯器內 `Enter` 送出文字並按 Enter、`Alt-Enter` 只送入文字、`Esc` 取消 |
 | `Space` | Sessions／All 開啟**目前 session** 的 active pane snippets，游標選取其他 session 也一樣。明確的 pane 列則開啟該 pane 的 snippets。Cleanup 與 Loop Sessions 中切換勾選 |
 | `Alt-/` / `Ctrl-/` | 進入多詞搜尋編輯模式（`-- SEARCH --`；vim normal 模式按 `/` 亦可進入）：`Space` 輸入空白做多詞 AND 搜尋、支援直接貼上多詞查詢、`Backspace`／`Ctrl-u` 刪字、`Enter` 確認選取、`Esc` 退出搜尋編輯並保留查詢與游標（`--vim` 時回到 normal）；不影響預設 `Space`（手把 Y）與 `Ctrl-Space` 詳情面板，預設清單輸入 `/`（如 `/continue`）亦維持原字元輸入 |
@@ -487,7 +487,7 @@ TUI 內有多個畫面模式，由 `uiMode` 控制：
 | `Alt-r` | zoxide 中目前 session root 下的子目錄 |
 | `Ctrl-f` | 檔案模式：在選定／目前目錄下 fuzzy 搜尋檔案並以 `$EDITOR` 開啟 |
 | `Alt-f` | 列出當前 tmux session `cwd` 的子目錄（廣度優先，最多 30 個），選了之後在當前 session 開新 window，cwd 為選定路徑 |
-| `Ctrl-w` | 只列「有等待中 agent」的 sessions（取自 watcher 快照） |
+| `Ctrl-w` | 逐 pane 列出等待中的 agent，並顯示監控範圍或空白原因（取自 watcher 快照） |
 | `Alt-c` | 清理模式：路徑已不存在 / 7 天以上未活動的 sessions |
 | `Ctrl-e` | active panes 視圖：跨所有 session 列出所有 pane |
 | `Ctrl-h` | SSH 主機視圖：解析自 `~/.ssh/config` 的 `Host` 項目 |
@@ -592,12 +592,29 @@ TUI 開啟期間，背景會以 `poll_interval`（預設 5 秒）對所有 tmux 
 描，偵測「agent 正在等待使用者回應」的 session / pane，並在對應 entry 右側
 inline 顯示提示：
 
-`Ctrl-w` 或滑鼠點選 Waiting tab 會列出每個待處理 pane。清單顯示 session、
-任務名稱（若 Agent 事件有提供）、Agent、狀態、等待時間與 window/pane。
+`Ctrl-w` 或滑鼠點選 Waiting tab 會列出每個待處理 pane。每列依序顯示狀態、等待
+時間、session、Agent、window/pane，以及需要回答的內容摘要（從畫面擷取；沒有時
+顯示 Agent 事件提供的任務或最後回覆）。寬度小於 80 欄時，游標列下方會另外顯示
+目標 pane 與摘要。
+標題列持續顯示監控範圍，例如 `Pinned 2/7 workspaces · 3 agent(s)`：已監控數量、
+workspace 總數（不含 E-ink 配對 session）與範圍內的 Agent pane 數；
+`pinned_only = false` 時顯示 `All`。清單空白時會說明原因：
+
+| 顯示 | 意義 |
+|------|------|
+| `Agent detection is not enabled` | `commands` 與 `idle_shells` 沒有任何可用名稱（例如 `commands = [""]`；空陣列會採用預設值） |
+| `No pinned workspaces to monitor` | `pinned_only` 啟用，但沒有任何釘選 |
+| `No running workspace is pinned` | 有釘選，但都不是執行中的 workspace |
+| `Scanning workspaces for agents…` | 第一次掃描尚未完成 |
+| `Cannot read tmux panes; retrying` | 讀取失敗，附錯誤訊息並持續重試 |
+| `No agents waiting` | 已完成掃描，監控範圍內確實沒有等待中的 Agent |
+
 `Enter` 會連到該列的確切 pane；`Ctrl-s` 或 `Space` 對該 pane 開 snippets。
 snippet 清單中的「Mark agent reviewed」可清除這次待處理提示；pane 有新輸出
 或 Agent 再次回報事件後，才會重新評估狀態。
 「Snooze agent 10m」會暫緩這個 pane 的提示十分鐘。
+這兩個動作也可從 Waiting 的 `[Actions]` 選單直接執行，不必開啟 snippet 清單。
+背景更新會保留目前選取的 pane。
 方向鍵、滑鼠左鍵與滾輪仍使用原有操作方式。狀態排序以需要批准／回答優先，
 其次是回合完成／錯誤，再來是疑似停滯與安靜；同狀態依等待時間排序。
 
@@ -637,7 +654,8 @@ Agent 事件在支援 generation 的 server 上會保存當時的輸出 generati
 | `idle` | 原生輸出時間或 tty mtime 超過 `idle_threshold`（預設 30 秒）未更新 |
 
 清單把 `prompt` 進一步顯示為 `approval needed` 或 `answer needed`，
-`stuck` 顯示為 `possibly stalled`，`idle` 顯示為 `quiet`。這些是從終端
+`stuck` 顯示為 `possibly stalled`，`idle` 顯示為 `quiet`；若畫面仍停在 Codex／
+Claude Code 的批准選單，這兩者改顯示為 `approval needed`。這些是從終端
 畫面推測的狀態；`quiet` 不表示任務完成。若有下方的 Agent 事件，清單會
 優先顯示 Agent 回報的狀態；pane 之後有新輸出時，事件狀態會失效。
 

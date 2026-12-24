@@ -395,7 +395,7 @@ func TestWatchWaitingPaneRelabelAndDisappearClearsConfirm(t *testing.T) {
 	if m.previewEntry != wantRows[1] {
 		t.Fatalf("previewEntry=%q, want %q", m.previewEntry, wantRows[1])
 	}
-	assertSingleVisibleCursorRow(t, m, "alpha")
+	assertSingleVisibleCursorRow(t, m, "turn complete now · alpha")
 
 	// Also test removing the middle item (index 0 of 2 -> clamps to remaining item).
 	m.cursor = 0
