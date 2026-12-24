@@ -16,6 +16,8 @@ const (
 	actionsConfirmHint    = "  Confirm destructive action · ↑↓ choose · Enter / click run · Esc cancel"
 	killServerCommand     = "Tmux: Kill Server (Danger)"
 	actionsDestructiveHdr = "  ── Destructive ──"
+	actionsGeneralHdr     = "  ── General ──"
+	actionsNoTargetLabel  = "no target"
 )
 
 type actionMenuItemID int
@@ -34,6 +36,15 @@ const (
 	actionItemKill
 	actionItemReviewed
 	actionItemSnooze
+	actionItemWindows
+	actionItemCopyPath
+	// General items do not act on the selected row.
+	actionItemUndo
+	actionItemNewSession
+	actionItemTagFilter
+	actionItemGroupFilter
+	actionItemCleanup
+	actionItemHelp
 )
 
 type actionMenuItem struct {
@@ -41,6 +52,7 @@ type actionMenuItem struct {
 	label       string
 	shortcut    string
 	destructive bool
+	general     bool // needs no selected row
 	disabled    bool
 	reason      string
 }
@@ -111,11 +123,15 @@ type actionsVisualRow struct {
 
 func (m model) actionsVisualRows() []actionsVisualRow {
 	rows := make([]actionsVisualRow, 0, len(m.actionsMenu.items)+1)
-	sawDestructive := false
+	sawDestructive, sawGeneral := false, false
 	for i, item := range m.actionsMenu.items {
 		if item.destructive && !sawDestructive {
 			rows = append(rows, actionsVisualRow{isHeader: true, text: actionsDestructiveHdr, itemIdx: -1})
 			sawDestructive = true
+		}
+		if item.general && !sawGeneral {
+			rows = append(rows, actionsVisualRow{isHeader: true, text: actionsGeneralHdr, itemIdx: -1})
+			sawGeneral = true
 		}
 		rows = append(rows, actionsVisualRow{itemIdx: i})
 	}
@@ -305,12 +321,73 @@ func (m model) openActionsMenu() (tea.Model, tea.Cmd) {
 	if m.mode != modeList || m.loading {
 		return m, nil
 	}
-	sel, ok := m.selected()
-	if !ok {
-		m.errText = "no target selected"
-		return m, nil
-	}
+	// Without a selected row the menu still opens with the General items, so
+	// an empty list is not a dead end for a controller.
+	sel, hasTarget := m.selected()
+	sessionSource := false
 	var items []actionMenuItem
+	switch {
+	case !hasTarget:
+		sessionSource = m.src != srcCommands && m.src != srcFiles && m.src != srcSSH
+	default:
+		items, sessionSource = m.targetActionItems(sel)
+	}
+	// Target actions, then General, then the destructive section last.
+	firstDestructive := slices.IndexFunc(items, func(item actionMenuItem) bool { return item.destructive })
+	if firstDestructive < 0 {
+		firstDestructive = len(items)
+	}
+	items = slices.Insert(items, firstDestructive, m.generalActionItems(sessionSource)...)
+
+	if hasTarget && m.src == srcWaiting {
+		// Directly after Connect and Snippets: view, respond, then triage.
+		items = slices.Insert(items, 2,
+			actionMenuItem{id: actionItemReviewed, label: "Mark agent reviewed"},
+			actionMenuItem{id: actionItemSnooze, label: "Snooze agent 10m"},
+		)
+	}
+
+	targetLabel := actionsNoTargetLabel
+	if hasTarget {
+		targetLabel = actionsTargetLabel(sel)
+	}
+	m.pushReturnFrame()
+	m.mode = modeActions
+	m.errText = ""
+	m.actionsMenu = actionsMenuState{
+		targetEntry: sel,
+		targetLabel: targetLabel,
+		sourceLabel: sourceDisplayName(m.src),
+		items:       items,
+	}
+	return m, nil
+}
+
+// generalActionItems are the actions that need no selected row. They sit
+// between the target actions and the destructive section.
+func (m model) generalActionItems(sessionSource bool) []actionMenuItem {
+	var items []actionMenuItem
+	if sessionSource {
+		if n := len(m.killedUndo); n > 0 {
+			items = append(items, actionMenuItem{id: actionItemUndo, label: fmt.Sprintf("Undo last kill (%d, layout only)", n), shortcut: m.shortcutForAction("undo")})
+		}
+		items = append(items,
+			actionMenuItem{id: actionItemNewSession, label: "New session", shortcut: m.shortcutForAction("new-session")},
+			actionMenuItem{id: actionItemTagFilter, label: "Filter by tag", shortcut: m.shortcutForAction("tag-filter")},
+			actionMenuItem{id: actionItemGroupFilter, label: "Filter by group", shortcut: m.shortcutForAction("group-filter")},
+			actionMenuItem{id: actionItemCleanup, label: "Cleanup stale sessions", shortcut: m.shortcutForAction("cleanup")},
+		)
+	}
+	items = append(items, actionMenuItem{id: actionItemHelp, label: "Help", shortcut: m.fixedKey("?")})
+	for i := range items {
+		items[i].general = true
+	}
+	return items
+}
+
+// targetActionItems are the actions for the selected row. sessionSource is
+// false for the sources whose rows are not workspaces.
+func (m model) targetActionItems(sel string) (items []actionMenuItem, sessionSource bool) {
 	switch m.src {
 	case srcCommands:
 		items = []actionMenuItem{
@@ -326,6 +403,8 @@ func (m model) openActionsMenu() (tea.Model, tea.Cmd) {
 		}
 	default:
 		runningTmux := m.isRunningTmuxSelection(sel)
+		// Ctrl-v lists windows for a session row only, not for a pane row.
+		sessionRow := runningTmux && (m.src == srcDefault || m.src == srcAll)
 		_, _, canNote := m.selectedNoteTarget()
 		pinKey := strings.TrimSpace(sessionKeyForItem(sel))
 		pinLabel := "Pin workspace"
@@ -369,7 +448,7 @@ func (m model) openActionsMenu() (tea.Model, tea.Cmd) {
 			killReason = needTmux
 		}
 
-		items = []actionMenuItem{
+		items := []actionMenuItem{
 			{id: actionItemConnect, label: "Connect", shortcut: "Enter"},
 			{id: actionItemSnippets, label: "Snippets for target", shortcut: m.shortcutForAction("snippets"), disabled: !runningTmux, reason: needTmux},
 			{id: actionItemReadOnly, label: "Read-only", shortcut: m.shortcutForAction("read-only"), disabled: !runningTmux, reason: needTmux},
@@ -380,28 +459,13 @@ func (m model) openActionsMenu() (tea.Model, tea.Cmd) {
 			{id: actionItemBranch, label: "Git branches", shortcut: m.shortcutForAction("branch"), disabled: branchDisabled, reason: branchReason},
 			{id: actionItemRename, label: "Rename session", shortcut: m.shortcutForAction("rename"), disabled: !runningTmux, reason: needTmux},
 			{id: actionItemEink, label: "Toggle E-ink", shortcut: m.shortcutForAction("toggle-eink"), disabled: !runningTmux, reason: needTmux},
+			{id: actionItemWindows, label: "Windows of session", shortcut: m.shortcutForAction("windows"), disabled: !sessionRow, reason: "requires a running session row"},
+			{id: actionItemCopyPath, label: "Copy path", shortcut: m.shortcutForAction("copy"), disabled: dir == "", reason: "no directory for this entry"},
 			{id: actionItemKill, label: killLabel, shortcut: m.shortcutForAction("kill"), destructive: true, disabled: killDisabled, reason: killReason},
 		}
+		return items, true
 	}
-
-	if m.src == srcWaiting {
-		// Directly after Connect and Snippets: view, respond, then triage.
-		items = slices.Insert(items, 2,
-			actionMenuItem{id: actionItemReviewed, label: "Mark agent reviewed"},
-			actionMenuItem{id: actionItemSnooze, label: "Snooze agent 10m"},
-		)
-	}
-
-	m.pushReturnFrame()
-	m.mode = modeActions
-	m.errText = ""
-	m.actionsMenu = actionsMenuState{
-		targetEntry: sel,
-		targetLabel: actionsTargetLabel(sel),
-		sourceLabel: sourceDisplayName(m.src),
-		items:       items,
-	}
-	return m, nil
+	return items, false
 }
 
 func (m *model) leaveActionsMenu() tea.Cmd {
@@ -618,6 +682,11 @@ func (m model) triggerActionsMenuItem(idx int) (tea.Model, tea.Cmd) {
 		m.errText = item.reason
 		return m, nil
 	}
+	if item.id == actionItemHelp {
+		// Like "?": Help opens over the menu and closes back to it.
+		m.openHelp()
+		return m, nil
+	}
 	if item.id == actionItemKill {
 		m.actionsMenu.confirmKill = true
 		m.actionsMenu.confirmArmed = false
@@ -656,6 +725,20 @@ func (m model) triggerActionsMenuItem(idx int) (tea.Model, tea.Cmd) {
 		return m.openRenameAction()
 	case actionItemEink:
 		return m.toggleSelectedEink()
+	case actionItemWindows:
+		return m.openSelectedWindows()
+	case actionItemCopyPath:
+		return m.copySelectedPath()
+	case actionItemUndo:
+		return m.undoLastKill()
+	case actionItemNewSession:
+		return m.openNewSessionAction()
+	case actionItemTagFilter:
+		return m.openTagFilter()
+	case actionItemGroupFilter:
+		return m.openGroupFilter()
+	case actionItemCleanup:
+		return m.enterSubSource(srcCleanup)
 	default:
 		return m, nil
 	}

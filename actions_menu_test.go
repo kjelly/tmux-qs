@@ -88,7 +88,9 @@ func TestActionsButtonReceivesClickAfterWrappedTabs(t *testing.T) {
 	}
 }
 
-func TestActionsButtonEmptyListSetsError(t *testing.T) {
+func TestActionsButtonEmptyListOpensGeneralActions(t *testing.T) {
+	withCleanCacheEnv(t)
+	resetConfigCache()
 	m := newModel()
 	m.width = 100
 	m.height = 24
@@ -96,8 +98,104 @@ func TestActionsButtonEmptyListSetsError(t *testing.T) {
 	start := m.headerButtons()[1].x
 	updated, _ := m.handleMouse(tea.MouseMsg{X: start, Y: row, Button: tea.MouseButtonLeft, Action: tea.MouseActionPress})
 	got := updated.(model)
-	if got.mode != modeList || got.errText != "no target selected" {
-		t.Fatalf("empty list Actions: mode=%v err=%q", got.mode, got.errText)
+	if got.mode != modeActions || got.errText != "" || got.actionsMenu.targetLabel != actionsNoTargetLabel {
+		t.Fatalf("empty list Actions: mode=%v err=%q target=%q", got.mode, got.errText, got.actionsMenu.targetLabel)
+	}
+	// No row is selected, so only the General actions are offered.
+	var ids []actionMenuItemID
+	for _, item := range got.actionsMenu.items {
+		if !item.general || item.destructive || item.disabled {
+			t.Fatalf("empty list offers %+v, want enabled General items only", item)
+		}
+		ids = append(ids, item.id)
+	}
+	if want := []actionMenuItemID{actionItemNewSession, actionItemTagFilter, actionItemGroupFilter, actionItemCleanup, actionItemHelp}; !slices.Equal(ids, want) {
+		t.Fatalf("empty list items = %v, want %v", ids, want)
+	}
+	if view := got.View(); !strings.Contains(view, actionsGeneralHdr) || strings.Contains(view, actionsDestructiveHdr) {
+		t.Fatalf("empty list view:\n%s", view)
+	}
+
+	// New session opens its editor, so a controller can create a workspace.
+	idx, _, _ := findActionItem(got, actionItemNewSession)
+	got.actionsMenu.cursor = idx
+	created, _ := got.handleKey(tea.KeyMsg{Type: tea.KeyEnter})
+	if cm := created.(model); cm.mode != modeActionInput || cm.actionKind != actionNewSession {
+		t.Fatalf("New session: mode=%v kind=%v", cm.mode, cm.actionKind)
+	}
+}
+
+func TestActionsMenuGeneralSection(t *testing.T) {
+	withCleanCacheEnv(t)
+	resetConfigCache()
+	m := newModel()
+	m.width, m.height = 100, 40
+	m.items = []string{"work"}
+	m.sessionPaths = map[string]string{"work": t.TempDir()}
+	m.refilter()
+
+	opened, _ := m.openActionsMenu()
+	menu := opened.(model)
+	// Order: target actions, General, then Destructive last.
+	generalAt, killAt := -1, -1
+	for i, item := range menu.actionsMenu.items {
+		if item.general && generalAt < 0 {
+			generalAt = i
+		}
+		if item.destructive {
+			killAt = i
+		}
+		if item.general && (i < generalAt || killAt >= 0) {
+			t.Fatalf("General item %q is outside its section", item.label)
+		}
+	}
+	if generalAt <= 0 || killAt != len(menu.actionsMenu.items)-1 {
+		t.Fatalf("sections: general starts at %d, kill at %d of %d", generalAt, killAt, len(menu.actionsMenu.items))
+	}
+	if _, _, ok := findActionItem(menu, actionItemUndo); ok {
+		t.Fatal("Undo should be hidden when nothing was killed")
+	}
+	for _, id := range []actionMenuItemID{actionItemWindows, actionItemCopyPath} {
+		if _, item, ok := findActionItem(menu, id); !ok || item.disabled || item.general {
+			t.Fatalf("target item %v = %+v ok=%v, want enabled target action", id, item, ok)
+		}
+	}
+	view := menu.View()
+	if g, d := strings.Index(view, actionsGeneralHdr), strings.Index(view, actionsDestructiveHdr); g < 0 || d < g {
+		t.Fatalf("headers out of order:\n%s", view)
+	}
+
+	// Help opens over the menu and closes back to it.
+	idx, _, _ := findActionItem(menu, actionItemHelp)
+	menu.actionsMenu.cursor = idx
+	help, _ := menu.handleKey(tea.KeyMsg{Type: tea.KeyEnter})
+	if help.(model).mode != modeHelp {
+		t.Fatalf("Help item: mode=%v", help.(model).mode)
+	}
+	if closed, _ := help.(model).handleKey(tea.KeyMsg{Type: tea.KeyEsc}); closed.(model).mode != modeActions {
+		t.Fatalf("closing Help: mode=%v, want the Actions menu", closed.(model).mode)
+	}
+
+	// Cleanup is reachable without its shortcut and Esc returns to the list.
+	idx, _, _ = findActionItem(menu, actionItemCleanup)
+	menu.actionsMenu.cursor = idx
+	cleanup, _ := menu.handleKey(tea.KeyMsg{Type: tea.KeyEnter})
+	if cm := cleanup.(model); cm.mode != modeList || cm.src != srcCleanup || len(cm.returnStack) == 0 {
+		t.Fatalf("Cleanup item: mode=%v src=%v stack=%d", cm.mode, cm.src, len(cm.returnStack))
+	}
+
+	// After a kill the menu offers Undo, first in General.
+	m.killedUndo = []serverResurrectSnapshot{{}}
+	opened, _ = m.openActionsMenu()
+	menu = opened.(model)
+	idx, item, ok := findActionItem(menu, actionItemUndo)
+	if !ok || !item.general || idx != generalAt {
+		t.Fatalf("Undo item = %+v at %d ok=%v, want first General item at %d", item, idx, ok, generalAt)
+	}
+	menu.actionsMenu.cursor = idx
+	undone, cmd := menu.handleKey(tea.KeyMsg{Type: tea.KeyEnter})
+	if um := undone.(model); cmd == nil || um.mode != modeList || len(um.killedUndo) != 0 {
+		t.Fatalf("Undo item: cmd=%v mode=%v killedUndo=%d", cmd != nil, um.mode, len(um.killedUndo))
 	}
 }
 
@@ -200,7 +298,7 @@ func TestActionsMenuAvailabilityBySource(t *testing.T) {
 		})
 	}
 
-	// Non-workspace sources expose only their primary action.
+	// Non-workspace sources expose only their primary action and Help.
 	for _, tc := range []struct {
 		src   sourceKind
 		label string
@@ -217,8 +315,9 @@ func TestActionsMenuAvailabilityBySource(t *testing.T) {
 			m.refilter()
 			updated, _ := m.openActionsMenu()
 			got := updated.(model)
-			if len(got.actionsMenu.items) != 1 || got.actionsMenu.items[0].label != tc.label {
-				t.Fatalf("src=%v items=%+v, want single %q", tc.src, got.actionsMenu.items, tc.label)
+			items := got.actionsMenu.items
+			if len(items) != 2 || items[0].label != tc.label || items[1].id != actionItemHelp || !items[1].general {
+				t.Fatalf("src=%v items=%+v, want %q then Help", tc.src, items, tc.label)
 			}
 		})
 	}
