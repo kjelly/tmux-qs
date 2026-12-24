@@ -69,3 +69,34 @@ func TestAltQQuitsAfterWorkspaceSwitch(t *testing.T) {
 		t.Fatal("successful workspace switch must quit the picker")
 	}
 }
+
+func TestConfiguredToggleCloseKeys(t *testing.T) {
+	withCleanEnv(t)
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Setenv("HOME", t.TempDir())
+	path := filepath.Join(t.TempDir(), "tmux-qs.toml")
+	if err := os.WriteFile(path, []byte(`
+[keybindings]
+toggle-close = ["M-q", "ctrl+q"]
+`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("TMUX_QS_CONFIG", path)
+
+	keys := []tea.KeyMsg{
+		{Type: tea.KeyRunes, Runes: []rune{'q'}, Alt: true},
+		{Type: tea.KeyCtrlQ},
+	}
+	for i, key := range keys {
+		m := newModel()
+		updated, cmd := m.Update(key)
+		if cmd == nil || !updated.(model).toggleSwitchPending {
+			t.Fatalf("%s did not start a workspace switch", key.String())
+		}
+		other := keys[1-i]
+		_, duplicateCmd := updated.Update(other)
+		if duplicateCmd != nil {
+			t.Fatalf("%s started a second switch while %s was pending", other.String(), key.String())
+		}
+	}
+}

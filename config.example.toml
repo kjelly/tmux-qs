@@ -34,6 +34,10 @@ prompt_regex = [
 idle_threshold = "30s"
 poll_interval  = "5s"
 
+# In the picker, both keys switch to the previous workspace and close it.
+# [keybindings]
+# toggle-close = ["alt+q", "ctrl+q"]
+
 # Automatically detected project tags (for example [go, make, ci]) are
 # hidden in session rows by default. Set true to show them. Ctrl-, tag
 # filtering still includes these tags when they are hidden here.

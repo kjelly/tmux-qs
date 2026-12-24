@@ -3,12 +3,15 @@ package main
 import "testing"
 
 func TestBuildKeymapRebindAndFree(t *testing.T) {
-	cfg := Config{Keybindings: map[string]string{
-		"waiting": "ctrl+1", // move waiting off ctrl+w
+	cfg := Config{Keybindings: map[string][]string{
+		"waiting": {"ctrl+1", "alt+w"},
 	}}
 	km := buildKeymap(cfg)
 	if km["ctrl+1"] != "ctrl+w" {
 		t.Errorf("ctrl+1 should map to canonical ctrl+w, got %q", km["ctrl+1"])
+	}
+	if km["alt+w"] != "ctrl+w" {
+		t.Errorf("alt+w should map to canonical ctrl+w, got %q", km["alt+w"])
 	}
 	if km["ctrl+w"] != keyDisabled {
 		t.Errorf("freed default ctrl+w should be disabled, got %q", km["ctrl+w"])
@@ -18,10 +21,14 @@ func TestBuildKeymapRebindAndFree(t *testing.T) {
 // When two actions swap keys, neither default should be disabled — each is
 // reclaimed by the other binding.
 func TestBuildKeymapSwap(t *testing.T) {
-	cfg := Config{Keybindings: map[string]string{
-		"waiting": "ctrl+b", // waiting -> branch's default key
-		"branch":  "ctrl+w", // branch  -> waiting's default key
-	}}
+	cfg, err := parseConfigBytesRaw([]byte(`
+[keybindings]
+waiting = "ctrl+b"
+branch = "ctrl+w"
+`))
+	if err != nil {
+		t.Fatal(err)
+	}
 	km := buildKeymap(cfg)
 	if km["ctrl+b"] != "ctrl+w" {
 		t.Errorf("ctrl+b should map to ctrl+w, got %q", km["ctrl+b"])
@@ -35,7 +42,7 @@ func TestBuildKeymapSwap(t *testing.T) {
 }
 
 func TestBuildKeymapUnknownActionIgnored(t *testing.T) {
-	cfg := Config{Keybindings: map[string]string{"not-an-action": "ctrl+1"}}
+	cfg := Config{Keybindings: map[string][]string{"not-an-action": {"ctrl+1"}}}
 	if km := buildKeymap(cfg); len(km) != 0 {
 		t.Errorf("unknown action should be ignored, got %v", km)
 	}

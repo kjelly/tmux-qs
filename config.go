@@ -30,9 +30,9 @@ type Config struct {
 	Snippets           []SnippetConfig        `toml:"snippet"`
 	DynamicSnippets    []DynamicSnippetConfig `toml:"dynamic_snippet"`
 	SnippetCommandSets map[string][]string    `toml:"snippet_command_sets"`
-	// Keybindings maps an action name (see defaultActionKeys) to a key,
-	// rebinding that action. Unknown actions are ignored with a warning.
-	Keybindings map[string]string `toml:"keybindings"`
+	// Keybindings maps an action name (see defaultActionKeys) to its keys.
+	// Unknown actions are ignored with a warning.
+	Keybindings map[string][]string `toml:"keybindings"`
 }
 
 type ClipboardConfig struct {
@@ -495,8 +495,8 @@ func readConfigFileRaw(path string) (Config, bool) {
 	if err != nil {
 		return Config{}, false
 	}
-	var file Config
-	if err := toml.Unmarshal(data, &file); err != nil {
+	file, err := parseConfigBytesRaw(data)
+	if err != nil {
 		log.Printf("tmux-qs: cannot parse %s: %v (using defaults)", path, err)
 		return Config{}, false
 	}
@@ -605,11 +605,36 @@ func parseConfigBytes(data []byte) (Config, error) {
 }
 
 func parseConfigBytesRaw(data []byte) (Config, error) {
-	var c Config
-	if err := toml.Unmarshal(data, &c); err != nil {
+	// Decode both keybinding syntaxes into the same in-memory representation.
+	var file struct {
+		Config
+		Keybindings map[string]any `toml:"keybindings"`
+	}
+	if err := toml.Unmarshal(data, &file); err != nil {
 		return Config{}, err
 	}
-	return c, nil
+	if file.Keybindings != nil {
+		file.Config.Keybindings = make(map[string][]string, len(file.Keybindings))
+	}
+	for action, value := range file.Keybindings {
+		switch value := value.(type) {
+		case string:
+			file.Config.Keybindings[action] = []string{value}
+		case []any:
+			keys := make([]string, len(value))
+			for i, item := range value {
+				key, ok := item.(string)
+				if !ok {
+					return Config{}, fmt.Errorf("keybindings.%s item %d must be a string", action, i+1)
+				}
+				keys[i] = key
+			}
+			file.Config.Keybindings[action] = keys
+		default:
+			return Config{}, fmt.Errorf("keybindings.%s must be a string or an array of strings", action)
+		}
+	}
+	return file.Config, nil
 }
 
 // printResolvedConfig serializes cfg as TOML and writes it to stdout.
@@ -812,8 +837,8 @@ poll_interval  = "5s"
 # favorite = true  # put this action at the top for gamepad use
 # Add name = "Continue" only when the displayed label should differ from text.
 
-# Optional: rebind keys. Map an action name to a key. Freed default keys
-# stop triggering their old action. Key syntax matches Bubble Tea
+# Optional: map an action name to a key or an array of keys. Include the
+# default key in the array to keep it. Key syntax matches Bubble Tea
 # ("ctrl+w", "alt+enter", "ctrl+1"); the prefixes c-/m-/a-/s- also work.
 # Actions: all, tmux, configs, zoxide, zoxide-root, find, panes, windows,
 # ssh, commands, waiting, cleanup, copy, rename, kill, branch, pin, agent,
@@ -823,6 +848,7 @@ poll_interval  = "5s"
 # [keybindings]
 # waiting = "ctrl+1"
 # kill    = "ctrl+k"
+# toggle-close = ["alt+q", "ctrl+q"]
 
 # Optional: control how new tmux session names are derived from the
 # target directory. Only kicks in when the chosen basename would

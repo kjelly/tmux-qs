@@ -79,9 +79,14 @@ set -s set-clipboard on
 bind-key s run-shell -b 'TMUX_QS_CLIENT=#{q:client_name} TMUX_QS_CALLER_PANE=#{q:pane_id} TMUX_QS_CALLER_CWD=#{q:pane_current_path} exec tmux-qs --popup=center,80%,70%,border-native'
 # 直接開啟目前 pane 的 snippet 清單
 bind-key S run-shell -b 'TMUX_QS_CLIENT=#{q:client_name} TMUX_QS_CALLER_PANE=#{q:pane_id} TMUX_QS_CALLER_CWD=#{q:pane_current_path} exec tmux-qs --snippets'
-# 不需要 prefix 的 Alt-q：開啟；再次觸發時回上一個不同工作區，否則跟隨其他 client（略過 normal/-eink 配對）
+# 不需要 prefix 的 Alt-q。先開 picker，再按一次切回上一個不同工作區。
 bind-key -n M-q run-shell -b 'TMUX_QS_CLIENT=#{q:client_name} TMUX_QS_CALLER_PANE=#{q:pane_id} TMUX_QS_CALLER_CWD=#{q:pane_current_path} exec tmux-qs --toggle'
+# 取消下一行的註解，讓 Ctrl-q 也能開啟 picker。
+# bind-key -n C-q run-shell -b 'TMUX_QS_CLIENT=#{q:client_name} TMUX_QS_CALLER_PANE=#{q:pane_id} TMUX_QS_CALLER_CWD=#{q:pane_current_path} exec tmux-qs --toggle'
 ```
+
+若要從 tmux pane 按一次就切換，把兩行的 `--toggle` 改成 `--last`。
+picker 開啟時使用 [`[keybindings]`](#keybindings) 的 `toggle-close` 設定。
 
 如果 terminal 不是 xterm 相容類型，請把 `xterm*` 改成實際的 `$TERM` pattern。
 在 shell 直接打 `tmux-qs` 也會自動開 popup（確認 `TMUX` 指向可用 server 時）。
@@ -112,7 +117,7 @@ session 名稱，即使期間 previous session 改變，也不會改跳到目前
 目標消失時不會以名稱前綴配對到其他 session。
 兩者都找不到時則保持 picker 開啟。`run-shell -b` 是非阻塞的，**快速按兩下**會
 spawn 兩個 `tmux-qs` 行程同時跑。
-在 picker 內按 `Alt-q` 也會先嘗試切換，成功才關閉介面；沒有可切換的工作區或
+在 picker 內按 `Alt-q`（或設定給 `toggle-close` 的按鍵）會先嘗試切換，成功才關閉介面；沒有可切換的工作區或
 tmux 切換失敗時，會保留目前清單與輸入並顯示原因，不以 `exit 1` 結束。
 在系統 lag 下這個 race window 會被拉大，會看到三種問題：
 
@@ -1116,14 +1121,15 @@ event_updates = true # 支援時以 monitor 喚醒；false 僅使用 polling（�
 
 ### `[keybindings]`
 
-把 action 名稱映射到按鍵即可重新綁定。被改走的預設鍵會停止觸發原本的
-action（兩個 action 互換鍵則都保留）。按鍵語法同 Bubble Tea（`ctrl+w`、
+每個 action 可指定一個按鍵字串或一組按鍵陣列。重新綁定時，把預設鍵也列進陣列就能保留它。
+按鍵語法同 Bubble Tea（`ctrl+w`、
 `alt+enter`、`ctrl+1`），也接受 `c-` / `m-` / `a-` / `s-` 前綴別名。
 
 ```toml
 [keybindings]
 waiting = "ctrl+1"   # 把「列出等待中 agent」從 Ctrl-w 改到 Ctrl-1
 kill    = "ctrl+k"
+toggle-close = ["alt+q", "ctrl+q"]  # picker 內兩個鍵都可切回上一個工作區
 ```
 
 可用 action：`all`、`tmux`、`configs`、`zoxide`、`zoxide-root`、`find`、
