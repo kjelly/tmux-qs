@@ -418,9 +418,6 @@ func (m model) renderEntry(idx int, isCursor bool) string {
 	// In srcAll / srcDefault mode the fuzzy engine was given
 	// "item  branch" (model.compositeEntryText), so the match
 	// indices span both segments and are split here.
-	//
-	// The branch belongs to the preview column when there is one. It still
-	// appears in the row when it is the reason that the row matched.
 	branch := m.annots[rawItem]
 	itemIdx, branchIdx := m.matchIdx[idx], []int(nil)
 	if (m.src == srcAll || m.src == srcDefault) && branch != "" {
@@ -451,12 +448,12 @@ func (m model) renderEntry(idx int, isCursor bool) string {
 		text = m.renderSelected(text)
 	}
 	b.WriteString(text)
-	if branch != "" && (!m.wideLayout() || len(branchIdx) > 0) {
-		label := m.styles.branch.Render(highlightMatches(branch, branchIdx, m.styles.highlight))
+	var dirtyMark string
+	if branch != "" {
+		branch = m.styles.branch.Render(highlightMatches(branch, branchIdx, m.styles.highlight))
 		if m.dirty[rawItem] {
-			label += m.styles.warn.Render("*")
+			dirtyMark = m.styles.warn.Render("*")
 		}
-		details = append(details, label)
 	}
 	// Window/pane counts for existing tmux sessions.
 	if si, ok := m.sessionInfo[trimmed]; ok && si.windows > 0 && !m.wideLayout() {
@@ -489,7 +486,7 @@ func (m model) renderEntry(idx int, isCursor bool) string {
 	if suffix, _ := formatProcs(procs, m.layoutWidth()); suffix != "" {
 		details = append(details, m.styles.dim.Render(suffix))
 	}
-	return layoutRow(b.String(), details, m.rowTail(trimmed, len(procs) > 0), m.listWidth())
+	return layoutRow(b.String(), branch, dirtyMark, details, m.rowTail(trimmed, len(procs) > 0), m.listWidth())
 }
 
 // highlightMatches returns s with the characters at the given byte

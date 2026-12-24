@@ -394,11 +394,15 @@ func (m model) emptyListLines() []string {
 	return lines
 }
 
-// layoutRow keeps the tail (state and age) at the right edge. The name is
-// clipped before the tail, and details only use the space between them.
-func layoutRow(name string, details []string, tail string, width int) string {
+// layoutRow keeps the tail (state and age) at the right edge. The name
+// and Git branch share the remaining space before optional details.
+func layoutRow(name, branch, dirtyMark string, details []string, tail string, width int) string {
 	if width <= 0 {
-		parts := append([]string{name}, details...)
+		parts := []string{name}
+		if branch != "" {
+			parts = append(parts, branch+dirtyMark)
+		}
+		parts = append(parts, details...)
 		if tail != "" {
 			parts = append(parts, tail)
 		}
@@ -408,7 +412,19 @@ func layoutRow(name string, details []string, tail string, width int) string {
 	if tail != "" {
 		room = max(1, width-lipgloss.Width(tail)-1)
 	}
-	line := fitLine(name, room)
+	// Reserve up to a third for the branch when the workspace name is long.
+	// Short names leave the rest available, including space for the dirty mark.
+	nameRoom := room
+	if branch != "" && room >= 24 {
+		nameRoom -= 1 + min(room/3, lipgloss.Width(branch)+lipgloss.Width(dirtyMark))
+	}
+	line := fitLine(name, nameRoom)
+	if branch != "" {
+		left := room - lipgloss.Width(line) - 1 - lipgloss.Width(dirtyMark)
+		if left >= min(3, lipgloss.Width(branch)) {
+			line += " " + fitLine(branch, left) + dirtyMark
+		}
+	}
 	for _, detail := range details {
 		left := room - lipgloss.Width(line) - 1
 		if left < min(6, lipgloss.Width(detail)) {

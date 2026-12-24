@@ -156,7 +156,7 @@ func TestLongNamesKeepStateAndAge(t *testing.T) {
 	}
 }
 
-func TestWideLayoutMovesDetailsToPreviewColumn(t *testing.T) {
+func TestWorkspaceRowsShowBranchAlongsidePreview(t *testing.T) {
 	split := func(m model) (left, right string) {
 		for _, line := range strings.Split(requireViewFits(t, m), "\n")[m.listStartRow():] {
 			if l, r, ok := strings.Cut(line, " │ "); ok {
@@ -175,8 +175,8 @@ func TestWideLayoutMovesDetailsToPreviewColumn(t *testing.T) {
 				t.Fatalf("width %d: right column missing %q:\n%s", width, detail, right)
 			}
 		}
-		if strings.Contains(left, "topic") || strings.Contains(left, "2w 3p") {
-			t.Fatalf("width %d: details repeated on the left:\n%s", width, left)
+		if !strings.Contains(left, "api topic*") || !strings.Contains(left, "web topic") || strings.Contains(left, "2w 3p") {
+			t.Fatalf("width %d: unexpected workspace rows:\n%s", width, left)
 		}
 		// A branch that explains the match stays visible in the row.
 		m.input.SetValue("topic")
@@ -188,6 +188,19 @@ func TestWideLayoutMovesDetailsToPreviewColumn(t *testing.T) {
 	m := newLayoutTestModel(t, 48, 12)
 	if view := requireViewFits(t, m); !strings.Contains(view, "api topic 2w 3p") || strings.Contains(view, "│") {
 		t.Fatalf("narrow layout should be one column:\n%s", view)
+	}
+}
+
+func TestLongBranchKeepsDirtyMarkAndAge(t *testing.T) {
+	for _, width := range layoutWidths {
+		m := newLayoutTestModel(t, width, 12)
+		m.src = srcAll
+		m.annots[longASCIIName] = "fix/" + longCJKName
+		m.dirty = map[string]bool{longASCIIName: true}
+		row := stripANSIForPTY(m.renderEntry(2, false))
+		if !strings.Contains(row, " fix/") || !strings.Contains(row, "…*") || !strings.HasSuffix(row, " 3h") || lipgloss.Width(row) != m.listWidth() {
+			t.Fatalf("width %d: unexpected row %q", width, row)
+		}
 	}
 }
 
