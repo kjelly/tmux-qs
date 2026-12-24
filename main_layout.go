@@ -81,15 +81,19 @@ func (m model) headerButtonAt(x int) string {
 	return ""
 }
 
-// headerContext names what the list is about: the current workspace, the
-// Waiting scope, or a source that has no tab of its own.
+// headerContext names what the list is about: the current workspace, that All
+// repeats Sessions, the Waiting scope, or a source that has no tab of its own.
 func (m model) headerContext() string {
 	switch m.src {
 	case srcDefault, srcAll:
+		var parts []string
 		if m.currentSession != "" {
-			return "Current: " + m.currentSession
+			parts = append(parts, "Current: "+m.currentSession)
 		}
-		return ""
+		if m.src == srcAll {
+			parts = append(parts, "same list as Sessions")
+		}
+		return strings.Join(parts, hintSeparator)
 	case srcWaiting:
 		return m.waitingScopeLabel()
 	}
@@ -361,6 +365,8 @@ func (m model) emptyListLines() []string {
 		}
 	case len(m.items) > 0:
 		return nil
+	case m.src == srcDefault || m.src == srcAll:
+		lines = []string{"No sessions, Config entries or directories"}
 	case create != "":
 		lines = []string{"No entries in " + sourceDisplayName(m.src)}
 	default:

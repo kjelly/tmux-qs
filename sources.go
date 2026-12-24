@@ -17,16 +17,12 @@ import (
 type sourceKind int
 
 const (
-	// srcDefault is the default list shown on TUI open: existing
-	// tmux sessions sorted by recency. Previously the first line
-	// of `sesh list` (a group header) and any literal "popup"
-	// session were filtered out — neither of those exist when
-	// we ask tmux directly, so this is now just an alias for
-	// srcAll recency-sorted.
+	// srcDefault is the "Sessions" tab and the list shown on TUI open:
+	// running tmux sessions, config entries and zoxide directories.
 	srcDefault sourceKind = iota
-	// srcAll is the same as srcDefault at the load level, but the
-	// recency sort is handled in the itemsMsg handler. We keep the
-	// distinction so future per-source behavior can branch on it.
+	// srcAll is the "All" tab (Ctrl-a), a compatible alias of srcDefault.
+	// Both must keep the same rows, order and search; code that checks one
+	// must check the other. Running sessions alone are in srcTmux.
 	srcAll
 	// srcTmux lists only running tmux sessions. Bound to Ctrl-t.
 	srcTmux
