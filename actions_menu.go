@@ -167,7 +167,10 @@ func actionsTargetLabel(entry string) string {
 }
 
 func formatShortcutKey(raw string) string {
-	k := normalizeKey(raw)
+	k := raw
+	if k != " " { // an already normalized Space
+		k = normalizeKey(raw)
+	}
 	switch k {
 	case "":
 		return ""
@@ -179,6 +182,10 @@ func formatShortcutKey(raw string) string {
 		return "Esc"
 	case "tab":
 		return "Tab"
+	case "ctrl+@":
+		return "Ctrl-Space" // terminals report Ctrl-Space as ctrl+@
+	case "ctrl+_":
+		return "Ctrl-/" // terminals report Ctrl-/ as ctrl+_
 	}
 	parts := strings.Split(k, "+")
 	for i, p := range parts {
@@ -203,31 +210,19 @@ func formatShortcutKey(raw string) string {
 			parts[i] = "↑"
 		case "down":
 			parts[i] = "↓"
+		case "pgup":
+			parts[i] = "PgUp"
+		case "pgdown":
+			parts[i] = "PgDn"
+		case "home":
+			parts[i] = "Home"
+		case "end":
+			parts[i] = "End"
+		case "f5":
+			parts[i] = "F5"
 		}
 	}
 	return strings.Join(parts, "-")
-}
-
-func (m model) shortcutForAction(action string) string {
-	if keys := m.resolvedCfg.Keybindings[action]; len(keys) > 0 {
-		var out []string
-		for _, k := range keys {
-			if formatted := formatShortcutKey(k); formatted != "" {
-				out = append(out, formatted)
-			}
-		}
-		if len(out) > 0 {
-			return strings.Join(out, "/")
-		}
-	}
-	def, ok := defaultActionKeys[action]
-	if !ok {
-		return ""
-	}
-	if m.keymap != nil && m.keymap[def] != "" {
-		return ""
-	}
-	return formatShortcutKey(def)
 }
 
 func (m model) isRunningTmuxSelection(entry string) bool {

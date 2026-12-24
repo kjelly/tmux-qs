@@ -180,6 +180,9 @@ type model struct {
 	returnStack             []returnFrame
 	helpReturnMode          uiMode
 	helpOffset              int
+	helpCategory            int // index into helpCategories
+	helpSearching           bool
+	helpInput               textinput.Model
 	src                     sourceKind
 	items                   []string          // current entries (raw)
 	annots                  map[string]string // raw entry -> git branch (without dirty mark)
@@ -1610,6 +1613,7 @@ func (m model) updateBehindHelp(msg tea.Msg) (tea.Model, tea.Cmd) {
 	m = next.(model)
 	m.helpReturnMode = m.mode
 	m.mode = modeHelp
+	m.sizeHelpInput()
 	m.clampHelpScroll()
 	return m, cmd
 }
@@ -1894,8 +1898,7 @@ func (m *model) restoreSelection(target selectionIdentity) bool {
 
 func (m *model) clearPendingKill() {
 	if m.pendingKill != "" {
-		if strings.HasPrefix(m.errText, "press Ctrl-d again to kill ") ||
-			strings.HasPrefix(m.errText, "press dd again to kill ") {
+		if strings.HasPrefix(m.errText, "press ") && strings.Contains(m.errText, killAgainText) {
 			m.errText = ""
 		}
 		m.pendingKill = ""
@@ -2644,7 +2647,7 @@ func (m *model) listHeight() int {
 	if m.mode == modeSnippetSelect {
 		h -= (snippetCategoryRowCount(m.activeSnippetCategory(), m.width) - 1) + m.snippetTargetRowCount()
 	} else {
-		h -= sourceTabRowCount(m.width) - 1
+		h -= m.sourceTabRowCount() - 1
 	}
 	if m.mode == modeSnippetSelect && m.width < previewColumnMinWidth {
 		h -= m.snippetInlinePreviewLineCount()
@@ -2671,7 +2674,7 @@ func (m *model) listStartRow() int {
 		}
 		return row
 	}
-	return m.inputPad + 2 + sourceTabRowCount(m.width)
+	return m.inputPad + 2 + m.sourceTabRowCount()
 }
 
 func (m *model) detailLineCount() int {

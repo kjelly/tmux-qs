@@ -2,6 +2,7 @@ package main
 
 import (
 	"log"
+	"slices"
 	"strings"
 )
 
@@ -120,6 +121,58 @@ func (m model) remapKey(pressed string) string {
 		return canon
 	}
 	return pressed
+}
+
+// keysForAction lists the keys that really trigger an action: the configured
+// keys, or the default key. A key claimed by another action is left out, so
+// an action whose only key was taken has none.
+func (m model) keysForAction(action string) []string {
+	def, ok := defaultActionKeys[action]
+	if !ok {
+		return nil
+	}
+	var keys []string
+	for _, raw := range m.resolvedCfg.Keybindings[action] {
+		if key := normalizeKey(raw); key != "" && !slices.Contains(keys, key) {
+			keys = append(keys, key)
+		}
+	}
+	if len(keys) == 0 {
+		keys = []string{def}
+	}
+	return slices.DeleteFunc(keys, func(key string) bool { return m.remapKey(key) != def })
+}
+
+func (m model) firstKeyForAction(action string) string {
+	if keys := m.keysForAction(action); len(keys) > 0 {
+		return formatShortcutKey(keys[0])
+	}
+	return ""
+}
+
+// shortcutForAction labels every key bound to an action, or returns "" when
+// it has none.
+func (m model) shortcutForAction(action string) string {
+	keys := m.keysForAction(action)
+	for i, key := range keys {
+		keys[i] = formatShortcutKey(key)
+	}
+	return strings.Join(keys, "/")
+}
+
+// fixedKey labels a key that has no action name, or returns "" when the user
+// bound that key to an action.
+func (m model) fixedKey(raw string) string {
+	key := normalizeKey(raw)
+	if m.remapKey(key) != key {
+		return ""
+	}
+	return formatShortcutKey(key)
+}
+
+// compactKey shortens "Ctrl-w" to "^w" for one-line hints.
+func compactKey(label string) string {
+	return strings.ReplaceAll(label, "Ctrl-", "^")
 }
 
 // normalizeKey canonicalizes a user-supplied key string into Bubble Tea's

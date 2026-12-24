@@ -43,7 +43,7 @@ func fixtureRows(m model, servers []string) []string {
 
 func clickSourceTab(t *testing.T, m model, src sourceKind) (model, tea.Cmd) {
 	t.Helper()
-	for _, item := range sourceTabLayout(m.width) {
+	for _, item := range m.sourceTabLayout() {
 		if item.tab.src == src {
 			return clickAt(m, item.x, m.inputPad+1+item.row)
 		}

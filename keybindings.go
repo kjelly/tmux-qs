@@ -340,12 +340,19 @@ func (m model) inListConfirmation() bool {
 	return false
 }
 
+// killAgainText is the part of the kill prompts that clearPendingKill matches.
+const killAgainText = " again to kill "
+
+func (m model) killAgainPrompt(target string) string {
+	return "press " + m.shortcutForAction("kill") + killAgainText + target
+}
+
 // handleKey translates a single keypress into a model update + an
 // optional follow-up command. The dispatch is mode-aware: e.g. Esc
 // only quits in modeList; in modeBranch / modeHelp it returns to the
 // list. The huge switch is intentional — keeping all keybindings in
-// one place makes it easy to audit the keymap and to keep helpText in
-// help.go in sync.
+// one place makes it easy to audit the keymap and to keep helpCategories
+// in help.go in sync.
 func (m model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	if m.mode == modeHelp {
 		return m.handleHelpKey(msg)
@@ -800,7 +807,7 @@ func (m model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			if len(m.marked) > 0 {
 				if m.pendingKill != "batch" {
 					m.pendingKill = "batch"
-					m.errText = fmt.Sprintf("press Ctrl-d again to kill %d session(s)", len(m.marked))
+					m.errText = m.killAgainPrompt(fmt.Sprintf("%d session(s)", len(m.marked)))
 					return m, nil
 				}
 				var names []string
@@ -813,7 +820,7 @@ func (m model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 				sel = strings.TrimSpace(sel)
 				if m.pendingKill != sel {
 					m.pendingKill = sel
-					m.errText = "press Ctrl-d again to kill " + sel
+					m.errText = m.killAgainPrompt(sel)
 					return m, nil
 				}
 				return m.executeKillSessions([]string{sel}, false)
@@ -903,46 +910,6 @@ func (m model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 // Scroll-wheel events (encoded as MouseButtonWheelUp/...) are mapped
 // to up/down moves. Middle-click is ignored (terminal compatibility
 // — many terminals send middle-click as paste).
-func (m model) handleHelpKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
-	switch m.remapKey(msg.String()) {
-	case "ctrl+c":
-		return m, tea.Quit
-	case "esc", "?":
-		m.closeHelp()
-		return m, nil
-	case "down", "j", "ctrl+n", "ctrl+j", "alt+n":
-		m.scrollHelp(1)
-		return m, nil
-	case "up", "k", "ctrl+p", "ctrl+k", "alt+p":
-		m.scrollHelp(-1)
-		return m, nil
-	case "pgdown":
-		m.scrollHelp(m.helpViewportHeight())
-		return m, nil
-	case "pgup":
-		m.scrollHelp(-m.helpViewportHeight())
-		return m, nil
-	case "home", "g":
-		m.helpOffset = 0
-		return m, nil
-	case "end", "G":
-		m.helpOffset = m.helpMaxOffset()
-		return m, nil
-	default:
-		return m, nil
-	}
-}
-
-func (m model) handleHelpMouse(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
-	switch msg.Button {
-	case tea.MouseButtonWheelUp:
-		m.scrollHelp(-1)
-	case tea.MouseButtonWheelDown:
-		m.scrollHelp(1)
-	}
-	return m, nil
-}
-
 func (m model) handleMouse(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 	if m.mode == modeHelp {
 		return m.handleHelpMouse(msg)
@@ -1034,8 +1001,8 @@ func (m model) handleMouse(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 			// prompt. A tab click reloads that source; Waiting is a
 			// snapshot backed by the watcher and therefore uses its
 			// dedicated in-memory transition.
-			if m.mode == modeList && msg.Y >= m.inputPad+1 && msg.Y < m.inputPad+1+sourceTabRowCount(m.width) {
-				if src, ok := sourceTabAtPosition(msg.X, msg.Y-m.inputPad-1, m.width); ok {
+			if m.mode == modeList && msg.Y >= m.inputPad+1 && msg.Y < m.inputPad+1+m.sourceTabRowCount() {
+				if src, ok := m.sourceTabAtPosition(msg.X, msg.Y-m.inputPad-1); ok {
 					return m.activateSource(src)
 				}
 				return m, nil

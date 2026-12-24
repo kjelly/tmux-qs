@@ -154,7 +154,7 @@ func (m model) viewLoopConfirmation() string {
 	end := min(count, start+m.loopConfirmationHeight())
 	lines := []string{
 		m.styles.warn.Render(fmt.Sprintf("Remove %d loop session(s)?", count)),
-		"Enter / Ctrl-d confirm · Esc cancel · ↑↓ scroll",
+		m.confirmKeysLine(),
 	}
 	for _, loop := range m.loopCleanup.targets[start:end] {
 		lines = append(lines, "  "+loop.entry)
