@@ -1,10 +1,8 @@
 package main
 
 import (
-	"strings"
+	"slices"
 	"testing"
-
-	"github.com/charmbracelet/lipgloss"
 )
 
 // TestCompositeEntryText_AllModeIncludesBranch is the central
@@ -81,73 +79,17 @@ func TestCompositeEntryText_ExplicitEmptyBranchString(t *testing.T) {
 	}
 }
 
-// TestHighlightComposite_SplitsIndicesAtSeparator: the indices
-// produced by the fuzzy engine span both segments of the
-// composite. highlightComposite must route them to the right
-// segment so each gets its own style. We don't inspect the
-// styled output (lipgloss styles are environment-dependent) but
-// we verify the input split and that the result has the right
-// shape.
-func TestHighlightComposite_SplitsIndicesAtSeparator(t *testing.T) {
-	raw := "my-project"
-	branch := "main"
-	// Indices that span both segments (0=m on item, itemLen+2+1
-	// = a in branch).
-	indices := []int{0, len(raw) + 2 + 1}
-	out := highlightComposite(raw, branch, indices,
-		lipgloss.NewStyle().Bold(true),
-		lipgloss.NewStyle().Italic(true),
-	)
-	// Output must contain both the item and the branch.
-	if !strings.Contains(out, "my-project") {
-		t.Errorf("output should contain raw item, got %q", out)
+// TestSplitCompositeMatches: the indices produced by the fuzzy engine span
+// both segments of the composite. Each must land in its own segment, and the
+// two-space separator belongs to neither.
+func TestSplitCompositeMatches(t *testing.T) {
+	const n = len("my-project")
+	item, branch := splitCompositeMatches(n, []int{0, n - 1, n, n + 1, n + 2, n + 3})
+	if !slices.Equal(item, []int{0, n - 1}) || !slices.Equal(branch, []int{0, 1}) {
+		t.Fatalf("split = %v / %v", item, branch)
 	}
-	if !strings.Contains(out, "main") {
-		t.Errorf("output should contain branch, got %q", out)
-	}
-	// And the separator "  " should still be present (twice
-	// in the layout: once between item and branch, once as a
-	// leading space we don't expect; the exact count is
-	// 1 separator between the segments).
-	if !strings.Contains(out, "  ") {
-		t.Errorf("output should contain the 2-space separator, got %q", out)
-	}
-}
-
-// TestHighlightComposite_NoIndices: when there are no match
-// indices, the function renders the row in a single style with
-// the branch unhighlighted. We don't crash, and both segments
-// are present.
-func TestHighlightComposite_NoIndices(t *testing.T) {
-	raw := "my-project"
-	branch := "feature"
-	out := highlightComposite(raw, branch, nil,
-		lipgloss.NewStyle().Bold(true),
-		lipgloss.NewStyle().Italic(true),
-	)
-	if !strings.Contains(out, raw) {
-		t.Errorf("output should contain raw item, got %q", out)
-	}
-	if !strings.Contains(out, branch) {
-		t.Errorf("output should contain branch, got %q", out)
-	}
-}
-
-// TestHighlightComposite_EmptyBranch: when branch is empty
-// (annotMsg hasn't arrived), highlightComposite delegates to
-// highlightMatches for the item only, with no separator.
-func TestHighlightComposite_EmptyBranch(t *testing.T) {
-	raw := "my-project"
-	out := highlightComposite(raw, "", []int{0, 3},
-		lipgloss.NewStyle().Bold(true),
-		lipgloss.NewStyle().Italic(true),
-	)
-	if !strings.Contains(out, raw) {
-		t.Errorf("output should contain raw item, got %q", out)
-	}
-	// No separator when branch is empty.
-	if strings.Contains(out, "  ") {
-		t.Errorf("output with empty branch should not contain '  ', got %q", out)
+	if item, branch = splitCompositeMatches(n, nil); item != nil || branch != nil {
+		t.Fatalf("no matches split = %v / %v", item, branch)
 	}
 }
 

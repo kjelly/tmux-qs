@@ -19,7 +19,6 @@ func lipglossWidth(s string) int { return lipgloss.Width(s) }
 
 const (
 	watchCaptureLines    = 50
-	watchSuffixSafety    = 2
 	watchCaptureParallel = 8 // bounded parallel capture-pane forks per tick
 
 	// Backoff bounds for the watcher. When collectPanes fails (NFS

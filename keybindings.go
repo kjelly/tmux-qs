@@ -309,10 +309,10 @@ func (m model) handleSearchEditKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		m.scrollPreview(1)
 		return m, nil
 	case "pgup":
-		m.scrollPreview(-m.listHeight())
+		m.scrollPreview(-m.previewHeight())
 		return m, nil
 	case "pgdown":
-		m.scrollPreview(m.listHeight())
+		m.scrollPreview(m.previewHeight())
 		return m, nil
 	case "ctrl+up":
 		m.recallHistory(-1)
@@ -729,10 +729,10 @@ func (m model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return m, nil
 	case "pgup":
 		// Page-scroll the preview pane.
-		m.scrollPreview(-m.listHeight())
+		m.scrollPreview(-m.previewHeight())
 		return m, nil
 	case "pgdown":
-		m.scrollPreview(m.listHeight())
+		m.scrollPreview(m.previewHeight())
 		return m, nil
 
 	case "enter":
@@ -1064,13 +1064,17 @@ func (m model) handleMouse(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 			// layout helper accounts for wrapped source tabs, narrow snippet
 			// previews, and inline pane-detail rows.
 			row := msg.Y - m.listStartRow()
-			if m.mode == modeList && !m.searchEdit && m.src != srcLoopSessions && m.src != srcCleanup && row == -1 {
-				if msg.X >= 2 && msg.X < 2+len(readOnlyButton) {
+			if row == -1 {
+				switch m.headerButtonAt(msg.X) {
+				case readOnlyButton:
 					return m.chooseReadOnly()
-				}
-				if start, end := actionsButtonSpan(); msg.X >= start && msg.X < end {
+				case actionsButton:
 					return m.openActionsMenu()
 				}
+			}
+			// The preview column shows no list rows, so it selects none.
+			if m.wideLayout() && msg.X >= m.listWidth() {
+				return m, nil
 			}
 			if row >= 0 {
 				visualRow := 0

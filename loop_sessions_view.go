@@ -16,6 +16,7 @@ type loopCleanupState struct {
 	offset  int
 	running bool
 	result  string
+	failed  bool
 }
 
 func (m model) loopKeepReason(loop loopSession) string {
