@@ -442,7 +442,7 @@ TUI 內有多個畫面模式，由 `uiMode` 控制：
 | 按鍵 | 功能 |
 |------|------|
 | 任意輸入 | fuzzy 過濾；無輸入保留原順序，有輸入依分數排序 |
-| `Tab` | 切換 session mode 與 window mode（每個 pane 一行） |
+| `Tab` | 切換 session mode 與 window mode（每個 pane 一行）；新清單載入前清單區暫時清空並顯示 `… Loading` |
 | `Shift-Tab` | 上一個（不循環） |
 | `Ctrl-n` / `Ctrl-p` | 下 / 上 |
 | `↑` / `↓` 或 `Ctrl-j` / `Ctrl-k` | 下 / 上 |

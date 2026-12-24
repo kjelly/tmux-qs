@@ -1684,6 +1684,12 @@ func isSubSource(src sourceKind) bool {
 	}
 }
 
+// paneRowSource reports whether a source's rows are
+// "label\tsession\tpane id\tdirectory".
+func paneRowSource(src sourceKind) bool {
+	return src == srcPanes || src == srcWindows || src == srcTmux || src == srcWaiting
+}
+
 func (m *model) enterSubSource(src sourceKind) (tea.Model, tea.Cmd) {
 	if m.mode == modeList && m.src != src {
 		m.pushReturnFrame()
@@ -1705,6 +1711,14 @@ func (m *model) reload(src sourceKind) (tea.Model, tea.Cmd) {
 		m.errText = ""
 		m.groupFilter = ""
 		m.sourceBaseItems = nil
+	}
+	if paneRowSource(src) != paneRowSource(m.src) {
+		// Pane rows carry tab-separated fields that only pane sources cut
+		// off. Drop them so no frame shows rows in the other format.
+		m.items = nil
+		m.filtered = nil
+		m.sourceBaseItems = nil
+		m.cursor, m.offset = 0, 0
 	}
 	if src == srcLoopSessions {
 		m.loopCleanup.marked = nil
