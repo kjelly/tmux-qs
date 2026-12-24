@@ -445,6 +445,9 @@ func (m model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		}
 		return m, nil
 
+	case "alt+l":
+		return m.chooseReadOnly()
+
 	case "alt+v":
 		if m.mode == modeList {
 			if sel, ok := m.selected(); ok {
@@ -949,6 +952,9 @@ func (m model) handleMouse(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 			// layout helper accounts for wrapped source tabs, narrow snippet
 			// previews, and inline pane-detail rows.
 			row := msg.Y - m.listStartRow()
+			if m.mode == modeList && row == -1 && msg.X >= 2 && msg.X < 2+len(readOnlyButton) {
+				return m.chooseReadOnly()
+			}
 			if row >= 0 {
 				visualRow := 0
 				for target := m.offset; target < len(m.filtered) && visualRow < m.listHeight(); target++ {

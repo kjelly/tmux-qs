@@ -365,6 +365,7 @@ type model struct {
 	result           string // final selection (directory, session, or branch)
 	resultPaneID     string
 	resultPaneTarget string
+	resultReadOnly   bool
 	resultCommand    string // chosen command from the global command palette
 	resultEinkTarget string // selected workspace for the normal/eink pair toggle
 	resultServer     string // server name from a "[server] session" entry in all-servers mode; "" otherwise

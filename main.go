@@ -454,6 +454,13 @@ func main() {
 	if target == "" && paneTarget == "" {
 		return
 	}
+	if final.(model).resultReadOnly {
+		if err := viewReadOnlySession(target, serverSpecForLabel(resultServer), tmuxUsable); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		return
+	}
 	// In all-servers mode, the user picked a session from a
 	// non-active server. Temporarily switch to it for the connect
 	// call. Restored on exit via defer.

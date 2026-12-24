@@ -48,6 +48,7 @@ var defaultActionKeys = map[string]string{
 	"new-session":  "alt+m",
 	"open-remote":  "alt+o",
 	"toggle-eink":  "alt+e",
+	"read-only":    "alt+l",
 	"send":         "alt+enter",
 	"snippets":     "ctrl+s",
 	"note":         "ctrl+l",

@@ -6,6 +6,7 @@ import (
 	"os/exec"
 	"strconv"
 	"strings"
+	"syscall"
 )
 
 const (
@@ -245,7 +246,16 @@ func openInPopup(spec string, openSnippets, allServers bool) error {
 	cmd.Stdin = os.Stdin
 	cmd.Stdout = os.Stdout
 	cmd.Stderr = os.Stderr
-	return cmd.Run()
+	return runTmuxPopup(cmd)
+}
+
+// tmux reports 128+SIGHUP when the user dismisses a popup with a live job.
+func runTmuxPopup(cmd *exec.Cmd) error {
+	err := cmd.Run()
+	if exit, ok := err.(*exec.ExitError); ok && exit.ExitCode() == 128+int(syscall.SIGHUP) {
+		return nil
+	}
+	return err
 }
 
 func popupCommandArgs(ctx popupContext, spec, self string, openSnippets, allServers bool) []string {

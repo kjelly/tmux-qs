@@ -44,6 +44,8 @@ var helpText = []string{
 	"",
 	"  Enter             connect to selected entry",
 	"  %2789 + Enter     jump directly to that tmux pane and its window",
+	"  Alt-l / Read-only  view the selected session read-only",
+	"                    Esc returns inside tmux. Outside tmux, use prefix d.",
 	"  Alt-Enter         send input-box text to session (tmux send-keys)",
 	"  Space             snippets for current session or explicit pane row",
 	"  Ctrl-s            snippets for the selected target",

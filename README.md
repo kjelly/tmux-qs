@@ -425,6 +425,7 @@ TUI 內有多個畫面模式，由 `uiMode` 控制：
 | 按鍵 | 功能 |
 |------|------|
 | `Enter` | 連線：tmux session 直接切換；目錄若有 session 則切換、否則新建（必要時跑 layout script） |
+| `Alt-l` / 點選 `Read-only` | 用獨立的唯讀 client 查看所選 tmux session |
 | `Alt-Enter` | 把輸入框文字以 `tmux send-keys` 送進選中 session；若該 session 有 waiting agent pane，自動送進那個 pane，然後清空輸入框 |
 | `Space` | Sessions／All 開啟**目前 session** 的 active pane snippets，游標選取其他 session 也一樣。明確的 pane 列則開啟該 pane 的 snippets。Loop Sessions 中切換勾選 |
 | `Ctrl-s` | 開啟 snippet 清單，目標是游標選定的 session active pane，或 pane/window 清單的精確 pane |
@@ -513,7 +514,7 @@ TUI 啟動時即自動開啟 `tea.WithMouseCellMotion()`。
 
 ---
 
-## 連線行為（Enter / Alt-Enter / Alt-v）
+## 連線行為（Enter / Alt-l / Alt-Enter / Alt-v）
 
 `connect()` 是選擇後的核心邏輯，決策樹大致如下：
 
@@ -536,6 +537,18 @@ TUI 啟動時即自動開啟 `tea.WithMouseCellMotion()`。
    - 若目前已 attach session 的 cwd 就是目標路徑 → 在該 session 內找已
      在那個目錄的 shell / editor pane（依 `pane_shells`），或開新 window
    - 否則在 attached session 內同樣地「找現有 pane 或開新 window」
+
+### 唯讀查看 session
+
+選取執行中的 session 後，按 `Alt-l`，或用滑鼠／手把左鍵點選清單上方的
+`Read-only`。選到 window 或 pane 時，會顯示所屬 session 目前的畫面。
+唯讀 client 會阻擋輸入送進 pane。原本工作區和其他 client 仍可正常輸入。
+有一般 client 連線時，tmux 會排除唯讀 client 的尺寸。
+唯讀 client 是唯一連線時，tmux 仍可能調整視窗尺寸。
+
+在 tmux 內，按 `Esc`（手把 B）關閉唯讀畫面並回到原工作區。
+在 tmux 外可用 `tmux-qs --no-popup` 開啟清單。看完後用 tmux 的 detach 快捷鍵離開
+（預設 `Ctrl-b`，再按 `d`）。
 
 ### `Alt-v`（AI agent 啟動）
 
@@ -1151,7 +1164,7 @@ toggle-close = ["alt+q", "ctrl+q"]  # picker 內兩個鍵都可切回上一個�
 可用 action：`all`、`tmux`、`configs`、`zoxide`、`zoxide-root`、`find`、
 `panes`、`windows`、`ssh`、`commands`、`waiting`、`cleanup`、`copy`、`rename`、
 `kill`、`branch`、`pin`、`agent`、`template`、`files`、`new-session`、
-`open-remote`、`send`、`snippets`、`toggle-close`、`tag-filter`、`group-filter`、`detail`、
+`open-remote`、`read-only`、`send`、`snippets`、`toggle-close`、`tag-filter`、`group-filter`、`detail`、
 `note`、`jump-next`、`jump-prev`、`visit-back`、`visit-fwd`、`preview-up`、
 `preview-down`、`undo`。核心導航（上 / 下 / Enter / Esc / 說明 / 離開）刻意不可
 重綁，避免設錯讓 picker 無法操作。未知 action 名稱會印警告並忽略。

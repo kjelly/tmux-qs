@@ -50,6 +50,7 @@ func (m model) View() string {
 	}
 	headerLine := header
 	if m.mode == modeList {
+		headerLine = "  " + readOnlyButton + header
 		if m.src == srcLoopSessions {
 			headerLine = loopSessionsHeader
 		}
