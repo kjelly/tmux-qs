@@ -35,6 +35,9 @@ func (m model) View() string {
 	if m.mode == modeActionInput {
 		return m.viewActionInput()
 	}
+	if m.mode == modeActions {
+		return m.viewActionsMenu()
+	}
 	if m.mode == modeList && m.src == srcLoopSessions && (m.loopCleanup.running || len(m.loopCleanup.targets) > 0) {
 		return m.viewLoopConfirmation()
 	}
@@ -60,9 +63,9 @@ func (m model) View() string {
 			headerLine = "  Search: Space inserts space · ↑/↓ move · Enter select · Esc exit search"
 			headerLine = lipgloss.NewStyle().MaxWidth(max(1, m.width)).Render(headerLine)
 		} else {
-			headerLine = "  " + readOnlyButton + "  Alt-/ search" + header
+			headerLine = "  " + readOnlyButton + " " + actionsButton + "  Alt-/ search" + header
 			if (m.src == srcDefault || m.src == srcAll) && m.currentSession != "" {
-				headerLine = "  " + readOnlyButton + "  Current: " + m.currentSession + "  Space current · ^s selected · Alt-/ search" + header
+				headerLine = "  " + readOnlyButton + " " + actionsButton + "  Current: " + m.currentSession + "  Space current · ^s selected · Alt-/ search" + header
 				headerLine = lipgloss.NewStyle().MaxWidth(max(1, m.width)).Render(headerLine)
 			}
 			if m.src == srcLoopSessions {

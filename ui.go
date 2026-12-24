@@ -42,6 +42,7 @@ const (
 	modeSnippetSelect
 	modeSessionNote
 	modeActionInput
+	modeActions
 )
 
 // vimModeType tracks the input modality within modeList. vimInsert is
@@ -234,6 +235,7 @@ type model struct {
 	actionPending     bool
 	actionHistoryPos  int
 	lastSelected      string
+	actionsMenu       actionsMenuState
 
 	// vimMode is the input modality within modeList. vimInsert is
 	// the default; vimNormal disables textinput and accepts vim
@@ -787,6 +789,9 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.resizeActionInput()
 		m.recalcInputPad()
 		m.clampScroll()
+		if m.mode == modeActions {
+			m.clampActionsScroll()
+		}
 		if m.width < previewColumnMinWidth {
 			m.previewRequest++
 			m.previewEntry = ""
