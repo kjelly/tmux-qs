@@ -796,7 +796,7 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				return m, nil
 			}
 		}
-		previousSelection, _ := m.selected()
+		previousSelection, hasPreviousSelection := m.selectedIdentity()
 		m.mode = modeList
 		m.src = msg.src
 		m.loops = msg.loops
@@ -883,7 +883,9 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			// Bound repeated metadata refreshes (for example an animated
 			// pane title) while polling still delivers the latest state.
 			m.watchSourceRetryAfter = time.Now().Add(m.watchOpt.Poll)
-			m.restoreSelected(previousSelection)
+			if hasPreviousSelection {
+				m.restoreSelection(previousSelection)
+			}
 		}
 		listItems := m.items
 		cmds := []tea.Cmd{repositoryCmd(listItems, m.sessionPaths, msg.generation), m.updateTagsCmd(true), m.updatePreviewCmd()}
@@ -953,19 +955,22 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.zoxideScores = msg.zoxideScores
 			return m, m.updateTagsCmd(true)
 		}
-		selected, _ := m.selected()
+		prev, hasPrev := m.selectedIdentity()
 		m.items = items
 		m.zoxideScores = msg.zoxideScores
 		m.items = m.recentCache.orderedByFrecency(m.items)
 		m.refilter()
-		m.restoreSelected(selected)
+		if hasPrev {
+			m.restoreSelection(prev)
+		}
 		return m, tea.Batch(repositoryCmd(m.items, m.sessionPaths, msg.generation), m.updateTagsCmd(true), m.updatePreviewCmd())
 
 	case annotMsg:
 		if msg.generation != m.loadGeneration {
 			return m, nil
 		}
-		selected, _ := m.selected()
+		prev, hasPrev := m.selectedIdentity()
+		prevEntry, _ := m.selected()
 		for _, entry := range msg.entries {
 			delete(m.annots, entry)
 		}
@@ -982,7 +987,13 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		// over m.filtered), so the re-paint is invisible.
 		if m.mode == modeList {
 			m.refilter()
-			m.restoreSelected(selected)
+			if hasPrev {
+				m.restoreSelection(prev)
+			}
+			curEntry, _ := m.selected()
+			if curEntry != prevEntry || (m.width >= previewColumnMinWidth && m.previewEntry != curEntry) {
+				return m, m.updatePreviewCmd()
+			}
 		}
 		return m, nil
 
@@ -1018,6 +1029,7 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				newSessions = append(newSessions, name)
 			}
 		}
+		prevSelection, hasPrevSelection := m.selectedIdentity()
 		selected, _ := m.selected()
 		previousPreviewSignal := waitingPreviewSignal(m.waiting, selected, m.sessionPaths) + m.outputPreviewSignal(m.waiting, selected)
 		for entry := range m.previewCache {
@@ -1030,16 +1042,23 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.paneCaptures = msg.captures
 		m.watchErrs = 0
 		m.watchLastErr = ""
+		reordered := false
 		if m.mode == modeList && m.src == srcWaiting {
 			rows := waitingPaneRows(m.waiting)
 			if !slices.Equal(rows, m.items) {
 				m.items = rows
 				m.refilter()
-				m.restoreSelected(selected)
+				if hasPrevSelection {
+					m.restoreSelection(prevSelection)
+				}
+				reordered = true
 			}
 		} else if m.mode == modeList && m.floatWaiting && orderingChanged && (m.src == srcDefault || m.src == srcAll) {
 			m.refilter()
-			m.restoreSelected(selected)
+			if hasPrevSelection {
+				m.restoreSelection(prevSelection)
+			}
+			reordered = true
 		}
 		next := watchCmd(m.selfPane, m.watchOpt, m.paneCaptures, nextWatchDelay(m.watchOpt, 0), 0, m.pinned, m.watchEvents)
 		var refreshSource tea.Cmd
@@ -1050,9 +1069,14 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.watchSourceGeneration = m.loadGeneration
 			refreshSource = watchSourceRefreshCmd(m.src, m.loadGeneration, m.currentSession, m.sessionInfo, sourceTopology)
 		}
+		currentSelected, _ := m.selected()
 		var refreshPreview tea.Cmd
-		if previousPreviewSignal != waitingPreviewSignal(m.waiting, selected, m.sessionPaths)+m.outputPreviewSignal(m.waiting, selected) {
-			delete(m.previewCache, selected)
+		if currentSelected != selected {
+			refreshPreview = m.updatePreviewCmd()
+		} else if previousPreviewSignal != waitingPreviewSignal(m.waiting, currentSelected, m.sessionPaths)+m.outputPreviewSignal(m.waiting, currentSelected) {
+			delete(m.previewCache, currentSelected)
+			refreshPreview = m.updatePreviewCmd()
+		} else if reordered && m.width >= previewColumnMinWidth && m.previewEntry != currentSelected {
 			refreshPreview = m.updatePreviewCmd()
 		}
 		if len(newSessions) > 0 {
@@ -1359,9 +1383,11 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				clear(m.previewCache)
 				cmds = append(cmds, m.updateTagsCmd(true))
 				if m.mode == modeList {
-					selected, _ := m.selected()
+					prev, hasPrev := m.selectedIdentity()
 					m.refilter()
-					m.restoreSelected(selected)
+					if hasPrev {
+						m.restoreSelection(prev)
+					}
 					cmds = append(cmds, m.updatePreviewCmd())
 				} else if m.mode == modeTag {
 					m.items = m.allTags()
@@ -1395,8 +1421,15 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		} else {
 			delete(m.pinned, msg.entry)
 		}
+		if m.mode != modeList {
+			return m, nil
+		}
+		prev, hasPrev := m.selectedIdentity()
 		m.refilter()
-		return m, nil
+		if hasPrev {
+			m.restoreSelection(prev)
+		}
+		return m, m.updatePreviewCmd()
 
 	case tea.MouseMsg:
 		prevCursor := m.cursor
@@ -1596,23 +1629,88 @@ func waitingPaneRows(info waitingInfo) []string {
 	return rows
 }
 
-func (m *model) restoreSelected(entry string) {
-	if entry == "" {
-		return
+type selectionIdentity struct {
+	entry   string
+	server  string
+	session string
+	paneID  string
+	hasPane bool
+}
+
+func (m model) selectionIdentityFor(entry string) (selectionIdentity, bool) {
+	trimmed := strings.TrimSpace(entry)
+	if trimmed == "" {
+		return selectionIdentity{}, false
 	}
-	parts := strings.SplitN(entry, "\t", 4)
+	parts := strings.SplitN(trimmed, "\t", 4)
+	if len(parts) >= 3 && paneIDRegex.MatchString(parts[2]) {
+		bare, _, server := m.tmuxContextForEntry(parts[1])
+		return selectionIdentity{
+			entry:   trimmed,
+			server:  server.cacheKey(),
+			session: bare,
+			paneID:  parts[2],
+			hasPane: true,
+		}, true
+	}
+	bare, _, server := m.tmuxContextForEntry(trimmed)
+	return selectionIdentity{
+		entry:   trimmed,
+		server:  server.cacheKey(),
+		session: bare,
+	}, true
+}
+
+func (m model) selectedIdentity() (selectionIdentity, bool) {
+	sel, ok := m.selected()
+	if !ok {
+		return selectionIdentity{}, false
+	}
+	return m.selectionIdentityFor(sel)
+}
+
+func (a selectionIdentity) matches(b selectionIdentity) bool {
+	if a.entry == "" || b.entry == "" {
+		return false
+	}
+	if a.hasPane || b.hasPane {
+		return a.hasPane && b.hasPane && a.server == b.server && a.session == b.session && a.paneID == b.paneID
+	}
+	return a.server == b.server && a.session == b.session
+}
+
+func (m *model) restoreSelected(entry string) {
+	if target, ok := m.selectionIdentityFor(entry); ok {
+		m.restoreSelection(target)
+	}
+}
+
+func (m *model) restoreSelection(target selectionIdentity) bool {
+	if target.entry == "" {
+		return false
+	}
 	for i, index := range m.filtered {
-		item := m.items[index]
-		samePane := false
-		if len(parts) >= 3 && paneIDRegex.MatchString(parts[2]) {
-			candidate := strings.SplitN(item, "\t", 4)
-			samePane = len(candidate) >= 3 && candidate[1] == parts[1] && candidate[2] == parts[2]
-		}
-		if item == entry || samePane {
+		candidate, ok := m.selectionIdentityFor(m.items[index])
+		if ok && candidate.matches(target) {
 			m.cursor = i
 			m.clampScroll()
-			return
+			return true
 		}
+	}
+	m.clampScroll()
+	return false
+}
+
+func (m *model) clearPendingKill() {
+	if m.pendingKill != "" {
+		if strings.HasPrefix(m.errText, "press Ctrl-d again to kill ") ||
+			strings.HasPrefix(m.errText, "press dd again to kill ") {
+			m.errText = ""
+		}
+		m.pendingKill = ""
+	}
+	if m.vimLastKey == "d" {
+		m.vimLastKey = ""
 	}
 }
 
@@ -1935,7 +2033,7 @@ func (m *model) move(delta int) {
 		next = 0
 	}
 	m.cursor = next
-	m.pendingKill = ""
+	m.clearPendingKill()
 	m.clampScroll()
 }
 
@@ -2175,7 +2273,7 @@ func (m *model) refilter() {
 		})
 	}
 	m.cursor = max(0, min(m.cursor, len(m.filtered)-1))
-	m.pendingKill = ""
+	m.clearPendingKill()
 	m.recalcInputPad()
 	m.clampScroll()
 }
@@ -2440,7 +2538,10 @@ func (m *model) updatePreviewCmd() tea.Cmd {
 	}
 	// A new entry opens at its latest pane output, if it has one.
 	// Refreshing the same entry keeps a manually selected scroll position.
-	if m.previewEntry != sel {
+	// A pane row relabels as its state or age changes; it is the same entry.
+	prev, _ := m.selectionIdentityFor(m.previewEntry)
+	cur, _ := m.selectionIdentityFor(sel)
+	if m.previewEntry != sel && !(cur.hasPane && cur.matches(prev)) {
 		m.previewOffset = 0
 		m.previewContent = ""
 		m.previewPaneEnd = 0
