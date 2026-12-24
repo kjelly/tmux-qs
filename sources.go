@@ -9,7 +9,6 @@ import (
 	"sort"
 	"strconv"
 	"strings"
-	"time"
 )
 
 // sourceKind identifies which backing store a TUI list is loaded
@@ -118,8 +117,6 @@ func loadSource(kind sourceKind) ([]string, error) {
 		return loadPanes()
 	case srcSSH:
 		return loadSSHHosts()
-	case srcCleanup:
-		return loadCleanup()
 	case srcCommands:
 		return loadCommands()
 	case srcWindows:
@@ -823,35 +820,6 @@ func loadSSHHosts() ([]string, error) {
 		}
 	}
 	return hosts, nil
-}
-
-// loadCleanup returns a list of sessions that are considered "stale".
-// A session is stale if its path doesn't exist anymore, or if it hasn't
-// been active in 7 days.
-func loadCleanup() ([]string, error) {
-	info := tmuxSessionInfo()
-	var out []string
-	for name, si := range info {
-		if isEinkSessionName(name) {
-			continue
-		}
-		stale := false
-		if _, err := os.Stat(si.path); os.IsNotExist(err) {
-			stale = true
-		} else {
-			ref := si.meta.lastActive
-			if !si.meta.hasLastAct || ref.IsZero() {
-				ref = si.meta.created
-			}
-			if !ref.IsZero() && time.Since(ref) > 7*24*time.Hour {
-				stale = true
-			}
-		}
-		if stale {
-			out = append(out, name)
-		}
-	}
-	return out, nil
 }
 
 // loadCommands returns a list of global actions for the Command Palette.

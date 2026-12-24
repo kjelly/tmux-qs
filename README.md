@@ -429,7 +429,7 @@ TUI 內有多個畫面模式，由 `uiMode` 控制：
 | `Enter` | 連線：tmux session 直接切換；目錄若有 session 則切換、否則新建（必要時跑 layout script） |
 | `Alt-l` / 點選 `Read-only` | 用獨立的唯讀 client 查看所選 tmux session |
 | `Alt-Enter` | 把輸入框文字以 `tmux send-keys` 送進選中 session；若該 session 有 waiting agent pane，自動送進那個 pane，然後清空輸入框 |
-| `Space` | Sessions／All 開啟**目前 session** 的 active pane snippets，游標選取其他 session 也一樣。明確的 pane 列則開啟該 pane 的 snippets。Loop Sessions 中切換勾選 |
+| `Space` | Sessions／All 開啟**目前 session** 的 active pane snippets，游標選取其他 session 也一樣。明確的 pane 列則開啟該 pane 的 snippets。Cleanup 與 Loop Sessions 中切換勾選 |
 | `Ctrl-s` | 開啟 snippet 清單，目標是游標選定的 session active pane，或 pane/window 清單的精確 pane |
 
 `Ctrl-l` 可編輯目前選定的執行中 tmux session 筆記；`Enter` 儲存、`Esc` 取消，
@@ -895,8 +895,17 @@ session 並以 `ssh <host>` 為啟動命令。
 
 ## 清理模式（`Alt-c`）
 
-列出「路徑已不存在」**或**「超過 7 天未活動」的 sessions。`Ctrl-d` 一次砍掉
-所有列出項目（雙按確認）。
+列出「路徑已不存在」**或**「超過 7 天未活動」的 sessions，沿用 Loop Sessions 的勾選與確認流程。
+每列顯示 `CANDIDATE · <原因>` 或 `KEEP · <保護原因>`。
+
+- `Space`（手把 Y）、`Alt-x` 或 **Mark** 切換目前候選的勾選狀態。`Alt-a` 或 **Mark visible** 僅勾選符合目前搜尋條件的候選（包含畫面外的列）。
+- 若有已勾選但被目前搜尋篩選隱藏的項目，標題列會顯示隱藏數量，確認頁也會加上警示並標註 `(hidden by filter)`。
+- `Ctrl-d`、Vim normal 模式的 `dd` 或 **Clean** 開啟確認頁。未勾選時僅處理游標所在列；有勾選時僅處理勾選項目，不會擴大到整個清單。
+- 確認頁列出每個目標的 `[server]`、名稱、清理原因與總數；按 `Enter` 或再次按 `Ctrl-d` 執行，`Esc` 取消，上下方向鍵／滾輪可捲動。手把可用左鍵選列及點按 `[Mark]`／`[Mark visible]`／`[Clean]`／`[Refresh]`，再用 A（`Enter`）確認或 B（`Esc`）取消。
+- 預設保護**當前**、**已連線**、**釘選**及**仍有 Agent 工作中**（含 `node`/`python` 包裝且標題含設定 Agent 名稱的活 pane）的 session；無法判定狀態的 session 亦會保留。
+- 執行前會以各自的 socket 與 session ID 重新核對身分、過期條件與保護狀態（並以 tmux `if-shell` 原子檢查），跳過已變動項目，結束後分別回報 `Removed`、`Skipped`、`Failed` 數量（有失敗時附首筆錯誤）。
+- `F5` 或 **Refresh** 重查狀態。支援 `--server`、`--socket` 及 `--all-servers`（跨 server 同名 session 以 `[server] name` 區分）。
+- `Alt-u` 僅能重建上一次成功刪除的 session 的 window／pane 版面與目錄，**無法復原**原本執行中的程序與記憶體狀態。
 
 ## Loop Sessions
 

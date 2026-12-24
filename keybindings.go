@@ -267,6 +267,15 @@ func (m model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			return next, cmd
 		}
 	}
+	if m.mode == modeList && m.src == srcCleanup {
+		key := m.remapKey(msg.String())
+		if m.vimMode == vimNormal && msg.String() == "d" {
+			key = "d"
+		}
+		if next, cmd, handled := m.handleCleanupKey(key); handled {
+			return next, cmd
+		}
+	}
 	if m.mode == modeSessionNote {
 		return m.handleSessionNoteKey(msg)
 	}
@@ -601,6 +610,7 @@ func (m model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			snaps := m.killedUndo
 			m.killedUndo = nil
 			m.loopCleanup.result = ""
+			m.cleanup.result = ""
 			restored := undoKillCmd(snaps)
 			model, reloadCmd := m.reload(m.src)
 			return model, tea.Sequence(restored, reloadCmd)
@@ -761,27 +771,6 @@ func (m model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 				m.marked = nil
 				return m.reload(m.src)
 			}
-			if m.src == srcCleanup {
-				if m.pendingKill != "cleanup-all" {
-					m.pendingKill = "cleanup-all"
-					m.errText = fmt.Sprintf("press Ctrl-d again to kill all %d stale session(s)", len(m.items))
-					return m, nil
-				}
-				m.pendingKill = ""
-				var names []string
-				for _, item := range m.items {
-					names = append(names, strings.TrimSpace(item))
-				}
-				if err := m.captureForUndo(names); err != nil {
-					m.errText = err.Error()
-					return m, nil
-				}
-				for _, sel := range names {
-					bare, _, server := tmuxTargetContext(sel, "")
-					_ = tmuxRunOn(server, "kill-session", "-t", bare)
-				}
-				return m.reload(srcCleanup)
-			}
 			if sel, ok := m.selected(); ok {
 				sel = strings.TrimSpace(sel)
 				if m.pendingKill != sel {
@@ -925,6 +914,41 @@ func (m model) handleMouse(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 				case "[Refresh]":
 					m.loopCleanup.result = ""
 					return m.reload(srcLoopSessions)
+				}
+				return m, nil
+			}
+			return m, nil
+		}
+	}
+	if m.mode == modeList && m.src == srcCleanup {
+		if m.cleanup.running {
+			return m, nil
+		}
+		if len(m.cleanup.targets) > 0 {
+			switch msg.Button {
+			case tea.MouseButtonWheelUp:
+				m.scrollCleanupConfirmation(-1)
+			case tea.MouseButtonWheelDown:
+				m.scrollCleanupConfirmation(1)
+			}
+			return m, nil
+		}
+		if msg.Button == tea.MouseButtonLeft && msg.Action == tea.MouseActionPress && msg.Y == m.listStartRow()-1 {
+			for _, label := range []string{"[Mark]", "[Mark visible]", "[Clean]", "[Refresh]"} {
+				x := strings.Index(cleanupSessionsHeader, label)
+				if msg.X < x || msg.X >= x+len(label) {
+					continue
+				}
+				switch label {
+				case "[Mark]":
+					m.markCleanupSession()
+				case "[Mark visible]":
+					m.markVisibleCleanups()
+				case "[Clean]":
+					m.confirmCleanup()
+				case "[Refresh]":
+					m.cleanup.result = ""
+					return m.reload(srcCleanup)
 				}
 				return m, nil
 			}

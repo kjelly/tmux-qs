@@ -35,6 +35,9 @@ func (m model) View() string {
 	if m.mode == modeList && m.src == srcLoopSessions && (m.loopCleanup.running || len(m.loopCleanup.targets) > 0) {
 		return m.viewLoopConfirmation()
 	}
+	if m.mode == modeList && m.src == srcCleanup && (m.cleanup.running || len(m.cleanup.targets) > 0) {
+		return m.viewCleanupConfirmation()
+	}
 
 	var b strings.Builder
 
@@ -57,6 +60,9 @@ func (m model) View() string {
 		}
 		if m.src == srcLoopSessions {
 			headerLine = loopSessionsHeader
+		}
+		if m.src == srcCleanup {
+			headerLine = m.cleanupHeaderLine()
 		}
 	}
 	if m.mode == modeAgentSelect {
@@ -128,6 +134,9 @@ func (m model) View() string {
 	}
 	if m.mode == modeList && m.src == srcLoopSessions && !m.loading && len(m.items) == 0 && m.errText == "" {
 		leftLines = append(leftLines, m.styles.dim.Render("  No loop sessions"))
+	}
+	if m.mode == modeList && m.src == srcCleanup && !m.loading && len(m.items) == 0 && m.errText == "" {
+		leftLines = append(leftLines, m.styles.dim.Render("  No stale sessions"))
 	}
 
 	for row := m.offset; row < end; row++ {
@@ -230,6 +239,12 @@ func (m model) View() string {
 		status := m.loopCleanup.result
 		if len(m.killedUndo) > 0 {
 			status += " · Alt-u: undo"
+		}
+		b.WriteString(m.styles.dim.MaxWidth(max(1, m.width)).Render(status))
+	case m.mode == modeList && m.src == srcCleanup && m.cleanup.result != "":
+		status := m.cleanup.result
+		if len(m.killedUndo) > 0 {
+			status += " · Alt-u: undo layout only"
 		}
 		b.WriteString(m.styles.dim.MaxWidth(max(1, m.width)).Render(status))
 	case len(m.killedUndo) > 0:
@@ -399,6 +414,24 @@ func (m model) renderEntry(idx int, isCursor bool) string {
 			badge = "KEEP · " + reason
 		}
 		if m.loopCleanup.marked[entry] {
+			b.WriteString(m.styles.success.Render("✓ "))
+		}
+		text := highlightMatches(entry, m.matchIdx[idx], m.styles.highlight)
+		if isCursor {
+			text = m.styles.selected.Render(text)
+		}
+		b.WriteString(m.styles.dim.Render(badge) + "  " + text)
+		return b.String()
+	}
+	if m.mode == modeList && m.src == srcCleanup {
+		c := m.cleanups[entry]
+		badge := "CANDIDATE"
+		if reason := m.cleanupKeepReason(c); reason != "" {
+			badge = "KEEP · " + reason
+		} else if c.staleReason != "" {
+			badge = "CANDIDATE · " + c.staleReason
+		}
+		if m.cleanup.marked[entry] {
 			b.WriteString(m.styles.success.Render("✓ "))
 		}
 		text := highlightMatches(entry, m.matchIdx[idx], m.styles.highlight)
