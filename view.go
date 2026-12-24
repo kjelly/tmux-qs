@@ -56,16 +56,21 @@ func (m model) View() string {
 	}
 	headerLine := header
 	if m.mode == modeList {
-		headerLine = "  " + readOnlyButton + header
-		if (m.src == srcDefault || m.src == srcAll) && m.currentSession != "" {
-			headerLine = "  " + readOnlyButton + "  Current: " + m.currentSession + "  Space current · ^s selected" + header
+		if m.searchEdit && m.src != srcCleanup && m.src != srcLoopSessions {
+			headerLine = "  Search: Space inserts space · ↑/↓ move · Enter select · Esc exit search"
 			headerLine = lipgloss.NewStyle().MaxWidth(max(1, m.width)).Render(headerLine)
-		}
-		if m.src == srcLoopSessions {
-			headerLine = loopSessionsHeader
-		}
-		if m.src == srcCleanup {
-			headerLine = m.cleanupHeaderLine()
+		} else {
+			headerLine = "  " + readOnlyButton + "  Alt-/ search" + header
+			if (m.src == srcDefault || m.src == srcAll) && m.currentSession != "" {
+				headerLine = "  " + readOnlyButton + "  Current: " + m.currentSession + "  Space current · ^s selected · Alt-/ search" + header
+				headerLine = lipgloss.NewStyle().MaxWidth(max(1, m.width)).Render(headerLine)
+			}
+			if m.src == srcLoopSessions {
+				headerLine = loopSessionsHeader
+			}
+			if m.src == srcCleanup {
+				headerLine = m.cleanupHeaderLine()
+			}
 		}
 	}
 	if m.mode == modeAgentSelect {
@@ -76,7 +81,12 @@ func (m model) View() string {
 	// In vimNormal mode, blur the textinput (no cursor) and show
 	// a "NORMAL" indicator instead of the prompt icon. The input
 	// text is still visible so the user can see their query.
-	if m.mode == modeList && m.vimMode == vimNormal {
+	if m.mode == modeList && m.searchEdit {
+		indicator := m.styles.selected.Render("-- SEARCH --")
+		sep := m.styles.dim.Render("│")
+		inputPad := m.styles.dim.Render(" ")
+		b.WriteString(indicator + " " + sep + " " + inputPad + m.input.View() + "\n")
+	} else if m.mode == modeList && m.vimMode == vimNormal {
 		m.input.Blur()
 		countPrefix := ""
 		if m.vimCount != "" {
@@ -142,6 +152,13 @@ func (m model) View() string {
 	}
 	if m.mode == modeList && m.src == srcCleanup && !m.loading && len(m.items) == 0 && m.errText == "" {
 		leftLines = append(leftLines, m.styles.dim.Render("  No stale sessions"))
+	}
+	if len(m.filtered) == 0 && len(leftLines) == 0 && !m.loading {
+		if m.loadFailed && m.errText != "" {
+			leftLines = append(leftLines, m.styles.err.MaxWidth(max(1, leftWidth)).Render("  Load failed: "+m.errText))
+		} else if strings.TrimSpace(m.input.Value()) != "" || m.tagFilter != "" || m.groupFilter != "" {
+			leftLines = append(leftLines, m.styles.dim.Render("  No matches"))
+		}
 	}
 
 	for row := m.offset; row < end; row++ {
