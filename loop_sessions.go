@@ -177,6 +177,24 @@ func cleanupLoopSessions(targets []loopSession) tea.Cmd {
 	}
 }
 
+// loopKillGuard is the format tmux evaluates atomically with the kill, in the
+// same command queue. W and P iterate all windows and panes of the target.
+func loopKillGuard(loop loopSession) string {
+	checks := []string{
+		fmt.Sprintf("#{==:#{pid},%s}", loop.serverPID),
+		fmt.Sprintf("#{==:#{session_id},%s}", loop.id),
+		fmt.Sprintf("#{==:#{session_created},%s}", loop.created),
+		fmt.Sprintf("#{==:#{session_name},%s}", tmuxFormatLiteral.Replace(loop.name)),
+		"#{==:#{session_attached},0}",
+		"#{m/r:^1+$,#{W:#{P:#{pane_dead}}}}",
+	}
+	guard := checks[0]
+	for _, check := range checks[1:] {
+		guard = "#{&&:" + guard + "," + check + "}"
+	}
+	return guard
+}
+
 func removeLoopSession(loop loopSession) (ResurrectSession, bool, error) {
 	var empty ResurrectSession
 	if loop.reason != "" || loop.pinned(loadPinned()) {
@@ -200,22 +218,8 @@ func removeLoopSession(loop loopSession) (ResurrectSession, bool, error) {
 		return empty, false, nil
 	}
 
-	// Evaluate the tmux-owned conditions on the server in the same command
-	// queue as the kill. W and P iterate all windows and panes of the target.
-	checks := []string{
-		fmt.Sprintf("#{==:#{pid},%s}", loop.serverPID),
-		fmt.Sprintf("#{==:#{session_id},%s}", loop.id),
-		fmt.Sprintf("#{==:#{session_created},%s}", loop.created),
-		fmt.Sprintf("#{==:#{session_name},%s}", loop.name),
-		"#{==:#{session_attached},0}",
-		"#{m/r:^1+$,#{W:#{P:#{pane_dead}}}}",
-	}
-	guard := checks[0]
-	for _, check := range checks[1:] {
-		guard = "#{&&:" + guard + "," + check + "}"
-	}
 	// Single quotes keep the session ID's dollar sign literal in tmux syntax.
-	out, err := tmuxRunOutOn(loop.server, "if-shell", "-F", "-t", loop.id, guard,
+	out, err := tmuxRunOutOn(loop.server, "if-shell", "-F", "-t", loop.id, loopKillGuard(loop),
 		"kill-session -t '"+loop.id+"'", "display-message -p skipped")
 	if err != nil {
 		return empty, false, fmt.Errorf("kill-session: %w", err)
