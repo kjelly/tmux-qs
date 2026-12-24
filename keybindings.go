@@ -258,6 +258,15 @@ func (q fuzzyQuery) sessionBonus(rawItem string, engine *fuzzyEngine) int {
 // one place makes it easy to audit the keymap and to keep helpText in
 // help.go in sync.
 func (m model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
+	if m.mode == modeList && m.src == srcLoopSessions {
+		key := m.remapKey(msg.String())
+		if m.vimMode == vimNormal && msg.String() == "d" {
+			key = "d"
+		}
+		if next, cmd, handled := m.handleLoopKey(key); handled {
+			return next, cmd
+		}
+	}
 	if m.mode == modeSessionNote {
 		return m.handleSessionNoteKey(msg)
 	}
@@ -588,6 +597,7 @@ func (m model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		if m.mode == modeList && len(m.killedUndo) > 0 {
 			snaps := m.killedUndo
 			m.killedUndo = nil
+			m.loopCleanup.result = ""
 			restored := undoKillCmd(snaps)
 			model, reloadCmd := m.reload(m.src)
 			return model, tea.Sequence(restored, reloadCmd)
@@ -883,6 +893,41 @@ func (m model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 // to up/down moves. Middle-click is ignored (terminal compatibility
 // — many terminals send middle-click as paste).
 func (m model) handleMouse(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
+	if m.mode == modeList && m.src == srcLoopSessions {
+		if m.loopCleanup.running {
+			return m, nil
+		}
+		if len(m.loopCleanup.targets) > 0 {
+			switch msg.Button {
+			case tea.MouseButtonWheelUp:
+				m.scrollLoopConfirmation(-1)
+			case tea.MouseButtonWheelDown:
+				m.scrollLoopConfirmation(1)
+			}
+			return m, nil
+		}
+		if msg.Button == tea.MouseButtonLeft && msg.Action == tea.MouseActionPress && msg.Y == m.listStartRow()-1 {
+			for _, label := range []string{"[Mark]", "[Mark visible]", "[Clean]", "[Refresh]"} {
+				x := strings.Index(loopSessionsHeader, label)
+				if msg.X < x || msg.X >= x+len(label) {
+					continue
+				}
+				switch label {
+				case "[Mark]":
+					m.markLoopSession()
+				case "[Mark visible]":
+					m.markVisibleLoops()
+				case "[Clean]":
+					m.confirmLoopCleanup()
+				case "[Refresh]":
+					m.loopCleanup.result = ""
+					return m.reload(srcLoopSessions)
+				}
+				return m, nil
+			}
+			return m, nil
+		}
+	}
 	switch msg.Button {
 	case tea.MouseButtonWheelUp:
 		m.move(-1)

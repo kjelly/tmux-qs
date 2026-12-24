@@ -427,7 +427,7 @@ TUI 內有多個畫面模式，由 `uiMode` 控制：
 |------|------|
 | `Enter` | 連線：tmux session 直接切換；目錄若有 session 則切換、否則新建（必要時跑 layout script） |
 | `Alt-Enter` | 把輸入框文字以 `tmux send-keys` 送進選中 session；若該 session 有 waiting agent pane，自動送進那個 pane，然後清空輸入框 |
-| `Space` | 開啟 snippet 清單，目標是**目前 session**的 active pane；不受游標所在 session 影響 |
+| `Space` | Sessions／All 開啟**目前 session** 的 active pane snippets，游標選取其他 session 也一樣。明確的 pane 列則開啟該 pane 的 snippets。Loop Sessions 中切換勾選 |
 | `Ctrl-s` | 開啟 snippet 清單，目標是游標選定的 session active pane，或 pane/window 清單的精確 pane |
 
 `Ctrl-l` 可編輯目前選定的執行中 tmux session 筆記；`Enter` 儲存、`Esc` 取消，
@@ -884,6 +884,21 @@ session 並以 `ssh <host>` 為啟動命令。
 
 列出「路徑已不存在」**或**「超過 7 天未活動」的 sessions。`Ctrl-d` 一次砍掉
 所有列出項目（雙按確認）。
+
+## Loop Sessions
+
+用 `Ctrl-o` 或點選 **Commands**，再選 **Loop Sessions**。清單會找出
+`tmux-ai` 的 PR、Issue 和補充審查 session，包含符合命名格式的舊 session。
+每列顯示 `CANDIDATE` 或 `KEEP` 與保留原因，右側可預覽 pane 輸出。
+
+- `Space`（手把 Y）、`Alt-x` 或 **Mark** 切換目前候選的勾選狀態。`Alt-a` 或 **Mark visible** 選取符合目前搜尋條件的所有候選，包含畫面外的列。
+- `Ctrl-d`、Vim normal 模式的 `dd` 或 **Clean** 開啟確認清單。有勾選時使用勾選項目，否則使用目前一列。
+- 確認清單可用上下方向鍵捲動，按 `Enter` 或再次按 `Ctrl-d` 執行，`Esc` 取消。手把可用左鍵選列及點按操作，再用 A（Enter）確認或 B（Esc）取消。
+- `F5` 或 **Refresh** 重查狀態，`Alt-u` 重建上一次成功刪除的 session 版面。從 Loop Sessions 按 `Esc` 返回 Commands。
+
+候選必須沒有連線中的 client、所有 pane 程序皆已退出，且 runner PID 已不存在。
+清理會保留釘選及目前的 session。確認後會以各自的 socket 和 session ID 重新核對狀態，
+並在畫面顯示刪除、略過及失敗數量。支援 `--server`、`--socket` 及 `--all-servers`。
 
 ## 多重 Server 模式（`--all-servers`）
 

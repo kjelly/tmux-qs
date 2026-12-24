@@ -32,6 +32,9 @@ func (m model) View() string {
 	if m.mode == modeSessionNote {
 		return m.viewSessionNote()
 	}
+	if m.mode == modeList && m.src == srcLoopSessions && (m.loopCleanup.running || len(m.loopCleanup.targets) > 0) {
+		return m.viewLoopConfirmation()
+	}
 
 	var b strings.Builder
 
@@ -46,6 +49,11 @@ func (m model) View() string {
 		prompt = "🤖  "
 	}
 	headerLine := header
+	if m.mode == modeList {
+		if m.src == srcLoopSessions {
+			headerLine = loopSessionsHeader
+		}
+	}
 	if m.mode == modeAgentSelect {
 		headerLine = "  Select AI Agent to open workspace with"
 	} else if m.mode == modeSnippetSelect {
@@ -112,6 +120,9 @@ func (m model) View() string {
 	}
 	if m.mode == modeTag && m.tagsLoading && len(m.filtered) == 0 {
 		leftLines = append(leftLines, m.styles.dim.Render("  Detecting tags…"))
+	}
+	if m.mode == modeList && m.src == srcLoopSessions && !m.loading && len(m.items) == 0 && m.errText == "" {
+		leftLines = append(leftLines, m.styles.dim.Render("  No loop sessions"))
 	}
 
 	for row := m.offset; row < end; row++ {
@@ -210,6 +221,12 @@ func (m model) View() string {
 		b.WriteString(m.styles.success.Render("✓ copied " + m.copyConfirm))
 	case m.errText != "":
 		b.WriteString(m.styles.err.Render("✗ " + m.errText))
+	case m.mode == modeList && m.src == srcLoopSessions && m.loopCleanup.result != "":
+		status := m.loopCleanup.result
+		if len(m.killedUndo) > 0 {
+			status += " · Alt-u: undo"
+		}
+		b.WriteString(m.styles.dim.MaxWidth(max(1, m.width)).Render(status))
 	case len(m.killedUndo) > 0:
 		b.WriteString(m.styles.dim.Render(fmt.Sprintf("Alt-u: undo kill (%d session(s))", len(m.killedUndo))))
 	case m.loading:
@@ -370,6 +387,22 @@ func (m model) renderEntry(idx int, isCursor bool) string {
 	}
 
 	entry := m.items[idx]
+	if m.mode == modeList && m.src == srcLoopSessions {
+		loop := m.loops[entry]
+		badge := "CANDIDATE"
+		if reason := m.loopKeepReason(loop); reason != "" {
+			badge = "KEEP · " + reason
+		}
+		if m.loopCleanup.marked[entry] {
+			b.WriteString(m.styles.success.Render("✓ "))
+		}
+		text := highlightMatches(entry, m.matchIdx[idx], m.styles.highlight)
+		if isCursor {
+			text = m.styles.selected.Render(text)
+		}
+		b.WriteString(m.styles.dim.Render(badge) + "  " + text)
+		return b.String()
+	}
 	rawItem := entry
 	if m.src == srcPanes || m.src == srcWindows || m.src == srcTmux || m.src == srcWaiting {
 		rawItem = strings.SplitN(rawItem, "\t", 2)[0]

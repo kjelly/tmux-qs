@@ -59,6 +59,7 @@ const (
 	// to Ctrl-v. Like srcWaiting it's populated directly from a one-off
 	// tmux query (model.showWindows), not via loadSource.
 	srcWindows
+	srcLoopSessions
 )
 
 func (s sourceKind) prompt() string {
@@ -79,7 +80,7 @@ func (s sourceKind) prompt() string {
 		return "🔍  "
 	case srcSSH:
 		return "🌐  "
-	case srcCleanup:
+	case srcCleanup, srcLoopSessions:
 		return "🧹  "
 	case srcCommands:
 		return "🛠️  "
@@ -856,6 +857,7 @@ func loadCleanup() ([]string, error) {
 // loadCommands returns a list of global actions for the Command Palette.
 func loadCommands() ([]string, error) {
 	cmds := []string{
+		loopSessionsCommand,
 		"Tmux: Toggle Eink Session",
 		"Resurrect: Save Workspace State",
 		"Resurrect: Restore Workspace State",
