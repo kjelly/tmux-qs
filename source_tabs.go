@@ -73,7 +73,9 @@ func (m model) sourceTabLayout() []positionedSourceTab {
 	layout := make([]positionedSourceTab, 0, len(tabs))
 	for _, tab := range tabs {
 		text := sourceTabText(tab)
-		if compact {
+		// Compact tabs drop the brackets, except on the active tab: there
+		// they mark it without relying on colour.
+		if compact && tab.src != m.src {
 			text = compactSourceTabText(tab)
 		}
 		textWidth := lipgloss.Width(text)

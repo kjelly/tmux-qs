@@ -408,7 +408,7 @@ func main() {
 	m := newModel(themeWatch, restoreLastView, vimEnabled, openSnippets)
 	events := newWatchEventHub(context.Background())
 	m.watchEvents = events
-	p := tea.NewProgram(m, tea.WithAltScreen(), tea.WithMouseCellMotion())
+	p := tea.NewProgram(m, tea.WithAltScreen(), tea.WithMouseAllMotion())
 	final, err := runPickerWithWatchEvents(p, events)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)

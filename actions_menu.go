@@ -179,7 +179,31 @@ func (m *model) moveActionsCursor(delta int) {
 	if len(m.actionsMenu.items) == 0 {
 		return
 	}
-	m.actionsMenu.cursor = max(0, min(m.actionsMenu.cursor+delta, len(m.actionsMenu.items)-1))
+	// Disabled items are not cursor stops: step to the next enabled item.
+	step := 1
+	if delta < 0 {
+		step = -1
+	}
+	items := m.actionsMenu.items
+	for remaining := delta * step; remaining > 0; remaining-- {
+		next := m.actionsMenu.cursor + step
+		for next >= 0 && next < len(items) && items[next].disabled {
+			next += step
+		}
+		if next < 0 || next >= len(items) {
+			// Nothing enabled further on; scroll so the rest stays readable.
+			m.clampActionsScroll()
+			rows, h := m.actionsVisualRows(), m.actionsViewportHeight()
+			cursorRow := slices.IndexFunc(rows, func(vr actionsVisualRow) bool { return !vr.isHeader && vr.itemIdx == m.actionsMenu.cursor })
+			if step > 0 {
+				m.actionsMenu.offset = min(max(0, len(rows)-h), cursorRow)
+			} else {
+				m.actionsMenu.offset = max(0, cursorRow-h+1)
+			}
+			return
+		}
+		m.actionsMenu.cursor = next
+	}
 	m.clampActionsScroll()
 }
 
@@ -360,6 +384,8 @@ func (m model) openActionsMenu() (tea.Model, tea.Cmd) {
 		sourceLabel: sourceDisplayName(m.src),
 		items:       items,
 	}
+	// Start on the first enabled item.
+	m.actionsMenu.cursor = max(0, slices.IndexFunc(items, func(item actionMenuItem) bool { return !item.disabled }))
 	return m, nil
 }
 
@@ -520,7 +546,7 @@ func (m model) viewActionsMenu() string {
 		return b.String()
 	}
 
-	b.WriteString(m.styles.dim.Render(clamp.Render("  ↑↓ / wheel move · Enter / click run · Esc back")) + "\n")
+	b.WriteString(m.styles.dim.Render(clamp.Render("  ↑↓ / wheel move · click select · Enter / click again run · Esc back")) + "\n")
 	rows := m.actionsVisualRows()
 	h := m.actionsViewportHeight()
 	start := min(max(0, m.actionsMenu.offset), max(0, len(rows)-h))
@@ -666,8 +692,18 @@ func (m model) handleActionsMouse(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 		itemIdx := rows[idx].itemIdx
-		m.actionsMenu.cursor = itemIdx
-		m.clampActionsScroll()
+		if m.actionsMenu.items[itemIdx].disabled {
+			// Not a cursor stop; the click only says why.
+			m.errText = m.actionsMenu.items[itemIdx].reason
+			return m, nil
+		}
+		// The first click selects; a click on the selected item runs it.
+		if itemIdx != m.actionsMenu.cursor {
+			m.actionsMenu.cursor = itemIdx
+			m.errText = ""
+			m.clampActionsScroll()
+			return m, nil
+		}
 		return m.triggerActionsMenuItem(itemIdx)
 	}
 	return m, nil
