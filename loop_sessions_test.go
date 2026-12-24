@@ -211,3 +211,70 @@ func TestLoopSessionsNativeCleanup(t *testing.T) {
 		t.Fatalf("candidate %s was not removed", candidate)
 	}
 }
+
+// tmux ends a format argument at an unescaped "}", which used to drop the
+// all-panes-dead check that follows the name comparison in the kill guard.
+func TestLoopSessionsNativeKillGuardBraceInName(t *testing.T) {
+	withTestTmuxServer(t)
+	const name = "x}y"
+	if err := tmuxRun("new-session", "-d", "-s", name, "sleep 120"); err != nil {
+		t.Fatal(err)
+	}
+	if err := tmuxRun("set-option", "-w", "-t", "="+name+":", "remain-on-exit", "on"); err != nil {
+		t.Fatal(err)
+	}
+	identity, err := tmuxRunOut("display-message", "-p", "-t", "="+name+":", "#{session_id}\t#{session_created}\t#{pid}")
+	if err != nil {
+		t.Fatal(err)
+	}
+	fields := strings.Split(identity, "\t")
+	if len(fields) != 3 {
+		t.Fatalf("identity = %q", identity)
+	}
+	loop := loopSession{name: name, id: fields[0], created: fields[1], serverPID: fields[2]}
+	// The same command removeLoopSession runs, so the kill branch is real.
+	kill := func() string {
+		t.Helper()
+		out, err := tmuxRunOut("if-shell", "-F", "-t", loop.id, loopKillGuard(loop),
+			"kill-session -t '"+loop.id+"'", "display-message -p skipped")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return out
+	}
+	guard := func() string {
+		t.Helper()
+		out, err := tmuxRunOut("display-message", "-p", "-t", loop.id, loopKillGuard(loop))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return out
+	}
+
+	if got := guard(); got != "0" {
+		t.Fatalf("live pane guard = %q, want 0", got)
+	}
+	if got := kill(); got != "skipped" {
+		t.Fatalf("live pane kill output = %q, want skipped", got)
+	}
+	if err := tmuxRun("has-session", "-t", loop.id); err != nil {
+		t.Fatalf("session with a live pane was removed: %v", err)
+	}
+
+	if err := tmuxRun("respawn-pane", "-k", "-t", "="+name+":", "exit 0"); err != nil {
+		t.Fatal(err)
+	}
+	deadline := time.Now().Add(3 * time.Second)
+	for guard() != "1" {
+		if time.Now().After(deadline) {
+			t.Fatalf("dead pane guard = %q, want 1", guard())
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	if got := kill(); got != "" {
+		t.Fatalf("dead pane kill output = %q, want empty", got)
+	}
+	if err := tmuxRun("has-session", "-t", loop.id); err == nil {
+		t.Fatal("session with only dead panes and no client was not removed")
+	}
+}
