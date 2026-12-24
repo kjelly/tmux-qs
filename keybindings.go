@@ -251,6 +251,91 @@ func (q fuzzyQuery) sessionBonus(rawItem string, engine *fuzzyEngine) int {
 	return 0
 }
 
+// applySearchInput forwards a key or paste message to the search textinput,
+// treating KeySpace consistently even when Runes is empty, and refilters if
+// the query changed.
+func (m *model) applySearchInput(msg tea.KeyMsg) tea.Cmd {
+	if msg.Type == tea.KeySpace && len(msg.Runes) == 0 {
+		msg.Runes = []rune{' '}
+	}
+	var cmd tea.Cmd
+	before := m.input.Value()
+	m.input, cmd = m.input.Update(msg)
+	if m.input.Value() != before {
+		// Manual editing exits history recall, so the next Ctrl-Up
+		// starts from the newest entry again.
+		m.historyPos = len(m.inputHistory)
+		m.refilterFromTop()
+	}
+	return cmd
+}
+
+// handleSearchEditKey handles keys while keyboard search-edit mode is active.
+// Space inserts a literal space for multi-word fuzzy AND queries instead of
+// opening snippets or toggling marks, while Esc exits search-edit mode and
+// preserves the query, filtered results, cursor, and preview.
+func (m model) handleSearchEditKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
+	if msg.Paste {
+		return m, m.applySearchInput(msg)
+	}
+	switch msg.String() {
+	case "ctrl+c":
+		return m, tea.Quit
+	case "esc":
+		m.searchEdit = false
+		return m, nil
+	case "enter":
+		m.searchEdit = false
+		return m.choose()
+	case "ctrl+@":
+		// Ctrl-Space toggles the per-pane detail panel even inside search-edit mode.
+		m.showDetail = !m.showDetail
+		m.clampScroll()
+		return m, nil
+	case "down", "ctrl+n", "ctrl+j", "alt+n":
+		m.move(1)
+		return m, nil
+	case "up", "ctrl+p", "shift+tab", "ctrl+k", "alt+p":
+		m.move(-1)
+		return m, nil
+	case "alt+up":
+		m.scrollPreview(-1)
+		return m, nil
+	case "alt+down":
+		m.scrollPreview(1)
+		return m, nil
+	case "pgup":
+		m.scrollPreview(-m.listHeight())
+		return m, nil
+	case "pgdown":
+		m.scrollPreview(m.listHeight())
+		return m, nil
+	case "ctrl+up":
+		m.recallHistory(-1)
+		return m, nil
+	case "ctrl+down":
+		m.recallHistory(1)
+		return m, nil
+	case "alt+/", "ctrl+_":
+		return m, nil
+	default:
+		return m, m.applySearchInput(msg)
+	}
+}
+
+func (m model) inListConfirmation() bool {
+	if m.mode != modeList {
+		return false
+	}
+	if m.src == srcLoopSessions && (m.loopCleanup.running || len(m.loopCleanup.targets) > 0) {
+		return true
+	}
+	if m.src == srcCleanup && (m.cleanup.running || len(m.cleanup.targets) > 0) {
+		return true
+	}
+	return false
+}
+
 // handleKey translates a single keypress into a model update + an
 // optional follow-up command. The dispatch is mode-aware: e.g. Esc
 // only quits in modeList; in modeBranch / modeHelp it returns to the
@@ -260,24 +345,6 @@ func (q fuzzyQuery) sessionBonus(rawItem string, engine *fuzzyEngine) int {
 func (m model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	if m.mode == modeHelp {
 		return m.handleHelpKey(msg)
-	}
-	if m.mode == modeList && m.src == srcLoopSessions {
-		key := m.remapKey(msg.String())
-		if m.vimMode == vimNormal && msg.String() == "d" {
-			key = "d"
-		}
-		if next, cmd, handled := m.handleLoopKey(key); handled {
-			return next, cmd
-		}
-	}
-	if m.mode == modeList && m.src == srcCleanup {
-		key := m.remapKey(msg.String())
-		if m.vimMode == vimNormal && msg.String() == "d" {
-			key = "d"
-		}
-		if next, cmd, handled := m.handleCleanupKey(key); handled {
-			return next, cmd
-		}
 	}
 	if m.mode == modeSessionNote {
 		return m.handleSessionNoteKey(msg)
@@ -313,6 +380,30 @@ func (m model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			return m, tea.Quit
 		}
 	}
+	if m.mode == modeList && m.searchEdit && !m.inListConfirmation() {
+		return m.handleSearchEditKey(msg)
+	}
+	if m.mode == modeList && m.vimMode == vimInsert && msg.Paste && !m.inListConfirmation() {
+		return m, m.applySearchInput(msg)
+	}
+	if m.mode == modeList && m.src == srcLoopSessions {
+		key := m.remapKey(msg.String())
+		if m.vimMode == vimNormal && msg.String() == "d" {
+			key = "d"
+		}
+		if next, cmd, handled := m.handleLoopKey(key); handled {
+			return next, cmd
+		}
+	}
+	if m.mode == modeList && m.src == srcCleanup {
+		key := m.remapKey(msg.String())
+		if m.vimMode == vimNormal && msg.String() == "d" {
+			key = "d"
+		}
+		if next, cmd, handled := m.handleCleanupKey(key); handled {
+			return next, cmd
+		}
+	}
 	// In vimNormal mode (within modeList), dispatch to the vim key
 	// handler instead of the default keybindings. The textinput is
 	// already disabled in Update() so keys don't leak into the input
@@ -325,6 +416,13 @@ func (m model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	// switch below can keep dispatching on canonical keys. With no
 	// [keybindings] overrides this is the identity.
 	switch m.remapKey(msg.String()) {
+	case "alt+/", "ctrl+_":
+		if m.mode == modeList {
+			m.searchEdit = true
+			m.vimMode = vimInsert
+			m.input.Focus()
+			return m, nil
+		}
 	case "[":
 		if m.mode == modeList && m.input.Value() == "" {
 			return m.activateSource(m.adjacentSourceTab(-1))
@@ -853,16 +951,7 @@ func (m model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return m, nil
 	}
 
-	var cmd tea.Cmd
-	before := m.input.Value()
-	m.input, cmd = m.input.Update(msg)
-	if m.input.Value() != before {
-		// Manual editing exits history recall, so the next Ctrl-Up
-		// starts from the newest entry again.
-		m.historyPos = len(m.inputHistory)
-		m.refilterFromTop()
-	}
-	return m, cmd
+	return m, m.applySearchInput(msg)
 }
 
 // handleMouse translates a mouse click into a cursor move. We support
@@ -1018,7 +1107,7 @@ func (m model) handleMouse(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 			// layout helper accounts for wrapped source tabs, narrow snippet
 			// previews, and inline pane-detail rows.
 			row := msg.Y - m.listStartRow()
-			if m.mode == modeList && row == -1 && msg.X >= 2 && msg.X < 2+len(readOnlyButton) {
+			if m.mode == modeList && !m.searchEdit && row == -1 && msg.X >= 2 && msg.X < 2+len(readOnlyButton) {
 				return m.chooseReadOnly()
 			}
 			if row >= 0 {
@@ -1260,10 +1349,17 @@ func (m model) handleVimNormal(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		}
 		return m, m.updatePreviewCmd()
 	case "/":
-		// /: focus input box, enter insert mode, clear input.
+		// /: focus input box, enter insert + search-edit mode, clear input.
 		m.vimMode = vimInsert
+		m.searchEdit = true
 		m.input.SetValue("")
 		m.refilterFromTop()
+		m.input.Focus()
+		return m, nil
+	case "alt+/", "ctrl+_":
+		// Enter search-edit mode without clearing existing input.
+		m.vimMode = vimInsert
+		m.searchEdit = true
 		m.input.Focus()
 		return m, nil
 	case "i", "a":
@@ -1380,6 +1476,8 @@ var vimNormalOwnKeys = map[string]bool{
 	"k":      true,
 	"G":      true,
 	"/":      true,
+	"alt+/":  true,
+	"ctrl+_": true,
 	"i":      true,
 	"a":      true,
 	"enter":  true,

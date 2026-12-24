@@ -249,6 +249,12 @@ type model struct {
 	vimLastKey string
 	// vimEnabled determines if Vim mode is enabled.
 	vimEnabled bool
+	// searchEdit enables keyboard multi-word search editing in modeList
+	// (Space inserts a literal space instead of opening snippets).
+	searchEdit bool
+	// loadFailed records that the active source failed to load so the
+	// empty list renders a load error rather than "No matches".
+	loadFailed bool
 
 	filtered []int // indices into items/branches matching the query
 	cursor   int   // index into filtered
@@ -829,6 +835,7 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		m.mode = modeList
 		m.src = msg.src
+		m.loadFailed = false
 		m.loops = msg.loops
 		m.cleanups = msg.cleanups
 		// Reset per-source caches so stale data from a previous
@@ -1126,6 +1133,7 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.repo = msg.repo
 		m.branches = msg.branches
 		m.loading = false
+		m.loadFailed = false
 		m.errText = ""
 		m.input.SetValue("")
 		m.refilterFromTop()
@@ -1147,6 +1155,7 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.input.SetValue("")
 		m.errText = ""
 		m.loading = false
+		m.loadFailed = false
 		m.marked = nil
 		m.refilterFromTop()
 		return m, m.updatePreviewCmd()
@@ -1227,7 +1236,12 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 		m.loading = false
+		m.loadFailed = true
 		m.errText = msg.err.Error()
+		m.items = nil
+		m.filtered = nil
+		m.cursor = 0
+		m.offset = 0
 		return m, nil
 
 	case viewErrMsg:
@@ -1236,6 +1250,13 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		m.loading = false
 		m.errText = msg.err.Error()
+		if m.src == srcFiles {
+			m.loadFailed = true
+			m.items = nil
+			m.filtered = nil
+			m.cursor = 0
+			m.offset = 0
+		}
 		return m, nil
 
 	case copyDoneMsg:
@@ -1488,6 +1509,7 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 		m.loading = false
+		m.loadFailed = false
 		m.items = msg.files
 		m.errText = ""
 		m.input.SetValue("")
@@ -1550,7 +1572,13 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if m.mode == modeSessionNote {
 		return m, m.noteEditor.update(msg)
 	}
+	before := m.input.Value()
 	m.input, cmd = m.input.Update(msg)
+	if m.input.Value() != before {
+		m.historyPos = len(m.inputHistory)
+		m.refilterFromTop()
+		return m, tea.Batch(cmd, m.updatePreviewCmd())
+	}
 	return m, cmd
 }
 
@@ -1657,6 +1685,8 @@ func (m *model) reload(src sourceKind) (tea.Model, tea.Cmd) {
 	m.tagRequest++
 	m.tagsLoading = false
 	m.loading = true
+	m.loadFailed = false
+	m.searchEdit = false
 	m.input.SetValue("")
 	m.src = src
 	if src == srcDefault || src == srcAll {
@@ -1692,6 +1722,8 @@ func (m model) activateSource(src sourceKind) (tea.Model, tea.Cmd) {
 		m.src = srcFiles
 		m.fileSearchDir = dir
 		m.loading = true
+		m.loadFailed = false
+		m.searchEdit = false
 		return m, loadFilesCmd(dir, m.loadGeneration)
 	}
 	if src == srcCommands {
@@ -1713,6 +1745,8 @@ func (m model) showWaiting() (tea.Model, tea.Cmd) {
 	m.input.SetValue("")
 	m.errText = ""
 	m.loading = false
+	m.loadFailed = false
+	m.searchEdit = false
 	m.refilterFromTop()
 	return m, tea.Batch(repositoryCmd(m.items, m.sessionPaths, m.loadGeneration), m.updatePreviewCmd())
 }

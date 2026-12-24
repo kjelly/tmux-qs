@@ -240,6 +240,8 @@ func (m *model) restoreReturnFrame() (tea.Cmd, bool) {
 		m.watchSourceLoading = false
 	}
 	m.errText = ""
+	m.searchEdit = false
+	m.loadFailed = false
 	m.refilter()
 
 	switch m.mode {
