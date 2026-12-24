@@ -201,7 +201,130 @@ func snippetDisplayName(s SnippetConfig) string {
 // snippetActionKey identifies the input a snippet sends, independent of its
 // display name. A text snippet and a tmux key sequence are different actions
 // even when their visible values happen to look alike.
+const inspectApprovalSnippet = "Review approval request (open pane, no send)"
+
+type snippetTargetState int
+
+const (
+	snippetStateShell snippetTargetState = iota
+	snippetStateAgentRunning
+	snippetStateAgentAnswer
+	snippetStateAgentApproval
+)
+
+func (s snippetTargetState) label() string {
+	switch s {
+	case snippetStateAgentRunning:
+		return "agent running"
+	case snippetStateAgentAnswer:
+		return "waiting for answer"
+	case snippetStateAgentApproval:
+		return "approval needed"
+	default:
+		return "shell"
+	}
+}
+
+func isAgentTarget(target paneTarget, event agentEvent, watchOpt WatchingConfig) bool {
+	if isAgentCommand(target.command, watchOpt) {
+		return true
+	}
+	if event.Agent == "" {
+		return false
+	}
+	switch target.command {
+	case "node", "nodejs", "python", "python3":
+		return true
+	default:
+		return false
+	}
+}
+
+func previewLastNonEmptyLines(preview string, n int) string {
+	if n <= 0 {
+		return ""
+	}
+	var lines []string
+	for _, line := range strings.Split(preview, "\n") {
+		if trimmed := strings.TrimSpace(line); trimmed != "" {
+			lines = append(lines, trimmed)
+		}
+	}
+	if len(lines) > n {
+		lines = lines[len(lines)-n:]
+	}
+	return strings.Join(lines, "\n")
+}
+
+func previewHasYesNoPrompt(preview string) bool {
+	lower := strings.ToLower(previewLastNonEmptyLines(preview, 5))
+	return strings.Contains(lower, "[y/n]") || strings.Contains(lower, "(y/n)") || strings.Contains(lower, "[yes/no]")
+}
+
+func previewHasApprovalPrompt(preview string) bool {
+	if previewHasYesNoPrompt(preview) {
+		return true
+	}
+	lower := strings.ToLower(previewLastNonEmptyLines(preview, 5))
+	return strings.Contains(lower, "permission") || strings.Contains(lower, "approve") || strings.Contains(lower, "allow")
+}
+
+func classifySnippetTargetState(target paneTarget, preview string, event agentEvent, watchOpt WatchingConfig, src sourceKind) snippetTargetState {
+	if !isAgentTarget(target, event, watchOpt) {
+		return snippetStateShell
+	}
+	now := time.Now()
+	activeEvent := event.State != "" && event.State != "reviewed" && !event.SnoozeUntil.After(now)
+	if (activeEvent && event.State == "approval needed") || previewHasApprovalPrompt(preview) {
+		return snippetStateAgentApproval
+	}
+	if (activeEvent && (event.State == "answer needed" || event.State == "turn complete" || event.State == "error")) ||
+		matchesAnyAgentPrompt(preview, watchOpt.compiledPrompts()) ||
+		src == srcWaiting {
+		return snippetStateAgentAnswer
+	}
+	return snippetStateAgentRunning
+}
+
+// snippetHistoryForTarget returns history strictly isolated to the target
+// directory and foreground command. When either is unavailable, no global
+// fallback is returned so unrelated prompts never leak into the picker.
+func snippetHistoryForTarget(target paneTarget) []string {
+	if strings.TrimSpace(target.path) == "" || strings.TrimSpace(target.command) == "" {
+		return nil
+	}
+	return scopedPromptHistory(target.path, target.command)
+}
+
+func isHighRiskApprovalSnippet(s SnippetConfig) bool {
+	if s.Inspect || s.Note || s.Acknowledge || s.Snooze {
+		return false
+	}
+	if len(s.Keys) > 0 {
+		for _, key := range s.Keys {
+			switch strings.ToLower(strings.TrimSpace(key)) {
+			case "c-c", "c-d", "c-z", "enter":
+				return true
+			}
+		}
+		return false
+	}
+	switch strings.ToLower(strings.TrimSpace(s.Text)) {
+	case "y", "yes", "allow", "approve", "always", "1":
+		return true
+	default:
+		return false
+	}
+}
+
+func inspectApprovalSnippetChoice() SnippetConfig {
+	return SnippetConfig{Name: inspectApprovalSnippet, Inspect: true, NoHistory: true}
+}
+
 func snippetActionKey(s SnippetConfig) string {
+	if s.Inspect {
+		return "internal:inspect-approval"
+	}
 	if s.Note {
 		return "internal:session-note"
 	}
@@ -364,11 +487,12 @@ func extractContextSnippets(preview string, clipboard string, command string, ru
 	seen := make(map[string]bool)
 
 	// Combine default rules with custom user rules
-	allRules := defaultDynamicSnippetRules()
-	allRules = append(allRules, rules...)
+	defaultRules := defaultDynamicSnippetRules()
+	defaultCount := len(defaultRules)
+	allRules := append(defaultRules, rules...)
 
 	lines := strings.Split(preview, "\n")
-	for _, rule := range allRules {
+	for ruleIdx, rule := range allRules {
 		if rule.Disabled {
 			continue
 		}
@@ -410,6 +534,7 @@ func extractContextSnippets(preview string, clipboard string, command string, ru
 						Text:     text,
 						Submit:   rule.Submit,
 						Favorite: rule.Favorite,
+						BuiltIn:  ruleIdx < defaultCount,
 					}
 					snippet.Name = snippetDisplayName(snippet)
 					if snippet.Name == "" {
@@ -446,13 +571,13 @@ func defaultDynamicSnippetRules() []DynamicSnippetConfig {
 			Name:    "Quick Response: y",
 			Matches: []string{"(?i)\\[y/n\\]", "(?i)\\(y/n\\)", "(?i)\\[yes/no\\]"},
 			Text:    "y",
-			Submit:  true, Favorite: true,
+			Submit:  true,
 		},
 		{
 			Name:    "Quick Response: n",
 			Matches: []string{"(?i)\\[y/n\\]", "(?i)\\(y/n\\)", "(?i)\\[yes/no\\]"},
 			Text:    "n",
-			Submit:  true, Favorite: true,
+			Submit:  true,
 		},
 		{
 			Name:    "Fix: $1",
@@ -471,7 +596,7 @@ func filterSnippetsByCategory(snippets []SnippetConfig, category string) []Snipp
 	for _, s := range snippets {
 		switch category {
 		case "Quick":
-			if strings.HasPrefix(s.Name, "Quick Response:") || strings.HasPrefix(s.Name, "Fix:") || strings.HasPrefix(s.Name, "Paste Clipboard:") {
+			if s.Inspect || strings.HasPrefix(s.Name, "Quick Response:") || strings.HasPrefix(s.Name, "Fix:") || strings.HasPrefix(s.Name, "Paste Clipboard:") {
 				out = append(out, s)
 			}
 		case "Blocks":
@@ -479,7 +604,7 @@ func filterSnippetsByCategory(snippets []SnippetConfig, category string) []Snipp
 				out = append(out, s)
 			}
 		case "Agent":
-			if (len(s.Commands) > 0 || len(s.CommandSets) > 0) && !strings.HasPrefix(s.Name, "Block:") {
+			if s.Inspect || s.Acknowledge || s.Snooze || ((len(s.Commands) > 0 || len(s.CommandSets) > 0) && !strings.HasPrefix(s.Name, "Block:")) {
 				out = append(out, s)
 			}
 		}
@@ -560,7 +685,275 @@ func defaultSnippets() []SnippetConfig {
 		block("Subject: Git diff", "the current git diff changes "),
 		block("Suffix: and run tests", "and run the test suite"),
 	)
+	for i := range all {
+		all[i].BuiltIn = true
+	}
 	return all
+}
+
+type snippetCandidateKind int
+
+const (
+	candConfigured snippetCandidateKind = iota
+	candAgentAction
+	candResume
+	candRecent
+	candContext
+	candClipboard
+	candNote
+	candInspect
+)
+
+type snippetCandidate struct {
+	snippet     SnippetConfig
+	kind        snippetCandidateKind
+	origOrder   int
+	primaryRank int
+}
+
+func primaryActionRank(state snippetTargetState, eventState string, cand snippetCandidate) (int, bool) {
+	s := cand.snippet
+	switch state {
+	case snippetStateShell:
+		if cand.kind == candResume {
+			return 0, true
+		}
+		if cand.kind == candContext && strings.HasPrefix(s.Name, "Fix:") {
+			return 1, true
+		}
+	case snippetStateAgentRunning:
+		if s.BuiltIn && s.Submit && len(s.Keys) == 0 {
+			switch s.Name {
+			case "Explain status":
+				return 0, true
+			case "Inspect error":
+				return 1, true
+			case "Review changes":
+				return 2, true
+			case "Run tests":
+				return 3, true
+			case "Continue":
+				return 4, true
+			case "Review and fix":
+				return 5, true
+			case "Run and fix tests":
+				return 6, true
+			}
+		}
+	case snippetStateAgentAnswer:
+		if cand.kind == candContext && strings.HasPrefix(s.Name, "Fix:") {
+			return 0, true
+		}
+		if s.BuiltIn && s.Submit && len(s.Keys) == 0 {
+			if eventState == "error" {
+				switch s.Name {
+				case "Inspect error":
+					return 1, true
+				case "Explain status":
+					return 2, true
+				case "Run tests":
+					return 3, true
+				case "Run and fix tests":
+					return 4, true
+				case "Continue":
+					return 5, true
+				case "Review changes":
+					return 6, true
+				case "Review and fix":
+					return 7, true
+				}
+			} else {
+				switch s.Name {
+				case "Continue":
+					return 1, true
+				case "Review changes":
+					return 2, true
+				case "Run tests":
+					return 3, true
+				case "Explain status":
+					return 4, true
+				case "Inspect error":
+					return 5, true
+				case "Review and fix":
+					return 6, true
+				case "Run and fix tests":
+					return 7, true
+				}
+			}
+		}
+		if s.Acknowledge {
+			return 8, true
+		}
+		if s.Snooze {
+			return 9, true
+		}
+	case snippetStateAgentApproval:
+		if s.Acknowledge {
+			return 0, true
+		}
+		if s.Snooze {
+			return 1, true
+		}
+		if s.BuiltIn && s.Submit && len(s.Keys) == 0 {
+			switch s.Name {
+			case "Explain status":
+				return 2, true
+			case "Inspect error":
+				return 3, true
+			}
+		}
+		if strings.HasPrefix(s.Name, "Quick Response:") && strings.EqualFold(strings.TrimSpace(s.Text), "n") {
+			return 4, true
+		}
+	}
+	return 0, false
+}
+
+func buildSnippetChoices(target paneTarget, preview string, paneEvent agentEvent, src sourceKind, cfg Config, watchOpt WatchingConfig, clipSnippet *SnippetConfig) ([]SnippetConfig, snippetTargetState) {
+	state := classifySnippetTargetState(target, preview, paneEvent, watchOpt, src)
+	approvalGuard := state == snippetStateAgentApproval || previewHasYesNoPrompt(preview)
+	history := snippetHistoryForTarget(target)
+
+	configured := matchingSnippetsForTarget(cfg.Snippets, target.command, target.path, cfg.SnippetCommandSets)
+	resumes := resumeSnippetChoices(target, paneEvent)
+	var agentActions []SnippetConfig
+	if src == srcWaiting || paneEvent.Agent != "" {
+		agentActions = append(agentActions, SnippetConfig{Name: "Mark agent reviewed", Acknowledge: true, NoHistory: true, Favorite: src == srcWaiting})
+		agentActions = append(agentActions, SnippetConfig{Name: "Snooze agent 10m", Snooze: true, NoHistory: true})
+	}
+	recent := recentSnippetChoices(history, 6)
+	ctxSnippets := extractContextSnippets(preview, "", target.command, cfg.DynamicSnippets, cfg.SnippetCommandSets)
+	if clipSnippet != nil && strings.TrimSpace(clipSnippet.Text) != "" {
+		ctxSnippets = append(ctxSnippets, *clipSnippet)
+	}
+
+	addAll := func(dst []snippetCandidate, items []SnippetConfig, kind snippetCandidateKind) []snippetCandidate {
+		for _, item := range items {
+			k := kind
+			if k == candContext && strings.HasPrefix(item.Name, "Paste Clipboard:") {
+				k = candClipboard
+			}
+			dst = append(dst, snippetCandidate{snippet: item, kind: k, origOrder: len(dst)})
+		}
+		return dst
+	}
+
+	raw := make([]snippetCandidate, 0, len(configured)+len(agentActions)+len(resumes)+len(recent)+len(ctxSnippets)+2)
+	raw = addAll(raw, configured, candConfigured)
+	raw = addAll(raw, agentActions, candAgentAction)
+	raw = addAll(raw, resumes, candResume)
+	raw = addAll(raw, recent, candRecent)
+	raw = addAll(raw, ctxSnippets, candContext)
+
+	seen := make(map[string]int, len(raw))
+	merged := make([]snippetCandidate, 0, len(raw))
+	for _, c := range raw {
+		key := snippetActionKey(c.snippet)
+		if index, ok := seen[key]; ok {
+			existing := merged[index].snippet
+			if !c.snippet.BuiltIn && c.snippet.Favorite && (existing.BuiltIn || !existing.Favorite) {
+				merged[index] = snippetCandidate{
+					snippet:   c.snippet,
+					kind:      c.kind,
+					origOrder: merged[index].origOrder,
+				}
+			}
+			continue
+		}
+		seen[key] = len(merged)
+		merged = append(merged, c)
+	}
+
+	if len(merged) == 0 && !approvalGuard {
+		return nil, state
+	}
+
+	if approvalGuard {
+		merged = append(merged, snippetCandidate{
+			snippet:   inspectApprovalSnippetChoice(),
+			kind:      candInspect,
+			origOrder: len(merged),
+		})
+	}
+	if strings.TrimSpace(target.session) != "" {
+		merged = append(merged, snippetCandidate{
+			snippet:   sessionNoteSnippetChoice(),
+			kind:      candNote,
+			origOrder: len(merged),
+		})
+	}
+
+	usage := make(map[string]int, len(history))
+	for _, text := range history {
+		text = strings.TrimSpace(text)
+		if text != "" {
+			usage[text]++
+		}
+	}
+	snippetUsage := func(s SnippetConfig) int {
+		if len(s.Keys) > 0 || s.Note || s.Inspect || s.Acknowledge || s.Snooze {
+			return 0
+		}
+		return usage[strings.TrimSpace(s.Text)]
+	}
+
+	tierOf := func(c *snippetCandidate) int {
+		s := c.snippet
+		if s.Inspect {
+			return 0
+		}
+		if approvalGuard && isHighRiskApprovalSnippet(s) {
+			return 6
+		}
+		if s.Note {
+			return 4
+		}
+		if !s.BuiltIn && s.Favorite && !s.Acknowledge && !s.Snooze {
+			return 1
+		}
+		if rank, ok := primaryActionRank(state, paneEvent.State, *c); ok {
+			c.primaryRank = rank
+			return 2
+		}
+		if c.kind == candRecent || c.kind == candClipboard || c.kind == candContext {
+			return 3
+		}
+		return 5
+	}
+
+	tiers := make([]int, len(merged))
+	for i := range merged {
+		tiers[i] = tierOf(&merged[i])
+	}
+
+	indices := make([]int, len(merged))
+	for i := range indices {
+		indices[i] = i
+	}
+	sort.SliceStable(indices, func(i, j int) bool {
+		a, b := indices[i], indices[j]
+		if tiers[a] != tiers[b] {
+			return tiers[a] < tiers[b]
+		}
+		ca, cb := merged[a], merged[b]
+		if tiers[a] == 0 || tiers[a] == 4 {
+			return ca.origOrder < cb.origOrder
+		}
+		ua, ub := snippetUsage(ca.snippet), snippetUsage(cb.snippet)
+		if ua != ub {
+			return ua > ub
+		}
+		if tiers[a] == 2 && ca.primaryRank != cb.primaryRank {
+			return ca.primaryRank < cb.primaryRank
+		}
+		return ca.origOrder < cb.origOrder
+	})
+
+	out := make([]SnippetConfig, len(indices))
+	for i, idx := range indices {
+		out[i] = merged[idx].snippet
+	}
+	return out, state
 }
 
 // sendTextToPane uses -l so a snippet that happens to resemble a tmux key
@@ -640,6 +1033,7 @@ func snippetSendCmd(generation uint64, target paneTarget, snippet SnippetConfig,
 
 type snippetTargetLoadData struct {
 	target           paneTarget
+	state            snippetTargetState
 	preview          string
 	choices          []SnippetConfig
 	clipboardPending bool
@@ -649,13 +1043,14 @@ type snippetTargetLoadedMsg struct {
 	generation       uint64
 	kind             snippetTargetKind
 	target           paneTarget
+	state            snippetTargetState
 	preview          string
 	choices          []SnippetConfig
 	clipboardPending bool
 	err              error
 }
 
-func inspectSnippetTarget(opt snippetTargetOption, src sourceKind, cfg Config, watchOpt WatchingConfig, inputHistory []string) (snippetTargetLoadData, error) {
+func inspectSnippetTarget(opt snippetTargetOption, src sourceKind, cfg Config, watchOpt WatchingConfig, _ []string) (snippetTargetLoadData, error) {
 	target, err := resolvePaneTargetOn(opt.bare, opt.server)
 	if err != nil {
 		return snippetTargetLoadData{}, fmt.Errorf("cannot inspect target pane: %w", err)
@@ -670,21 +1065,8 @@ func inspectSnippetTarget(opt snippetTargetOption, src sourceKind, cfg Config, w
 		previewText = sanitizePanePreview(preview)
 	}
 
-	history := inputHistory
-	if isAgentCommand(target.command, watchOpt) {
-		history = scopedPromptHistory(target.path, target.command)
-	}
-	configured := matchingSnippetsForTarget(cfg.Snippets, target.command, target.path, cfg.SnippetCommandSets)
-	recent := recentSnippetChoices(history, 6)
 	paneEvent := readPaneAgentEvent(target.server, target.paneID)
-	resumes := resumeSnippetChoices(target, paneEvent)
-	var agentActions []SnippetConfig
-	if src == srcWaiting || paneEvent.Agent != "" {
-		agentActions = append(agentActions, SnippetConfig{Name: "Mark agent reviewed", Acknowledge: true, NoHistory: true, Favorite: src == srcWaiting})
-		agentActions = append(agentActions, SnippetConfig{Name: "Snooze agent 10m", Snooze: true, NoHistory: true})
-	}
-	ctxSnippets := extractContextSnippets(previewText, "", target.command, cfg.DynamicSnippets, cfg.SnippetCommandSets)
-
+	var clipSnippet *SnippetConfig
 	clipboardSource := cfg.Clipboard.ParsedSource()
 	if clipboardSource == "tmux-buffer" {
 		caps := getTmuxCapabilities(target.server)
@@ -694,31 +1076,32 @@ func inspectSnippetTarget(opt snippetTargetOption, src sourceKind, cfg Config, w
 		cancel()
 		sanitized := sanitizeClipboardText(rawClip, cfg.Clipboard.ValidatedMaxBytes())
 		if sanitized != "" {
-			clipSnippet := SnippetConfig{
+			clip := SnippetConfig{
 				Name:      "Paste Clipboard: " + runeSafePreview(sanitized, 30),
 				Text:      sanitized,
 				Submit:    false,
 				NoHistory: true,
 			}
-			ctxSnippets = append(ctxSnippets, clipSnippet)
+			clipSnippet = &clip
 		}
 	}
 
-	choices := assembleSnippetChoices(append(agentActions, append(configured, resumes...)...), recent, ctxSnippets, history)
+	choices, state := buildSnippetChoices(target, previewText, paneEvent, src, cfg, watchOpt, clipSnippet)
 	if len(choices) == 0 {
 		if clipboardSource != "terminal" {
 			return snippetTargetLoadData{}, fmt.Errorf("no snippets for %s", target.command)
 		}
 		return snippetTargetLoadData{
 			target:           target,
+			state:            state,
 			preview:          previewText,
 			choices:          nil,
 			clipboardPending: true,
 		}, nil
 	}
-	choices = prependSessionNoteChoice(choices)
 	return snippetTargetLoadData{
 		target:           target,
+		state:            state,
 		preview:          previewText,
 		choices:          choices,
 		clipboardPending: clipboardSource == "terminal",
@@ -732,6 +1115,7 @@ func loadSnippetTargetCmd(generation uint64, kind snippetTargetKind, opt snippet
 			generation:       generation,
 			kind:             kind,
 			target:           data.target,
+			state:            data.state,
 			preview:          data.preview,
 			choices:          data.choices,
 			clipboardPending: data.clipboardPending,
@@ -764,6 +1148,18 @@ func (m model) sendSelectedSnippet(idx int, closeAfter bool) (tea.Model, tea.Cmd
 		return m, nil
 	}
 	m.selectedSnippet = m.snippetChoices[idx]
+	if m.selectedSnippet.Inspect {
+		if closeAfter && strings.TrimSpace(m.snippetTarget.session) != "" {
+			m.result = m.snippetTarget.session
+			m.resultPaneID = m.snippetTarget.paneID
+			m.resultServer = m.snippetTarget.serverLabel
+			return m, tea.Quit
+		}
+		m.previewOffset = 0
+		m.errText = ""
+		m.sendConfirm = "inspecting approval request — select a response explicitly"
+		return m, tea.Tick(1500*time.Millisecond, func(time.Time) tea.Msg { return sendClearMsg{} })
+	}
 	if m.selectedSnippet.Note {
 		if !m.openSelectedSessionNote() {
 			m.errText = "notes require a running tmux session"
@@ -858,6 +1254,7 @@ func (m *model) startSnippetPickerWithOptions(initial snippetTargetOption, kind 
 	m.pushReturnFrame()
 	m.savedItems = m.items
 	m.snippetTarget = data.target
+	m.snippetState = data.state
 	m.snippetPreview = data.preview
 	m.allSnippetChoices = data.choices
 	m.snippetCategory = "All"
@@ -1186,6 +1583,7 @@ func (m *model) leaveSnippetPicker() tea.Cmd {
 	m.snippetEmptyUnavailable = false
 	m.snippetTargetLoading = false
 	m.snippetTarget = paneTarget{}
+	m.snippetState = snippetStateShell
 	m.snippetTargetKind = snippetTargetCurrent
 	m.snippetCurrentOpt = snippetTargetOption{}
 	m.snippetSelectedOpt = snippetTargetOption{}

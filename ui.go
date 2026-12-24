@@ -208,6 +208,7 @@ type model struct {
 	snippetChoices          []SnippetConfig
 	allSnippetChoices       []SnippetConfig
 	snippetCategory         string
+	snippetState            snippetTargetState
 	selectedSnippet         SnippetConfig
 	snippetPreview          string
 	snippetGeneration       uint64
@@ -1199,9 +1200,7 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 		m.recordInput(msg.text)
-		if isAgentCommand(msg.target.command, m.watchOpt) {
-			appendScopedPromptHistory(msg.target.path, msg.target.command, msg.text)
-		}
+		appendScopedPromptHistory(msg.target.path, msg.target.command, msg.text)
 		previewCmd := m.leaveActionInput(msg.clearSearch)
 		if msg.submit {
 			m.sendConfirm = "sent + Enter to " + msg.target.label()
@@ -1321,6 +1320,7 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		m.snippetTargetKind = msg.kind
 		m.snippetTarget = msg.target
+		m.snippetState = msg.state
 		m.snippetPreview = msg.preview
 		m.allSnippetChoices = msg.choices
 		m.snippetClipboardPending = msg.clipboardPending
@@ -1344,9 +1344,7 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		target := msg.target.label()
 		if strings.TrimSpace(msg.snippet.Text) != "" && !msg.snippet.NoHistory {
 			m.recordInput(msg.snippet.Text)
-			if isAgentCommand(msg.target.command, m.watchOpt) {
-				appendScopedPromptHistory(msg.target.path, msg.target.command, msg.snippet.Text)
-			}
+			appendScopedPromptHistory(msg.target.path, msg.target.command, msg.snippet.Text)
 		}
 		if msg.snippet.Acknowledge {
 			m.sendConfirm = "marked " + target + " reviewed"
@@ -1386,43 +1384,15 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				prevKey = snippetActionKey(m.snippetChoices[idx])
 			}
 		}
-		history := m.inputHistory
-		if isAgentCommand(m.snippetTarget.command, m.watchOpt) {
-			history = scopedPromptHistory(m.snippetTarget.path, m.snippetTarget.command)
-		}
 		paneEvent := readPaneAgentEvent(m.snippetTarget.server, m.snippetTarget.paneID)
-		resumes := resumeSnippetChoices(m.snippetTarget, paneEvent)
-		var agentActions []SnippetConfig
-		if m.src == srcWaiting || paneEvent.Agent != "" {
-			agentActions = append(agentActions, SnippetConfig{Name: "Mark agent reviewed", Acknowledge: true, NoHistory: true, Favorite: m.src == srcWaiting})
-			agentActions = append(agentActions, SnippetConfig{Name: "Snooze agent 10m", Snooze: true, NoHistory: true})
-		}
-		configured := matchingSnippetsForTarget(m.cfg().Snippets, m.snippetTarget.command, m.snippetTarget.path, m.cfg().SnippetCommandSets)
-		recent := recentSnippetChoices(history, 6)
-		ctxSnippets := extractContextSnippets(m.snippetPreview, "", m.snippetTarget.command, m.cfg().DynamicSnippets, m.cfg().SnippetCommandSets)
-		choices := assembleSnippetChoices(append(agentActions, append(configured, resumes...)...), recent, ctxSnippets, history)
-
 		clipSnippet := SnippetConfig{
 			Name:      "Paste Clipboard: " + runeSafePreview(sanitized, 30),
 			Text:      sanitized,
 			Submit:    false,
 			NoHistory: true,
 		}
-		clipKey := snippetActionKey(clipSnippet)
-		exists := false
-		for _, c := range choices {
-			if snippetActionKey(c) == clipKey {
-				exists = true
-				break
-			}
-		}
-		if !exists {
-			choices = append(choices, clipSnippet)
-		}
-		choices = rankSnippets(choices, history)
-		if len(choices) > 0 {
-			choices = prependSessionNoteChoice(choices)
-		}
+		choices, state := buildSnippetChoices(m.snippetTarget, m.snippetPreview, paneEvent, m.src, m.cfg(), m.watchOpt, &clipSnippet)
+		m.snippetState = state
 		m.allSnippetChoices = choices
 		m.snippetEmptyUnavailable = false
 		m.applySnippetCategory()

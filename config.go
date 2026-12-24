@@ -176,6 +176,12 @@ type SnippetConfig struct {
 	// Note is an internal picker action used to open the selected session's
 	// note editor. It is never read from config.toml or sent to a pane.
 	Note bool `toml:"-"`
+	// BuiltIn marks snippets supplied by defaultSnippets so user-configured
+	// favorites keep priority over state-ordered built-in agent actions.
+	BuiltIn bool `toml:"-"`
+	// Inspect marks the approval-review action that opens/focuses the pane
+	// without sending any keys.
+	Inspect bool `toml:"-"`
 }
 
 type TemplateConfig struct {
