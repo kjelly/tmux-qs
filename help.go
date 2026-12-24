@@ -148,7 +148,7 @@ var helpCategories = []helpCategory{
 		{label: "Wide layout", text: "Rows show Git branches (* = uncommitted changes). At 80+ columns the right pane also shows path, branch, window counts and preview"},
 		{label: "Session preview", text: "follows the normal/e-ink target's active pane\nopens at latest output; scroll up for older lines"},
 		{label: "Fuzzy ranking", text: "exact directory name first, then shortest path"},
-		{label: "Loading", text: "source changes keep the newest requested list"},
+		{label: "Loading", text: "source changes keep the newest requested list\nswitching between session and pane lists clears the rows until the new list arrives"},
 		{label: "Cached sessions", text: "must still exist; closed sessions fall back to the picker"},
 		{label: "Outside tmux", text: "a plain launch attaches to the last active client session\nSSH stale TMUX values fall back to the inline picker"},
 		{label: "--toggle", text: "(including Ctrl-q bindings) uses the checked exact target\nLinux ignores old popups whose terminal has closed"},
