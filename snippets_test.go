@@ -1405,3 +1405,480 @@ func TestSnippetTargetSwitchFailureResumesClipboardRead(t *testing.T) {
 		t.Fatalf("failed switch must re-read the clipboard: loading=%v err=%q cmd=%v", got.snippetTargetLoading, got.errText, cmd != nil)
 	}
 }
+
+func snippetNames(snippets []SnippetConfig) []string {
+	out := make([]string, len(snippets))
+	for i, s := range snippets {
+		out[i] = s.Name
+	}
+	return out
+}
+
+func snippetIndexByName(snippets []SnippetConfig, name string) int {
+	for i, s := range snippets {
+		if s.Name == name {
+			return i
+		}
+	}
+	return -1
+}
+
+func TestBuildSnippetChoicesShellOrderingAndPreservesFavorites(t *testing.T) {
+	withCleanCacheEnv(t)
+	target := paneTarget{session: "work", paneID: "%1", command: "zsh", path: "/repos/shell-a"}
+	cfg := Config{
+		Snippets: append([]SnippetConfig{
+			{Name: "User Fav First", Text: "fav-one", Favorite: true},
+			{Name: "User Fav Second", Text: "fav-two", Favorite: true},
+			{Name: "Build", Text: "go build"},
+			{Name: "Lint", Text: "go vet"},
+			{Name: "Check", Text: "go test"},
+		}, defaultSnippets()...),
+	}
+	watchOpt := defaultConfig.toWatchingConfig().compilePatterns()
+
+	// Usage counts break ties inside each tier without violating user favorites.
+	appendScopedPromptHistory(target.path, target.command, "fav-two")
+	appendScopedPromptHistory(target.path, target.command, "fav-one")
+	appendScopedPromptHistory(target.path, target.command, "fav-two")
+	appendScopedPromptHistory(target.path, target.command, "go test")
+	appendScopedPromptHistory(target.path, target.command, "go build")
+	appendScopedPromptHistory(target.path, target.command, "go test")
+
+	choices, state := buildSnippetChoices(target, "FAIL: TestParser\n", agentEvent{Agent: "codex", Conversation: "conv-123", Cwd: target.path}, srcDefault, cfg, watchOpt, nil)
+	if state != snippetStateShell {
+		t.Fatalf("state = %v, want snippetStateShell", state)
+	}
+
+	favTwo := snippetIndexByName(choices, "User Fav Second")
+	favOne := snippetIndexByName(choices, "User Fav First")
+	resumeThis := snippetIndexByName(choices, "Resume this Codex conversation")
+	resumeCodex := snippetIndexByName(choices, "Resume latest Codex in this directory")
+	resumeClaude := snippetIndexByName(choices, "Resume latest Claude in this directory")
+	fixIdx := snippetIndexByName(choices, "Fix: TestParser")
+	noteIdx := snippetIndexByName(choices, sessionNoteSnippet)
+	ctrlC := snippetIndexByName(choices, "Ctrl-C")
+	checkIdx := snippetIndexByName(choices, "Check")
+	buildIdx := snippetIndexByName(choices, "Build")
+	lintIdx := snippetIndexByName(choices, "Lint")
+
+	if favTwo != 0 || favOne != 1 {
+		t.Fatalf("user favorites should be first ordered by usage, got: %v", snippetNames(choices[:min(8, len(choices))]))
+	}
+	if !(favOne < resumeThis && resumeThis < resumeCodex && resumeCodex < resumeClaude && resumeClaude < fixIdx && fixIdx < noteIdx && noteIdx < ctrlC) {
+		t.Fatalf("unexpected shell order: fav1=%d resumeThis=%d resumeCodex=%d resumeClaude=%d fix=%d note=%d ctrlC=%d\nall=%v",
+			favOne, resumeThis, resumeCodex, resumeClaude, fixIdx, noteIdx, ctrlC, snippetNames(choices))
+	}
+	if !(checkIdx < buildIdx && buildIdx < lintIdx) {
+		t.Fatalf("expected non-favorite usage + original tie order (Check < Build < Lint), got check=%d build=%d lint=%d", checkIdx, buildIdx, lintIdx)
+	}
+}
+
+func TestSnippetHistoryIsolatedAcrossTargetsAndNoGlobalLeak(t *testing.T) {
+	withCleanCacheEnv(t)
+	watchOpt := defaultConfig.toWatchingConfig().compilePatterns()
+	cfg := Config{Snippets: defaultSnippets()}
+
+	shellA := paneTarget{session: "a", paneID: "%1", command: "zsh", path: "/repos/one"}
+	shellB := paneTarget{session: "b", paneID: "%2", command: "zsh", path: "/repos/two"}
+	agentA := paneTarget{session: "a", paneID: "%3", command: "claude", path: "/repos/one"}
+
+	appendScopedPromptHistory(shellA.path, shellA.command, "only-shell-a")
+	appendScopedPromptHistory(shellB.path, shellB.command, "only-shell-b")
+	appendScopedPromptHistory(agentA.path, agentA.command, "only-agent-a")
+
+	// Global history must not leak into target choices.
+	globalHist := []string{"global-secret-prompt"}
+
+	choicesA, _ := buildSnippetChoices(shellA, "", agentEvent{}, srcDefault, cfg, watchOpt, nil)
+	namesA := snippetNames(choicesA)
+	if !slices.Contains(namesA, "Recent: only-shell-a") {
+		t.Fatalf("shellA missing its own recent prompt: %v", namesA)
+	}
+	for _, forbidden := range []string{"Recent: only-shell-b", "Recent: only-agent-a", "Recent: global-secret-prompt"} {
+		if slices.Contains(namesA, forbidden) {
+			t.Fatalf("shellA leaked %q: %v", forbidden, namesA)
+		}
+	}
+
+	choicesAgent, _ := buildSnippetChoices(agentA, "", agentEvent{}, srcDefault, cfg, watchOpt, nil)
+	namesAgent := snippetNames(choicesAgent)
+	if !slices.Contains(namesAgent, "Recent: only-agent-a") {
+		t.Fatalf("agentA missing its own recent prompt: %v", namesAgent)
+	}
+	if slices.Contains(namesAgent, "Recent: only-shell-a") || slices.Contains(namesAgent, "Recent: only-shell-b") {
+		t.Fatalf("agentA leaked shell history: %v", namesAgent)
+	}
+
+	// Missing path must never fall back to global inputHistory.
+	noPath := paneTarget{session: "c", paneID: "%4", command: "zsh", path: ""}
+	if got := snippetHistoryForTarget(noPath); got != nil {
+		t.Fatalf("expected nil history for empty path, got %v", got)
+	}
+	_ = globalHist
+}
+
+func TestBuildSnippetChoicesAgentStatesOrdering(t *testing.T) {
+	withCleanCacheEnv(t)
+	watchOpt := defaultConfig.toWatchingConfig().compilePatterns()
+	cfg := Config{Snippets: defaultSnippets()}
+	target := paneTarget{session: "dev", paneID: "%5", command: "claude", path: "/repos/agent"}
+
+	// Running agent: Explain status / Inspect error ahead of Continue.
+	running, state := buildSnippetChoices(target, "working on files...", agentEvent{}, srcDefault, cfg, watchOpt, nil)
+	if state != snippetStateAgentRunning {
+		t.Fatalf("running state = %v, want snippetStateAgentRunning", state)
+	}
+	if running[0].Name != "Explain status" || running[1].Name != "Inspect error" {
+		t.Fatalf("running agent top choices = %v, want Explain status, Inspect error first", snippetNames(running[:min(5, len(running))]))
+	}
+
+	// Waiting for answer: Continue / Review changes / Run tests / Explain status / Inspect error.
+	answer, state := buildSnippetChoices(target, "done", agentEvent{Agent: "claude", State: "answer needed"}, srcWaiting, cfg, watchOpt, nil)
+	if state != snippetStateAgentAnswer {
+		t.Fatalf("answer state = %v, want snippetStateAgentAnswer", state)
+	}
+	wantAnswerTop := []string{"Continue", "Review changes", "Run tests", "Explain status", "Inspect error"}
+	for i, want := range wantAnswerTop {
+		if answer[i].Name != want {
+			t.Fatalf("answer[%d] = %q, want %q (all top: %v)", i, answer[i].Name, want, snippetNames(answer[:min(8, len(answer))]))
+		}
+	}
+	if snippetIndexByName(answer, "Mark agent reviewed") < 0 || snippetIndexByName(answer, "Snooze agent 10m") < 0 {
+		t.Fatalf("waiting answer missing review/snooze actions: %v", snippetNames(answer))
+	}
+
+	// Error agent: Inspect error before Continue.
+	errChoices, state := buildSnippetChoices(target, "panic: boom", agentEvent{Agent: "claude", State: "error"}, srcWaiting, cfg, watchOpt, nil)
+	if state != snippetStateAgentAnswer {
+		t.Fatalf("error state = %v, want snippetStateAgentAnswer", state)
+	}
+	if errChoices[0].Name != "Inspect error" {
+		t.Fatalf("error agent first choice = %q, want Inspect error (top: %v)", errChoices[0].Name, snippetNames(errChoices[:min(5, len(errChoices))]))
+	}
+
+	// User Favorite still precedes built-in state actions when not high risk.
+	cfgWithFav := Config{Snippets: append([]SnippetConfig{{Name: "My Status", Text: "custom status", Favorite: true}}, defaultSnippets()...)}
+	withFav, _ := buildSnippetChoices(target, "working...", agentEvent{}, srcDefault, cfgWithFav, watchOpt, nil)
+	if withFav[0].Name != "My Status" || withFav[1].Name != "Explain status" {
+		t.Fatalf("user favorite should beat built-in running order, got %v", snippetNames(withFav[:min(4, len(withFav))]))
+	}
+}
+
+func TestApprovalGuardDefaultInspectionAndDemotesHighRisk(t *testing.T) {
+	withCleanCacheEnv(t)
+	watchOpt := defaultConfig.toWatchingConfig().compilePatterns()
+	cfg := Config{
+		Snippets: append([]SnippetConfig{
+			{Name: "Fav Approve", Text: "y", Submit: true, Favorite: true},
+			{Name: "Fav Interrupt", Keys: []string{"C-c"}, Favorite: true},
+			{Name: "Safe Custom", Text: "git diff", Favorite: true},
+		}, defaultSnippets()...),
+	}
+	target := paneTarget{session: "dev", paneID: "%9", command: "claude", path: "/repos/approval"}
+	preview := "Allow tool bash to run rm -rf build/? [y/N]"
+	event := agentEvent{Agent: "claude", State: "approval needed"}
+
+	choices, state := buildSnippetChoices(target, preview, event, srcWaiting, cfg, watchOpt, nil)
+	if state != snippetStateAgentApproval {
+		t.Fatalf("state = %v, want snippetStateAgentApproval", state)
+	}
+	if !choices[0].Inspect || choices[0].Name != inspectApprovalSnippet {
+		t.Fatalf("choices[0] = %#v, want Inspect approval action first", choices[0])
+	}
+	if choices[1].Name != "Safe Custom" {
+		t.Fatalf("choices[1] = %q, want safe user favorite after Inspect", choices[1].Name)
+	}
+
+	reviewIdx := snippetIndexByName(choices, "Mark agent reviewed")
+	explainIdx := snippetIndexByName(choices, "Explain status")
+	quickNIdx := snippetIndexByName(choices, "Quick Response: n")
+	noteIdx := snippetIndexByName(choices, sessionNoteSnippet)
+	favApproveIdx := snippetIndexByName(choices, "Fav Approve")
+	favInterruptIdx := snippetIndexByName(choices, "Fav Interrupt")
+	ctrlDIdx := snippetIndexByName(choices, "Ctrl-D")
+	ctrlZIdx := snippetIndexByName(choices, "Ctrl-Z")
+
+	if !(reviewIdx > 0 && explainIdx > 0 && quickNIdx > 0 && noteIdx > quickNIdx) {
+		t.Fatalf("safe approval order unexpected: review=%d explain=%d quickN=%d note=%d", reviewIdx, explainIdx, quickNIdx, noteIdx)
+	}
+	for _, risk := range []struct {
+		name string
+		idx  int
+	}{
+		{"Fav Approve", favApproveIdx},
+		{"Fav Interrupt", favInterruptIdx},
+		{"Ctrl-D", ctrlDIdx},
+		{"Ctrl-Z", ctrlZIdx},
+	} {
+		if risk.idx <= noteIdx {
+			t.Fatalf("high-risk snippet %q (idx=%d) must be demoted below session note (idx=%d)", risk.name, risk.idx, noteIdx)
+		}
+	}
+
+	// Category switching keeps Inspect at index 0 in Quick and Agent.
+	quick := filterSnippetsByCategory(choices, "Quick")
+	if len(quick) == 0 || !quick[0].Inspect {
+		t.Fatalf("Quick category must keep Inspect first, got %v", snippetNames(quick))
+	}
+	agentCat := filterSnippetsByCategory(choices, "Agent")
+	if len(agentCat) == 0 || !agentCat[0].Inspect {
+		t.Fatalf("Agent category must keep Inspect first, got %v", snippetNames(agentCat))
+	}
+}
+
+func TestApprovalGuardHandlesNonAgentYesNoPrompt(t *testing.T) {
+	withCleanCacheEnv(t)
+	watchOpt := defaultConfig.toWatchingConfig().compilePatterns()
+	cfg := Config{Snippets: defaultSnippets()}
+	target := paneTarget{session: "ops", paneID: "%10", command: "bash", path: "/repos/ops"}
+
+	choices, state := buildSnippetChoices(target, "Delete temporary files? [y/N]", agentEvent{}, srcDefault, cfg, watchOpt, nil)
+	if state != snippetStateShell {
+		t.Fatalf("non-agent state = %v, want snippetStateShell", state)
+	}
+	if !choices[0].Inspect {
+		t.Fatalf("non-agent [y/N] prompt must still default to Inspect, got %v", snippetNames(choices[:min(5, len(choices))]))
+	}
+	yIdx := snippetIndexByName(choices, "Quick Response: y")
+	ctrlCIdx := snippetIndexByName(choices, "Ctrl-C")
+	noteIdx := snippetIndexByName(choices, sessionNoteSnippet)
+	if yIdx <= noteIdx || ctrlCIdx <= noteIdx {
+		t.Fatalf("expected y (%d) and Ctrl-C (%d) demoted below note (%d)", yIdx, ctrlCIdx, noteIdx)
+	}
+}
+
+func TestApprovalGuardGamepadYAWithRealTmux(t *testing.T) {
+	withCleanCacheEnv(t)
+	withTestTmuxServer(t)
+	if err := tmuxRun("new-session", "-d", "-s", "appr", "sh", "-c", "printf 'Allow dangerous command? [y/N]\\n'; cat"); err != nil {
+		t.Fatalf("new-session: %v", err)
+	}
+	waitPaneContains(t, getTmuxServer(), "appr", "[y/N]")
+
+	paneID, err := tmuxRunOut("display-message", "-p", "-t", "appr", "#{pane_id}")
+	if err != nil {
+		t.Fatalf("pane_id: %v", err)
+	}
+	paneID = strings.TrimSpace(paneID)
+	event := agentEvent{Agent: "claude", State: "approval needed", At: time.Now()}
+	if err := writePaneAgentEvent(getTmuxServer(), paneID, event); err != nil {
+		t.Fatalf("writePaneAgentEvent: %v", err)
+	}
+
+	m := newModel(false, false, false, true)
+	m.width = 100
+	m.height = 24
+	m.src = srcWaiting
+	m.items = []string{"appr · claude · approval needed\tappr\t" + paneID}
+	m.refilter()
+	cfg := m.cfg()
+	cfg.Clipboard.Source = "off"
+	cfg.Snippets = append([]SnippetConfig{{Name: "Approve Yes", Text: "y", Submit: true}}, defaultSnippets()...)
+	m.resolvedCfg = cfg
+
+	// Open picker (gamepad Y / Space).
+	next, _ := m.handleKey(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{' '}})
+	m = next.(model)
+	if m.mode != modeSnippetSelect || len(m.snippetChoices) == 0 || !m.snippetChoices[0].Inspect {
+		t.Fatalf("picker did not default to Inspect: mode=%v top=%v", m.mode, snippetNames(m.snippetChoices[:min(3, len(m.snippetChoices))]))
+	}
+	if !strings.Contains(m.View(), "approval") {
+		t.Fatalf("snippet view should indicate approval state:\n%s", m.View())
+	}
+
+	// Pressing Y (Space) repeatedly keeps picker open and sends nothing.
+	next, cmd := m.handleKey(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{' '}})
+	m = next.(model)
+	if m.mode != modeSnippetSelect || cmd == nil || m.loading {
+		t.Fatalf("Space on Inspect should stay in picker without sending: mode=%v loading=%v cmd=%v", m.mode, m.loading, cmd != nil)
+	}
+	if !strings.Contains(m.sendConfirm, "inspecting approval request") {
+		t.Fatalf("expected inspect confirmation, got %q", m.sendConfirm)
+	}
+
+	// Pressing A (Enter) focuses the pane and quits without sending keys.
+	next, cmd = m.handleKey(tea.KeyMsg{Type: tea.KeyEnter})
+	m = next.(model)
+	if cmd == nil {
+		t.Fatal("Enter on Inspect should return tea.Quit")
+	}
+	if _, ok := cmd().(tea.QuitMsg); !ok {
+		t.Fatalf("Enter on Inspect returned non-Quit msg")
+	}
+	if m.result != "appr" || m.resultPaneID != paneID {
+		t.Fatalf("Enter on Inspect result=(%q,%q), want (appr,%s)", m.result, m.resultPaneID, paneID)
+	}
+	paneText, err := tmuxRunOut("capture-pane", "-p", "-t", paneID)
+	if err != nil {
+		t.Fatalf("capture-pane: %v", err)
+	}
+	if strings.Contains(paneText, "\ny\n") || strings.HasSuffix(strings.TrimSpace(paneText), "y") {
+		t.Fatalf("unexpected 'y' sent to pane during Inspect:\n%s", paneText)
+	}
+
+	beforeYCount := strings.Count(paneText, "y")
+
+	// Explicit selection of demoted "Approve Yes" does send 'y' to the pane.
+	yesIdx := snippetIndexByName(m.snippetChoices, "Approve Yes")
+	if yesIdx <= 0 {
+		t.Fatalf("Approve Yes missing or not demoted: idx=%d", yesIdx)
+	}
+	m.cursor = yesIdx
+	next, cmd = m.handleKey(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{' '}})
+	m = next.(model)
+	if cmd == nil {
+		t.Fatal("expected send cmd for explicit selection")
+	}
+	msg := cmd().(snippetSendMsg)
+	if msg.err != nil {
+		t.Fatalf("explicit send failed: %v", msg.err)
+	}
+	deadline := time.Now().Add(2 * time.Second)
+	for {
+		afterText, err := tmuxRunOut("capture-pane", "-p", "-t", paneID)
+		if err == nil && strings.Count(afterText, "y") > beforeYCount {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("explicit 'Approve Yes' did not deliver 'y' to pane; before=%q after=%q", paneText, afterText)
+		}
+		time.Sleep(25 * time.Millisecond)
+	}
+}
+
+func TestSnippetSendAndActionSendRecordScopedHistoryForShell(t *testing.T) {
+	withCleanCacheEnv(t)
+	m := newModel(false, false, false, true)
+	target := paneTarget{session: "dev", paneID: "%1", command: "zsh", path: "/repos/shell-hist"}
+
+	next, _ := m.Update(actionSendDoneMsg{target: target, text: "echo from-action", submit: true})
+	m = next.(model)
+	next, _ = m.Update(snippetSendMsg{target: target, snippet: SnippetConfig{Name: "S", Text: "echo from-snippet"}})
+	m = next.(model)
+
+	got := scopedPromptHistory(target.path, target.command)
+	if !slices.Equal(got, []string{"echo from-action", "echo from-snippet"}) {
+		t.Fatalf("scoped shell history = %v, want both shell sends", got)
+	}
+}
+
+func TestApprovalPromptMatchesWholeWords(t *testing.T) {
+	if previewHasApprovalPrompt("done\n⏵⏵ bypass permissions on (shift+tab to cycle)\n3 hosts allowed") {
+		t.Fatal("status footer treated as an approval request")
+	}
+	if !previewHasApprovalPrompt("Claude needs your permission\n") {
+		t.Fatal("permission request not detected")
+	}
+}
+
+func TestSnippetSendBlockedWhenApprovalAppearsAfterOpen(t *testing.T) {
+	withCleanCacheEnv(t)
+	withTestTmuxServer(t)
+	if err := tmuxRun("new-session", "-d", "-s", "late", "sh", "-c", "printf 'Continue? [y/N]\\n'; cat"); err != nil {
+		t.Fatalf("new-session: %v", err)
+	}
+	waitPaneContains(t, getTmuxServer(), "late", "[y/N]")
+	target, err := resolvePaneTargetOn("=late:", getTmuxServer())
+	if err != nil {
+		t.Fatalf("resolve: %v", err)
+	}
+	snippet := SnippetConfig{Name: "S", Text: "late-send", Submit: true}
+
+	msg := snippetSendCmd(1, target, snippet, false, false, WatchingConfig{})().(snippetSendMsg)
+	if msg.err == nil || !strings.Contains(msg.err.Error(), "approval request appeared") {
+		t.Fatalf("unguarded picker sent into an approval prompt: %v", msg.err)
+	}
+	if text, err := tmuxRunOut("capture-pane", "-p", "-t", target.paneID); err != nil || strings.Contains(text, "late-send") {
+		t.Fatalf("blocked send reached the pane: %q, %v", text, err)
+	}
+	msg = snippetSendCmd(1, target, snippet, false, true, WatchingConfig{})().(snippetSendMsg)
+	if msg.err != nil {
+		t.Fatalf("explicit send from a guarded picker failed: %v", msg.err)
+	}
+}
+
+// Approval screens as the agents draw them: none has a [y/N] marker, and the
+// Codex one has no permission/approve/allow word either.
+var agentApprovalMenus = map[string]string{
+	"codex command": `  Would you like to run the following command?
+
+  $ rm -rf build
+
+› 1. Yes, proceed (y)
+  2. Yes, and don't ask again for commands that start with rm (p)
+  3. No, and tell Codex what to do differently (esc)
+
+  Press enter to confirm or esc to cancel`,
+	"claude bash": `│ Bash command                                  │
+│   rm -rf build                                │
+│ Do you want to proceed?                       │
+│ ❯ 1. Yes                                      │
+│   2. Yes, and don't ask again for rm commands │
+│   3. No, and tell Claude what to do (esc)     │
+╰───────────────────────────────────────────────╯`,
+}
+
+func TestAgentApprovalMenusAreGuarded(t *testing.T) {
+	target := paneTarget{session: "dev", paneID: "%1", command: "codex", path: "/repos/menu"}
+	for name, menu := range agentApprovalMenus {
+		state := classifySnippetTargetState(target, menu, agentEvent{}, WatchingConfig{Commands: []string{"codex"}}, srcWaiting)
+		if state != snippetStateAgentApproval {
+			t.Errorf("%s: state=%v, want approval needed", name, state.label())
+		}
+	}
+	if previewHasApprovalPrompt("Plan:\n1. Update the docs\n2. Yes, that is all") {
+		t.Error("ordinary numbered list treated as an approval menu")
+	}
+}
+
+func TestAgentApprovalMenuGamepadYASendsNothing(t *testing.T) {
+	for name, menu := range agentApprovalMenus {
+		t.Run(name, func(t *testing.T) {
+			withCleanCacheEnv(t)
+			withTestTmuxServer(t)
+			file := filepath.Join(t.TempDir(), "menu")
+			if err := os.WriteFile(file, []byte(menu+"\n"), 0600); err != nil {
+				t.Fatal(err)
+			}
+			if err := tmuxRun("new-session", "-d", "-s", "menu", "sh", "-c", "cat "+shellQuote(file)+"; exec cat"); err != nil {
+				t.Fatalf("new-session: %v", err)
+			}
+			waitPaneContains(t, getTmuxServer(), "menu", "1. Yes")
+			target, err := resolvePaneTargetOn("=menu:", getTmuxServer())
+			if err != nil {
+				t.Fatalf("resolve: %v", err)
+			}
+
+			m := newModel(false, false, false, true)
+			m.width, m.height = 100, 24
+			m.src = srcWaiting
+			m.items = []string{"menu\tmenu\t" + target.paneID}
+			m.refilter()
+			cfg := m.cfg()
+			cfg.Clipboard.Source = "off"
+			cfg.Snippets = defaultSnippets()
+			m.resolvedCfg = cfg
+			m.watchOpt.Commands = append(m.watchOpt.Commands, target.command)
+
+			next, _ := m.handleKey(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{' '}})
+			m = next.(model)
+			if len(m.snippetChoices) == 0 || !m.snippetChoices[0].Inspect {
+				t.Fatalf("picker did not default to Inspect: %v", snippetNames(m.snippetChoices))
+			}
+			next, _ = m.handleKey(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{' '}})
+			m = next.(model)
+			next, cmd := m.handleKey(tea.KeyMsg{Type: tea.KeyEnter})
+			m = next.(model)
+			if m.loading || cmd == nil {
+				t.Fatalf("Y/A on the default entry started a send")
+			}
+			if _, ok := cmd().(tea.QuitMsg); !ok {
+				t.Fatal("Enter on Inspect should only quit to the pane")
+			}
+			if text, err := tmuxRunOut("capture-pane", "-p", "-t", target.paneID); err != nil || strings.Contains(text, "continue") {
+				t.Fatalf("keys reached the approval menu: %q, %v", text, err)
+			}
+		})
+	}
+}

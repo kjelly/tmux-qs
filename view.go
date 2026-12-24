@@ -85,7 +85,11 @@ func (m model) View() string {
 		} else if m.hasSnippetTargetSwitch() {
 			switchHint = " · Ctrl-s: toggle target"
 		}
-		headerLine = "  Snippets → " + m.snippetTarget.label() + "  [" + m.snippetTarget.command + "]" + switchHint + " · [ / ] category: " + m.activeSnippetCategory() + " · Enter: send & close · Space: send/keep · Esc: back"
+		stateHint := ""
+		if m.snippetState == snippetStateAgentApproval {
+			stateHint = " · approval"
+		}
+		headerLine = "  Snippets → " + m.snippetTarget.label() + "  [" + m.snippetTarget.command + stateHint + "]" + switchHint + " · [ / ] category: " + m.activeSnippetCategory() + " · Enter: send & close · Space: send/keep · Esc: back"
 		headerLine = lipgloss.NewStyle().MaxWidth(max(1, m.width)).Render(headerLine)
 	}
 	// In vimNormal mode, blur the textinput (no cursor) and show
@@ -327,7 +331,7 @@ func (m model) previewWithSessionNote(entry, content string) string {
 }
 
 func (m model) snippetPanePreview() string {
-	head := "Target: " + m.snippetTarget.label() + "\nProcess: " + m.snippetTarget.command + "\n\n"
+	head := "Target: " + m.snippetTarget.label() + "\nProcess: " + m.snippetTarget.command + "\nState: " + m.snippetState.label() + "\n\n"
 	if m.snippetPreview == "" {
 		return head + "(no pane output)"
 	}

@@ -440,13 +440,17 @@ TUI 內有多個畫面模式，由 `uiMode` 控制：
 完整內容會放在右側預覽。
 
 在 snippet 清單中，`Enter` 送出後關閉 tmux-qs；`Space` 送出後保留清單，方便連續送出。
-在 Sessions／All 由一般 session 列開啟且目前工作區與游標選取目標不同時，分類列下方會顯示可點擊的 `Target: [Current: …] · Selected: …` 切換列（窄螢幕亦會換行並保留真實目標與 foreground 程式）；滑鼠左鍵點選 `Current`／`Selected` 或按 `Ctrl-s` 可切換目標並重新載入 pane、程式、預覽、歷史與適用指令（丟棄舊目標延遲回傳的結果）。明確的 pane 列仍固定操作該 pane，`Space`、`Ctrl-s` 與既有手把映射語意不變。
-若有可用 snippet，最上方的 `📝 Edit session note` 會進入同一個筆記編輯器，
-因此手把可沿用 Y（Space）開清單、A（Enter）確認；既有 snippet 的 Space/Enter
-送出語意不變。
-`[`／`]` 或滑鼠左鍵點選分類列可切換 All、Quick、Blocks、Agent 類別（目前分類會以 `[...]` 標示）；tmux paste buffer 有文字時會提供
+清單會保留既有鍵盤與手把映射（`Space`／Y、`Enter`／A、`Esc`／B、`Tab` 與右搖桿滑鼠操作不變），並依目標狀態安排順序：
+- 一般 shell：先列出適用的對話恢復（`Resume`）與錯誤修復建議，再列出最近操作、📝 Edit session note 與終端控制鍵。
+- 執行中 Agent：優先提供 `Explain status`、`Inspect error`、`Review changes`、`Run tests`、`Continue` 等動作。
+- 等待回答／完成／錯誤 Agent：優先提供 `Continue`、`Review changes`、`Run tests`、`Explain status`、`Inspect error`（錯誤狀態優先 `Inspect error`）及 `Mark agent reviewed`、`Snooze agent 10m`。
+- 等待批准或畫面出現 `[y/N]`／`[yes/no]`／`permission`／`approve`／`allow` 提示，或 Codex／Claude Code 的 `1. Yes…` 批准選單時：預設第一項為「`Review approval request (open pane, no send)`」——按 `Space`（Y）只保留清單並重設預覽方便檢視，按 `Enter`（A）只切到該 pane 而不送出任何按鍵。`y`、`yes`、`allow`、`approve`、`always`、`1` 與 `C-c`／`C-d`／`C-z`／`Enter` 等高風險項目會移到清單後段，必須明確移動游標（方向鍵／滑鼠）選取才會送出。若批准提示是在清單開啟後才出現，送出會被擋下，重新開啟清單即可看到受保護的順序。
+- 使用者自訂 `favorite = true` 仍排在內建狀態動作之前（高風險項目於批准保護期間例外），並依使用頻率遞減及同頻原始順序排列。`Recent:` 與使用頻率統計依目標目錄＋前景程式隔離，不會跨專案或 shell／Agent 互相污染。
+- 在 Sessions／All 由一般 session 列開啟且目前工作區與游標選取目標不同時，分類列下方會顯示可點擊的 `Target: [Current: …] · Selected: …` 切換列（窄螢幕亦會換行並保留真實目標與 foreground 程式）；滑鼠左鍵點選 `Current`／`Selected` 或按 `Ctrl-s` 可切換目標並重新載入 pane、程式、預覽、歷史與適用指令（丟棄舊目標延遲回傳的結果）。明確的 pane 列仍固定操作該 pane，`Space`、`Ctrl-s` 與既有手把映射語意不變。
+- `📝 Edit session note` 仍保留在清單中（不再固定佔據第一項），可進入同一個筆記編輯器；既有 snippet 的 Space/Enter 送出語意不變。
+`[`／`]` 或滑鼠左鍵點選分類列可切換 All、Quick、Blocks、Agent 類別（目前分類會以 `[...]` 標示）；批准保護期間切換到 Quick 或 Agent 仍會保留 `Review approval request` 在第一項。tmux paste buffer 有文字時會提供
 `Paste Clipboard` 動態項目，方便沒有文字輸入的手把流程。
-系統提供智慧畫面萃取（自動擷取 `[y/N]` 回應、`FAIL:` 錯誤修復與剪貼簿內容）與組合式 Prompt 積木（`Block: ` 搭配 `Space`／`Y` 手把鍵進行無鍵盤 Prompt 拼接）。
+系統提供智慧畫面萃取（自動擷取 `[y/N]` 回應、`FAIL:` 錯誤修復與剪貼簿內容；`Quick Response: y/n` 不再自動標為 Favorite）與組合式 Prompt 積木（`Block: ` 搭配 `Space`／`Y` 手把鍵進行無鍵盤 Prompt 拼接）。
 
 `tmux-qs --snippets` 會直接開啟**目前 session active pane**的 snippet 清單，適合綁定遊戲手把按鍵。
 | `Alt-m` | 開啟獨立新建 session 名稱編輯器（不影響搜尋與選取；空白自動命名 `qs-<timestamp>`，若 0/N 則預填輸入文字），`Enter` 建立、`Esc` 取消 |
@@ -667,8 +671,7 @@ Claude Code 會從 stdin 傳入。`tmux-qs agent-event` 只接收已知事件，
 「Resume this ... conversation」；同一目錄也可選「Resume latest ...」。
 前者使用記錄的對話 ID，後者由 Agent CLI 選擇該目錄最近的對話。
 工作區的人工任務說明可用 `Ctrl-l` 編輯 session 筆記，並在預覽中查看。
-Agent 的 `Recent:` prompt 依目標目錄與 Agent 種類保存；在另一個專案開啟
-snippet 清單時，不會顯示先前專案的 prompt。
+`Recent:` prompt 與 snippet 使用頻率依目標目錄與前景程式（含 shell 與 Agent）隔離；在另一個專案或不同程式開啟 snippet 清單時，不會顯示先前目標的 prompt。
 
 ### 詳情面板（`Ctrl-Space`）
 

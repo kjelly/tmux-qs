@@ -49,6 +49,7 @@ type returnFrame struct {
 	snippetChoices          []SnippetConfig
 	allSnippetChoices       []SnippetConfig
 	snippetCategory         string
+	snippetState            snippetTargetState
 	snippetPreview          string
 	snippetActionKey        string
 	snippetClipboardPending bool
@@ -136,6 +137,7 @@ func (m *model) captureReturnFrame() returnFrame {
 		frame.snippetChoices = slices.Clone(m.snippetChoices)
 		frame.allSnippetChoices = slices.Clone(m.allSnippetChoices)
 		frame.snippetCategory = m.snippetCategory
+		frame.snippetState = m.snippetState
 		frame.snippetPreview = m.snippetPreview
 		frame.snippetClipboardPending = m.snippetClipboardPending
 		frame.snippetEmptyUnavailable = m.snippetEmptyUnavailable
@@ -225,6 +227,7 @@ func (m *model) restoreReturnFrame() (tea.Cmd, bool) {
 		m.snippetChoices = slices.Clone(frame.snippetChoices)
 		m.allSnippetChoices = slices.Clone(frame.allSnippetChoices)
 		m.snippetCategory = frame.snippetCategory
+		m.snippetState = frame.snippetState
 		m.snippetPreview = frame.snippetPreview
 		m.snippetClipboardPending = frame.snippetClipboardPending
 		m.snippetEmptyUnavailable = frame.snippetEmptyUnavailable
