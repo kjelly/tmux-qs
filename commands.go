@@ -599,7 +599,7 @@ func createEinkSession(targetSession string) error {
 		}
 	}
 
-	return switchOrAttachExact(einkSessionName)
+	return switchOrAttachTmuxTarget("=" + einkSessionName)
 }
 
 // toggleEinkSession switches between a normal workspace and its grouped
@@ -613,7 +613,7 @@ func toggleEinkSession(targetSession string) error {
 	base := targetSession
 	if strings.HasSuffix(base, "-eink") {
 		base = strings.TrimSuffix(base, "-eink")
-		return switchOrAttachExact(base)
+		return switchOrAttachTmuxTarget("=" + base)
 	}
 	eink := base + "-eink"
 	sessions, err := tmuxRunLines("list-sessions", "-F", "#{session_name}")
@@ -622,7 +622,7 @@ func toggleEinkSession(targetSession string) error {
 	}
 	for _, session := range sessions {
 		if strings.TrimSpace(session) == eink {
-			return switchOrAttachExact(eink)
+			return switchOrAttachTmuxTarget("=" + eink)
 		}
 	}
 	return createEinkSession(base)

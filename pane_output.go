@@ -131,15 +131,11 @@ func (m model) outputPreviewSignal(info waitingInfo, entry string) string {
 	} else if info.outputServer != server.cacheKey() {
 		return ""
 	}
-	var signal strings.Builder
 	parts := strings.SplitN(entry, "\t", 4)
 	if len(parts) >= 3 && parts[2] != "" {
 		return signals[parts[2]]
 	}
 	_, session := sessionServer(entry)
-	for _, name := range []string{session, session + "-eink"} {
-		paneID := info.activePanes[qualifyWatchSession(label, name)]
-		fmt.Fprintf(&signal, "%s\x00%s\x00", paneID, signals[paneID])
-	}
-	return signal.String()
+	paneID := info.activePanes[qualifyWatchSession(label, session)]
+	return paneID + "\x00" + signals[paneID]
 }

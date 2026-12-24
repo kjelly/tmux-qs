@@ -190,23 +190,17 @@ tmux-qs eink unforce     # 回到寬度自動判斷
 tmux-qs eink status      # 顯示 forced 或 auto
 ```
 
-也可在特定 client 啟動 `tmux-qs` 前設定相容環境變數：
+一般切換與預覽都使用選取的 session。即使寬度符合 `@eink-widths` 或已執行
+`tmux-qs eink force`，選擇 `work` 仍會進入 `work`，不會自動建立或切換到 `work-eink`。
+`LC_IS_EINK` 不再自動寫入強制標記。舊標記會保留，若要恢復 TUI 依寬度選色，
+請在該 client 執行 `tmux-qs eink unforce`。標記以 tmux server 和 client 名稱區分，
+重用相同 TTY 名稱的連線可能沿用舊標記。
 
-```sh
-export LC_IS_EINK=1
-tmux-qs
-```
-
-這會自動執行等效的 `tmux-qs eink force`，而且只寫入目前 tmux client
-的標記；tmux popup 綁定若帶有 `TMUX_QS_CLIENT=#{client_name}`，也會以該
-client 為準。這個標記會持續保留，即使之後移除 `LC_IS_EINK`，需要手動執行
-`tmux-qs eink unforce` 清除。
-
-這個標記以 tmux server 與 client 名稱區分，不會影響同一 server 的其他 client。
-這些 grouped session 仍可透過 `--eink` 或明確 session 名稱連線，但會從
-一般 session、pane、waiting 與 cleanup 列表隱藏。
-在 e-ink client 中，對應的 base session 也會隱藏，避免同一組 workspace
-在清單中出現兩次；一般 client 仍會顯示 base session。
+若兩台裝置需要共用視窗但各自選擇作用中視窗，可用 `Alt-e` 開啟選取工作區的
+`-eink` 配對，或用 `tmux-qs --eink` 開啟目前工作區的配對。也可明確指定
+`work-eink`。在配對中可用 Commands 的 `Tmux: Toggle Eink Session` 返回一般 session。
+配對會從一般 session、pane、waiting 與 cleanup 列表隱藏。位於配對內時，
+清單也會隱藏目前工作區的 base session。
 
 也可以透過獨立於 TUI 的命令管理寬度；命令會讀寫目前 tmux server 的
 global option，完成後只輸出排序後的寬度清單：
@@ -237,7 +231,7 @@ tmux-qs eink status          # 顯示目前 client 是 forced 還是 auto
 ## 命令列介面
 
 ```
-Usage: tmux-qs [options] [session-name]
+Usage: tmux-qs [options] [session-name | %pane-id]
 
   theme apply        依 @eink-widths 套用所有 tmux clients 的終端與 tmux 樣式
   eink               管理 e-ink client 寬度與目前 client 強制標記（force/unforce/status）
@@ -258,6 +252,11 @@ Usage: tmux-qs [options] [session-name]
   --vim               啟用 vim 子模式（預設關閉）
   -h, --help          印說明後離開
 ```
+
+`tmux-qs %2789` 會直接切換到 pane `%2789` 所在的 session 和 window，並聚焦該 pane。
+從 tmux 外執行時則直接 attach 到該目標。Pane ID 只在所選的 tmux server 內有效，
+可透過 `--server` 或 `--socket` 指定 server。
+在 Sessions、All、Tmux、Panes、Waiting 或 window 清單，也可將 `%2789` 貼到輸入框後按 Enter 直接跳轉。
 
 無參數且在 tmux 外啟動時，程式會直接 attach 到最近活動的 tmux client 所使用的
 session；沒有 attached client 時才使用 `last-session` 記錄中仍存在的 session。
@@ -753,8 +752,7 @@ escape sequence（`ESC ] 52 ; c ; <base64-encoded-text> BEL`）直接寫到 term
   預覽打開時先看到最新輸出，使用 `Alt-↑`／`PgUp` 可往前瀏覽較早的 capture
   buffer 內容（擷取範圍為目前 pane 畫面及之前最多 20 行，其他 window / pane
   不顯示）。Git 資訊仍排在 pane 畫面之後，向下捲動可查看。
-  使用 e-ink client 時會讀取對應 `-eink` session 的 active window／pane；若該
-  配對 session 尚未建立，則顯示一般 session。picker 開啟期間切換 active pane
+  預覽固定讀取選取的 session。picker 開啟期間切換 active pane
   或 window，預覽會跟著更新。
 - **session note**：顯示該 session 已儲存的完整筆記
 - **目錄**：列出 `.git/HEAD` 內容、`git status --short` 摘要、目錄裡

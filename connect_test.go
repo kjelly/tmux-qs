@@ -134,14 +134,33 @@ func TestSelectTemplateNoMatch(t *testing.T) {
 	}
 }
 
-func TestSwitchOrAttachDefaultTarget(t *testing.T) {
-	// Verify that switchOrAttach("") defaults to "qs"
-	// We check this by ensuring target becomes "qs" (or "qs-eink" in eink mode).
-	target := ""
-	if target == "" {
-		target = "qs"
+func TestSwitchOrAttachIgnoresEinkTheme(t *testing.T) {
+	withTestTmuxServer(t)
+	client := startLastSessionTestClient(t, "qs-test-root")
+	t.Setenv("TMUX", "private-test,1,0")
+	t.Setenv(popupClientEnv, client)
+	if err := setEinkClientForced(true); err != nil {
+		t.Fatal(err)
 	}
-	if target != "qs" {
-		t.Errorf("expected default target to be 'qs', got %q", target)
+	check := func(err error, want string) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, err := tmuxRunOut("list-clients", "-F", "#{client_session}")
+		if err != nil || got != want {
+			t.Fatalf("session = %q, %v, want %q", got, err, want)
+		}
 	}
+	check(switchOrAttach(""), "qs")
+	if tmuxRun("has-session", "-t", "=qs-eink") == nil {
+		t.Fatal("ordinary switch created an e-ink session")
+	}
+	check(toggleEinkSession("qs"), "qs-eink")
+	check(switchOrAttach("qs"), "qs")
+	if err := setEinkClientForced(false); err != nil {
+		t.Fatal(err)
+	}
+	check(switchOrAttach("qs-eink"), "qs-eink")
+	check(toggleEinkSession("qs-eink"), "qs")
 }

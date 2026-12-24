@@ -31,7 +31,9 @@ var vimEnabled = defaultVimEnabled
 
 const usage = `tmux-qs - tmux session quick switcher
 
-Usage: tmux-qs [options] [session-name]
+Usage: tmux-qs [options] [session-name | %pane-id]
+
+  tmux-qs %2789   Switch to the window containing pane %2789 and focus it.
 
 Commands:
   theme apply     Apply terminal and tmux styles for all connected clients.
@@ -171,7 +173,7 @@ func main() {
 		case arg == "--vim" || arg == "--vim-mode" || arg == "--vim=true" || arg == "--vim-mode=true":
 			vimEnabled = true
 		case arg == "-h" || arg == "--help":
-			fmt.Print(usage)
+			fmt.Printf("%s", usage)
 			return
 		default:
 			if !strings.HasPrefix(arg, "-") {
@@ -204,7 +206,20 @@ func main() {
 	}
 
 	if targetSession != "" {
-		if err := switchOrAttach(targetSession); err != nil {
+		var err error
+		if paneIDRegex.MatchString(targetSession) {
+			if getTmuxServer().flag == "" {
+				setTmuxServerFromEnv()
+			}
+			var paneTarget string
+			paneTarget, err = paneSwitchTarget(getTmuxServer(), targetSession)
+			if err == nil {
+				err = switchOrAttachPane(paneTarget)
+			}
+		} else {
+			err = switchOrAttach(targetSession)
+		}
+		if err != nil {
 			fmt.Fprintf(os.Stderr, "tmux-qs: %v\n", err)
 			os.Exit(1)
 		}
@@ -241,10 +256,6 @@ func main() {
 		allServersMode = true
 	} else if tmuxUsable && getTmuxServer().flag == "" {
 		setTmuxServerFromEnv()
-	}
-	if err := autoForceEinkClient(); err != nil {
-		fmt.Fprintf(os.Stderr, "tmux-qs: cannot auto-force e-ink client: %v\n", err)
-		os.Exit(1)
 	}
 	if handleOpeningPopupCloseRequest(closeOpeningPopup, lastSessionSwitch) {
 		return
@@ -434,13 +445,13 @@ func main() {
 		}
 		return
 	}
-
 	target := final.(model).result
 	paneID := final.(model).resultPaneID
+	paneTarget := final.(model).resultPaneTarget
 	openWithAgent := final.(model).openWithAgent
 	selectedAgent := final.(model).selectedAgent
 	resultHintPath := final.(model).resultHintPath
-	if target == "" {
+	if target == "" && paneTarget == "" {
 		return
 	}
 	// In all-servers mode, the user picked a session from a
@@ -448,16 +459,17 @@ func main() {
 	// call. Restored on exit via defer.
 	if resultServer != "" {
 		oldSpec := getTmuxServer()
-		if spec, ok := allServerEndpoint(resultServer); ok {
-			setTmuxServer(spec)
-		} else {
-			// Preserve compatibility with list rows created by older code.
-			setTmuxServer(tmuxServerSpec{flag: "-L", value: resultServer})
-		}
+		setTmuxServer(serverSpecForLabel(resultServer))
 		defer func() { setTmuxServer(oldSpec) }()
 	}
-	if err := connect(target, paneID, openWithAgent, selectedAgent, resultHintPath); err != nil {
-		fmt.Fprintln(os.Stderr, err)
+	var connectErr error
+	if paneTarget != "" {
+		connectErr = switchOrAttachPane(paneTarget)
+	} else {
+		connectErr = connect(target, paneID, openWithAgent, selectedAgent, resultHintPath)
+	}
+	if connectErr != nil {
+		fmt.Fprintln(os.Stderr, connectErr)
 		os.Exit(1)
 	}
 }

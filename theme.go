@@ -105,16 +105,6 @@ func currentTmuxClientWidth() (int, error) {
 	return strconv.Atoi(strings.TrimSpace(raw))
 }
 
-// isEinkClient is shared by theme selection and grouped-session routing. A
-// client override takes precedence over the width-based auto detection.
-func isEinkClient() bool {
-	if einkClientForced() {
-		return true
-	}
-	width, err := currentTmuxClientWidth()
-	return err == nil && isEinkWidth(width, loadEinkWidths())
-}
-
 // einkBaseSession returns the user-facing base session paired with an
 // internal grouped e-ink session. It is empty for ordinary sessions.
 func einkBaseSession(session string) string {

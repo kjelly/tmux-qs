@@ -364,6 +364,7 @@ type model struct {
 	// final selection, consumed by main after the program quits
 	result           string // final selection (directory, session, or branch)
 	resultPaneID     string
+	resultPaneTarget string
 	resultCommand    string // chosen command from the global command palette
 	resultEinkTarget string // selected workspace for the normal/eink pair toggle
 	resultServer     string // server name from a "[server] session" entry in all-servers mode; "" otherwise
@@ -768,10 +769,6 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			cmds = append(cmds, watchTheme())
 		}
 		if applyTheme(msg) {
-			// The client width also chooses the normal/-eink session used
-			// for previews, so a theme change can change the target pane.
-			clear(m.previewCache)
-			cmds = append(cmds, m.updatePreviewCmd())
 			cmds = append(cmds, tea.ClearScreen)
 		}
 		return m, tea.Batch(cmds...)
@@ -1448,12 +1445,7 @@ func waitingPreviewSignal(info waitingInfo, entry string, sessionPaths map[strin
 		if paneID := info.activePanes[sessionEntry]; paneID != "" {
 			fmt.Fprintf(&signal, "active-pane\x00%s\x00", paneID)
 		}
-		// A grouped -eink session shares windows with the base session,
-		// but keeps its own active window. Either one can be the preview
-		// target depending on the current client.
-		if paneID := info.activePanes[sessionEntry+"-eink"]; paneID != "" {
-			fmt.Fprintf(&signal, "eink-active-pane\x00%s\x00", paneID)
-		}
+
 	}
 	return signal.String()
 }
@@ -1663,6 +1655,25 @@ func windowsCmd(session string, server tmuxServerSpec, serverLabel string, gener
 }
 
 func (m model) choose() (tea.Model, tea.Cmd) {
+	if m.mode == modeList {
+		switch m.src {
+		case srcDefault, srcAll, srcTmux, srcPanes, srcWindows, srcWaiting:
+			if paneID := strings.TrimSpace(m.input.Value()); paneIDRegex.MatchString(paneID) {
+				label := ""
+				if m.src == srcWindows {
+					label = m.windowsServerLabel
+				}
+				target, err := paneSwitchTarget(serverSpecForLabel(label), paneID)
+				if err != nil {
+					m.errText = err.Error()
+					return m, nil
+				}
+				m.resultServer = label
+				m.resultPaneTarget = target
+				return m, tea.Quit
+			}
+		}
+	}
 	if len(m.filtered) == 0 {
 		return m, nil
 	}
@@ -2524,29 +2535,15 @@ func loadPreviewCmdOn(entry string, sessionPaths map[string]string, waitingPanes
 				lines = appendCachedGitPreview(lines, dir, loadConfig().Preview, cache)
 				return previewMsg{generation: generation, request: request, entry: entry, content: strings.Join(lines, "\n"), paneEnd: paneEnd}
 			}
-			// Grouped -eink sessions share panes with their base session but
-			// keep separate active-window pointers. Preview the session this
-			// client would enter when it selects the base workspace.
 			// The leading sentinel preserves an unset @tmux_qs field when the
 			// command output is trimmed. pane_id is never empty, so it goes
 			// last for the same reason: a new pane has no pane_current_path
 			// until its child takes the terminal.
 			format := "x#{@tmux_qs}\t#{window_index}\t#{pane_index}\t#{pane_current_command}\t#{pane_current_path}\t#{pane_id}"
-			target := session
-			if isEinkClient() && !isEinkSessionName(session) {
-				target = session + "-eink"
-			}
-			activeLine, err := tmuxRunOutOn(server, "display-message", "-p", "-t", target, format)
+			activeLine, err := tmuxRunOutOn(server, "display-message", "-p", "-t", session, format)
 			parts := strings.Split(activeLine, "\t")
 			// pane_id is the last field, so a tab inside the path stays in it.
 			last := len(parts) - 1
-			// tmux can exit successfully with only the format's sentinel
-			// when a target session does not exist.
-			if target != session && (err != nil || last < 5 || parts[last] == "") {
-				activeLine, err = tmuxRunOutOn(server, "display-message", "-p", "-t", session, format)
-				parts = strings.Split(activeLine, "\t")
-				last = len(parts) - 1
-			}
 			if err == nil && last >= 5 && parts[last] != "" {
 				type paneInfo struct {
 					windowIdx int

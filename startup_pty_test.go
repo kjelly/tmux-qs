@@ -8,9 +8,73 @@ import (
 	"os/exec"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 )
+
+func TestPTYDirectPaneID(t *testing.T) {
+	withTestTmuxServer(t)
+	binary := buildTestBinary(t)
+	if err := tmuxRun("new-session", "-d", "-s", "dest"); err != nil {
+		t.Fatal(err)
+	}
+	window, err := tmuxRunOut("new-window", "-d", "-t", "dest:", "-P", "-F", "#{window_id}")
+	if err != nil {
+		t.Fatal(err)
+	}
+	pane, err := tmuxRunOut("split-window", "-d", "-t", window, "-P", "-F", "#{pane_id}")
+	if err != nil {
+		t.Fatal(err)
+	}
+	server := "--server=" + getTmuxServer().value
+	env := append(isolatedPTYEnv(t), "TMUX_TMPDIR="+os.Getenv("TMUX_TMPDIR"))
+	invalid := exec.Command(binary, server, "%2789")
+	invalid.Env = env
+	if output, err := invalid.CombinedOutput(); err == nil || !strings.Contains(string(output), "pane %2789 not found") {
+		t.Fatalf("missing pane returned %v with output %q", err, output)
+	}
+	if err := tmuxRun("has-session", "-t", "=%2789"); err == nil {
+		t.Fatal("missing pane created a session")
+	}
+
+	proc := startPTY(t, binary, env, 30, 100, server, pane)
+	format := "#{client_pid}\t#{client_name}\t#{session_name}\t#{window_id}\t#{pane_id}"
+	suffix := "\tdest\t" + window + "\t" + pane
+	prefix := fmt.Sprintf("%d\t", proc.cmd.Process.Pid)
+	var client string
+	deadline := time.Now().Add(5 * time.Second)
+	for client == "" && time.Now().Before(deadline) {
+		lines, _ := tmuxRunLines("list-clients", "-F", format)
+		for _, line := range lines {
+			if strings.HasPrefix(line, prefix) && strings.HasSuffix(line, suffix) {
+				client = strings.TrimSuffix(strings.TrimPrefix(line, prefix), suffix)
+			}
+		}
+		if client == "" {
+			time.Sleep(10 * time.Millisecond)
+		}
+	}
+	if client == "" {
+		t.Fatalf("CLI did not attach to %s/%s\n%s", window, pane, sanitizeTranscript(proc.output.String()))
+	}
+
+	if err := tmuxRun("switch-client", "-c", client, "-t", "qs-test-root"); err != nil {
+		t.Fatal(err)
+	}
+	if err := tmuxRun("select-window", "-t", "dest:0"); err != nil {
+		t.Fatal(err)
+	}
+	switchPane := exec.Command(binary, pane)
+	switchPane.Env = append(env, "TMUX="+os.Getenv("TMUX"), "TMUX_QS_CLIENT="+client)
+	if output, err := switchPane.CombinedOutput(); err != nil {
+		t.Fatalf("switch pane: %v\n%s", err, output)
+	}
+	lines, err := tmuxRunLines("list-clients", "-F", format)
+	if err != nil || !slices.Contains(lines, prefix+client+suffix) {
+		t.Fatalf("CLI did not switch to %s/%s: clients=%q, err=%v", window, pane, lines, err)
+	}
+}
 
 func TestPTYStartupCachedSession(t *testing.T) {
 	binary := buildTestBinary(t)

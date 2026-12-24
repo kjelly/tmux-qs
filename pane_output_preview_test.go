@@ -19,8 +19,12 @@ func TestOutputPreviewSignalScopesPaneAndServer(t *testing.T) {
 		t.Fatal("unrelated output invalidated session preview")
 	}
 	info.outputSignals["%2"] = "generation-5"
+	if m.outputPreviewSignal(info, "dev") != before {
+		t.Fatal("grouped pane output invalidated base session preview")
+	}
+	info.outputSignals["%1"] = "generation-6"
 	if m.outputPreviewSignal(info, "dev") == before {
-		t.Fatal("grouped e-ink pane output did not invalidate session preview")
+		t.Fatal("active pane output did not invalidate session preview")
 	}
 	if got := m.outputPreviewSignal(info, "display\tdev\t%3"); got != "generation-4" {
 		t.Fatalf("exact-pane signal = %q", got)

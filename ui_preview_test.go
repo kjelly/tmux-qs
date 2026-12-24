@@ -132,7 +132,7 @@ func TestSessionPreviewActivePaneOnly(t *testing.T) {
 	}
 }
 
-func TestSessionPreviewUsesActiveEinkWindowForEinkClient(t *testing.T) {
+func TestSessionPreviewUsesSelectedSessionForEinkClient(t *testing.T) {
 	withTestTmuxServer(t)
 	if err := tmuxRun("set-option", "-g", "base-index", "1"); err != nil {
 		t.Fatalf("set preview window indices: %v", err)
@@ -194,27 +194,12 @@ func TestSessionPreviewUsesActiveEinkWindowForEinkClient(t *testing.T) {
 	if !ok {
 		t.Fatalf("expected previewMsg, got %T", msg)
 	}
-	if !strings.Contains(preview.content, twinMarker) || strings.Contains(preview.content, baseMarker) {
-		t.Fatalf("e-ink client preview should show the grouped session's active window, got:\n%s", preview.content)
-	}
-	if err := setEinkClientForced(false); err != nil {
-		t.Fatalf("clear e-ink client override: %v", err)
-	}
-	msg = loadPreviewCmd(base, nil, nil, 0, 0)()
-	preview = msg.(previewMsg)
 	if !strings.Contains(preview.content, baseMarker) || strings.Contains(preview.content, twinMarker) {
-		t.Fatalf("normal client preview should show the base session's active window, got:\n%s", preview.content)
+		t.Fatalf("forced client should preview the selected base window, got:\n%s", preview.content)
 	}
-	if err := setEinkClientForced(true); err != nil {
-		t.Fatalf("restore e-ink client override: %v", err)
-	}
-	if err := tmuxRun("kill-session", "-t", twin); err != nil {
-		t.Fatalf("remove grouped session: %v", err)
-	}
-	msg = loadPreviewCmd(base, nil, nil, 0, 0)()
-	preview = msg.(previewMsg)
-	if !strings.Contains(preview.content, baseMarker) {
-		t.Fatalf("preview should fall back to base session when no grouped session exists, got:\n%s", preview.content)
+	preview = loadPreviewCmd(twin, nil, nil, 0, 0)().(previewMsg)
+	if !strings.Contains(preview.content, twinMarker) || strings.Contains(preview.content, baseMarker) {
+		t.Fatalf("explicit twin should preview its own window, got:\n%s", preview.content)
 	}
 }
 

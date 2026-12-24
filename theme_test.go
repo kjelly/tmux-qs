@@ -57,36 +57,15 @@ func TestEinkClientOverrideRoundTrip(t *testing.T) {
 	}
 }
 
-func TestAutoForceEinkClientUsesCurrentClientOnly(t *testing.T) {
-	t.Setenv("XDG_CACHE_HOME", t.TempDir())
+func TestEinkStatusDoesNotPersistLegacyEnvironment(t *testing.T) {
+	withTestTmuxServer(t)
 	t.Setenv("LC_IS_EINK", "1")
-	t.Setenv("TMUX", "")
-	t.Setenv("TMUX_QS_CLIENT", "client-eink-test")
-
-	if err := autoForceEinkClient(); err != nil {
-		t.Fatalf("autoForceEinkClient(): %v", err)
-	}
-	if !einkClientForced() {
-		t.Fatal("LC_IS_EINK=1 did not persist the current client override")
-	}
-
 	t.Setenv("TMUX_QS_CLIENT", "client-normal-test")
-	if einkClientForced() {
-		t.Fatal("e-ink override leaked to another client")
-	}
-}
-
-func TestAutoForceEinkClientIgnoresOtherValues(t *testing.T) {
-	t.Setenv("XDG_CACHE_HOME", t.TempDir())
-	t.Setenv("LC_IS_EINK", "0")
-	t.Setenv("TMUX", "")
-	t.Setenv("TMUX_QS_CLIENT", "client-normal-test")
-
-	if err := autoForceEinkClient(); err != nil {
-		t.Fatalf("autoForceEinkClient(): %v", err)
+	if handled, err := runThemeSubcommand([]string{"eink", "status"}); !handled || err != nil {
+		t.Fatalf("eink status: handled=%v err=%v", handled, err)
 	}
 	if einkClientForced() {
-		t.Fatal("LC_IS_EINK=0 unexpectedly forced the current client")
+		t.Fatal("LC_IS_EINK persisted a client override")
 	}
 }
 

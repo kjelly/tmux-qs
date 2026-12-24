@@ -1151,6 +1151,29 @@ func TestWindowSelectionKeepsAllServerEndpoint(t *testing.T) {
 	}
 }
 
+func TestChooseDirectPaneID(t *testing.T) {
+	withTestTmuxServer(t)
+	target, err := tmuxRunOut("display-message", "-p", "#{session_id}:#{window_id}.#{pane_id}")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, paneID, _ := strings.Cut(target, ".")
+	m := newModel()
+	m.src = srcDefault
+	m.input.SetValue(paneID)
+	m.filtered = nil
+	updated, cmd := m.choose()
+	if got := updated.(model); got.resultPaneTarget != target || cmd == nil {
+		t.Fatalf("direct selection = %q, want %q", got.resultPaneTarget, target)
+	}
+
+	m.input.SetValue("%2789")
+	updated, cmd = m.choose()
+	if got := updated.(model); cmd != nil || got.resultPaneTarget != "" || !strings.Contains(got.errText, "%2789") {
+		t.Fatalf("missing pane selection = %q, error = %q", got.resultPaneTarget, got.errText)
+	}
+}
+
 func TestAgentSelectionKeepsAllServerEndpoint(t *testing.T) {
 	m := newModel()
 	m.mode = modeAgentSelect
@@ -1190,8 +1213,8 @@ func TestWaitingPreviewSignalTracksActivePane(t *testing.T) {
 	}
 	before = waitingInfo{activePanes: map[string]string{"dev": "%1", "dev-eink": "%3"}}
 	after = waitingInfo{activePanes: map[string]string{"dev": "%1", "dev-eink": "%4"}}
-	if waitingPreviewSignal(before, "dev", nil) == waitingPreviewSignal(after, "dev", nil) {
-		t.Fatal("e-ink twin's active pane change should invalidate the base session preview")
+	if waitingPreviewSignal(before, "dev", nil) != waitingPreviewSignal(after, "dev", nil) {
+		t.Fatal("e-ink twin's active pane change should not invalidate the base session preview")
 	}
 }
 
@@ -1272,7 +1295,7 @@ func TestWatcherRefreshesSessionPreviewWhenActivePaneChanges(t *testing.T) {
 	}
 }
 
-func TestWatcherRefreshesSessionPreviewWhenEinkWindowChanges(t *testing.T) {
+func TestWatcherKeepsSessionPreviewWhenEinkWindowChanges(t *testing.T) {
 	m := newModel()
 	m.width = 100
 	m.items = []string{"dev"}
@@ -1280,21 +1303,18 @@ func TestWatcherRefreshesSessionPreviewWhenEinkWindowChanges(t *testing.T) {
 	m.previewEntry = "dev"
 	m.previewRequest = 7
 	m.previewCache = map[string]previewCacheEntry{
-		"dev": {content: "stale grouped-session preview", at: time.Now()},
+		"dev": {content: "base preview", at: time.Now()},
 	}
 	m.waiting.activePanes = map[string]string{"dev": "%1", "dev-eink": "%3"}
 
-	updated, cmd := m.Update(watchMsg{info: waitingInfo{activePanes: map[string]string{"dev": "%1", "dev-eink": "%4"}}})
+	updated, _ := m.Update(watchMsg{info: waitingInfo{activePanes: map[string]string{"dev": "%1", "dev-eink": "%4"}}})
 	got := updated.(model)
-	if got.previewRequest != 8 || cmd == nil {
-		t.Fatalf("e-ink window change did not schedule preview reload: request=%d cmd=%v", got.previewRequest, cmd)
-	}
-	if _, ok := got.previewCache["dev"]; ok {
-		t.Fatal("e-ink window change left the stale preview in cache")
+	if got.previewRequest != 7 || got.previewCache["dev"].content != "base preview" {
+		t.Fatal("e-ink window change invalidated the base preview")
 	}
 }
 
-func TestThemeChangeRefreshesSessionPreview(t *testing.T) {
+func TestThemeChangeKeepsSessionPreview(t *testing.T) {
 	previousDark := lipgloss.HasDarkBackground()
 	t.Cleanup(func() { lipgloss.SetHasDarkBackground(previousDark) })
 	m := newModel()
@@ -1304,16 +1324,16 @@ func TestThemeChangeRefreshesSessionPreview(t *testing.T) {
 	m.previewEntry = "dev"
 	m.previewRequest = 7
 	m.previewCache = map[string]previewCacheEntry{
-		"dev": {content: "stale client route", at: time.Now()},
+		"dev": {content: "base preview", at: time.Now()},
 	}
 
 	updated, cmd := m.Update(msgThemeChecked{dark: !previousDark, ok: true})
 	got := updated.(model)
-	if got.previewRequest != 8 || cmd == nil {
-		t.Fatalf("client theme change did not schedule preview reload: request=%d cmd=%v", got.previewRequest, cmd)
+	if cmd == nil {
+		t.Fatal("expected theme redraw")
 	}
-	if _, ok := got.previewCache["dev"]; ok {
-		t.Fatal("client theme change left the stale preview in cache")
+	if got.previewRequest != 7 || got.previewCache["dev"].content != "base preview" {
+		t.Fatal("client theme change invalidated the base preview")
 	}
 }
 

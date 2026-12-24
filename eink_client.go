@@ -10,29 +10,6 @@ import (
 
 const einkClientOverridesFile = "eink-client-overrides.json"
 
-const einkEnvironmentVariable = "LC_IS_EINK"
-
-func einkEnvironmentRequestsForce() bool {
-	return strings.TrimSpace(os.Getenv(einkEnvironmentVariable)) == "1"
-}
-
-// autoForceEinkClient persists the compatibility environment signal as a
-// client-scoped override. TMUX_QS_CLIENT is supplied by popup bindings when
-// available; currentTmuxClientName falls back to tmux's current client for
-// inline invocations.
-func autoForceEinkClient() error {
-	if !einkEnvironmentRequestsForce() {
-		return nil
-	}
-	if strings.TrimSpace(os.Getenv("TMUX")) == "" && strings.TrimSpace(os.Getenv("TMUX_QS_CLIENT")) == "" {
-		return nil
-	}
-	if currentTmuxClientName() == "" || einkClientForced() {
-		return nil
-	}
-	return setEinkClientForced(true)
-}
-
 func currentTmuxClientName() string {
 	if client := strings.TrimSpace(os.Getenv("TMUX_QS_CLIENT")); client != "" {
 		return client

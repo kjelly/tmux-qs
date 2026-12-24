@@ -219,18 +219,12 @@ func runThemeSubcommand(args []string) (handled bool, err error) {
 	}
 	if args[0] == "eink" {
 		setTmuxServerFromEnv()
-		if err := autoForceEinkClient(); err != nil {
-			return true, fmt.Errorf("cannot auto-force e-ink client: %w", err)
-		}
 		return true, runEinkWidthsCommand(args[1:])
 	}
 	if args[0] != "theme" {
 		return false, nil
 	}
 	setTmuxServerFromEnv()
-	if err := autoForceEinkClient(); err != nil {
-		return true, fmt.Errorf("cannot auto-force e-ink client: %w", err)
-	}
 	if len(args) == 2 && args[1] == "apply" {
 		return true, applyTmuxTheme()
 	}

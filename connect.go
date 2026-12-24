@@ -324,85 +324,52 @@ func shellCommandWithArg(command, argument string) string {
 	return strings.TrimSpace(command) + " " + shellQuote(argument)
 }
 
-// switchOrAttach switches the current tmux client to the target
-// session when called from inside tmux, or attaches a fresh client
-// to it when called standalone. Mirrors the behavior of
-// `sesh connect <name>` (without the sesh process in the middle).
-// Before switching, records the current session as "last session"
-// and pushes it onto the visit stack so --last / --back / --forward
-// can navigate without opening the TUI.
-// switchOrAttach switches the current tmux client to the target
-// session when called from inside tmux, or attaches a fresh client
-// to it when called standalone. Mirrors the behavior of
-// `sesh connect <name>` (without the sesh process in the middle).
-// Before switching, records the current session as "last session"
-// and pushes it onto the visit stack so --last / --back / --forward
-// can navigate without opening the TUI.
+// switchOrAttach honors the selected session regardless of the client theme.
 func switchOrAttach(target string) error {
-	return switchOrAttachWithRouting(target, true)
-}
-
-// switchOrAttachExact switches to the named tmux session without applying
-// the client-width routing used by ordinary workspace selection. This is
-// needed for the explicit normal/<name>-eink pair toggle.
-func switchOrAttachExact(target string) error {
-	return switchOrAttachWithRouting(target, false)
-}
-
-func switchOrAttachWithRouting(target string, routeByWidth bool) error {
 	if target == "" {
 		target = "qs"
 	}
-	base := target
-	if strings.HasSuffix(base, "-eink") {
-		base = strings.TrimSuffix(base, "-eink")
-	}
-
-	// Ensure base session exists
-	sessions, err := tmuxRunLines("list-sessions", "-F", "#{session_name}")
-	baseExists := false
-	if err == nil {
-		for _, s := range sessions {
-			if strings.TrimSpace(s) == base {
-				baseExists = true
-				break
+	if tmuxRun("has-session", "-t", "="+target) != nil {
+		if base := einkBaseSession(target); base != "" {
+			// A missing explicitly requested twin must share the base windows.
+			if tmuxRun("has-session", "-t", "="+base) != nil {
+				if err := tmuxRun("new-session", "-d", "-s", base); err != nil {
+					return err
+				}
 			}
+			return createEinkSession(base)
+		}
+		if err := tmuxRun("new-session", "-d", "-s", target); err != nil {
+			return err
 		}
 	}
-	if !baseExists && base != "" {
-		_ = tmuxRun("new-session", "-d", "-s", base)
-		sessions = append(sessions, base)
+	return switchOrAttachTmuxTarget("=" + target)
+}
+
+func paneSwitchTarget(server tmuxServerSpec, paneID string) (string, error) {
+	target, err := tmuxRunOutOn(server, "display-message", "-p", "-t", paneID, "#{session_id}:#{window_id}.#{pane_id}")
+	if err != nil {
+		return "", fmt.Errorf("resolve pane %s: %w", paneID, err)
 	}
+	// display-message can succeed with empty fields for a missing pane.
+	if !strings.HasSuffix(target, "."+paneID) {
+		return "", fmt.Errorf("tmux pane %s not found", paneID)
+	}
+	// attach-session needs the window or pane separator to parse a pane target.
+	return target, nil
+}
 
-	if routeByWidth && isEinkClient() {
-		base := target
-		if strings.HasSuffix(base, "-eink") {
-			base = strings.TrimSuffix(base, "-eink")
-		}
-		einkTarget := base + "-eink"
-
-		// Reuse the list collected for base-session routing. If this
-		// invocation created the base, it was appended above; no second
-		// list-sessions fork is needed.
-		exists := false
-		for _, s := range sessions {
-			if strings.TrimSpace(s) == einkTarget {
-				exists = true
-				break
-			}
-		}
-		if !exists && base != "" {
-			_ = tmuxRun("new-session", "-d", "-t", base, "-s", einkTarget)
-		}
-
-		target = einkTarget
-	} else if routeByWidth && strings.HasSuffix(target, "-eink") {
-		base := strings.TrimSuffix(target, "-eink")
-		if base != "" {
-			target = base
+func switchOrAttachPane(target string) error {
+	if os.Getenv("TMUX_QS_FLOATING") != "" {
+		_, paneID, _ := strings.Cut(target, ".")
+		if err := selectConnectedPane(paneID); err != nil {
+			return err
 		}
 	}
+	return switchOrAttachTmuxTarget(target)
+}
 
+func switchOrAttachTmuxTarget(target string) error {
 	recordLastSession()
 	if os.Getenv("TMUX") != "" {
 		client := os.Getenv("TMUX_QS_CLIENT")
@@ -411,7 +378,7 @@ func switchOrAttachWithRouting(target string, routeByWidth bool) error {
 			args = append(args, "-c", client)
 		}
 		args = append(args, "-t", target)
-		err = tmuxRun(args...)
+		err := tmuxRun(args...)
 		if err == nil {
 			recordVisit()
 		}
