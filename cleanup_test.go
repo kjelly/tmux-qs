@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -475,5 +476,57 @@ func TestCleanupNativeStateChangesAndPartialFailure(t *testing.T) {
 		if err := tmuxRunOn(server, "has-session", "-t", "="+name); err != nil {
 			t.Errorf("expected %s to be preserved: %v", name, err)
 		}
+	}
+}
+
+// tmux ends a format argument at an unescaped "}", which used to drop the
+// attached check that follows the name comparison in the atomic kill guard.
+func TestCleanupNativeKillGuardFormatCharactersInName(t *testing.T) {
+	withIsolatedEnv(t)
+	server := startIsolatedCleanupServer(t, "format-name")
+	const name = "a,b}c#d"
+	makeMissingPathSession(t, server, name, "sleep 120")
+
+	loaded := loadCleanupSessionsOn([]tmuxServerEndpoint{{spec: server}}, 1, "", "", nil, WatchingConfig{}).(itemsMsg)
+	target, ok := loaded.cleanups[name]
+	if !ok {
+		t.Fatalf("items = %v", loaded.items)
+	}
+	guard := func() string {
+		out, err := tmuxRunOutOn(server, "display-message", "-p", "-t", target.id, cleanupKillGuard(target))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return out
+	}
+	if got := guard(); got != "1" {
+		t.Fatalf("detached guard = %q, want 1", got)
+	}
+
+	client := exec.Command("tmux", "-S", server.value, "-C", "attach-session", "-t", target.id)
+	stdin, err := client.StdinPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := client.Start(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		_ = stdin.Close()
+		_ = client.Wait()
+	})
+	deadline := time.Now().Add(2 * time.Second)
+	for {
+		out, _ := tmuxRunOutOn(server, "display-message", "-p", "-t", target.id, "#{session_attached}")
+		if out == "1" {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("control client did not attach, session_attached=%q", out)
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	if got := guard(); got != "0" {
+		t.Fatalf("attached guard = %q, want 0", got)
 	}
 }

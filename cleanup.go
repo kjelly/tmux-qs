@@ -19,6 +19,9 @@ const cleanupPaneFormat = "#{session_name}\t#{session_id}\t#{session_created}\t#
 
 const cleanupInactiveThreshold = 7 * 24 * time.Hour
 
+// tmuxFormatLiteral escapes text used as an argument inside a #{...} format.
+var tmuxFormatLiteral = strings.NewReplacer("#", "##", ",", "#,", "}", "#}")
+
 type cleanupSession struct {
 	entry, label, name, id, created, serverPID, path string
 	staleReason, keepReason                          string
@@ -276,6 +279,22 @@ func cleanupStaleSessions(targets []cleanupSession, opts WatchingConfig, current
 	}
 }
 
+// cleanupKillGuard is the format tmux evaluates atomically with the kill.
+func cleanupKillGuard(target cleanupSession) string {
+	checks := []string{
+		fmt.Sprintf("#{==:#{pid},%s}", target.serverPID),
+		fmt.Sprintf("#{==:#{session_id},%s}", target.id),
+		fmt.Sprintf("#{==:#{session_created},%s}", target.created),
+		fmt.Sprintf("#{==:#{session_name},%s}", tmuxFormatLiteral.Replace(target.name)),
+		"#{==:#{session_attached},0}",
+	}
+	guard := checks[0]
+	for _, check := range checks[1:] {
+		guard = "#{&&:" + guard + "," + check + "}"
+	}
+	return guard
+}
+
 func removeCleanupSession(target cleanupSession, opts WatchingConfig, current, currentSocket string) (ResurrectSession, bool, error) {
 	var empty ResurrectSession
 	if target.keepReason != "" || target.pinned(loadPinned()) {
@@ -305,18 +324,7 @@ func removeCleanupSession(target cleanupSession, opts WatchingConfig, current, c
 		return empty, false, nil
 	}
 
-	checks := []string{
-		fmt.Sprintf("#{==:#{pid},%s}", target.serverPID),
-		fmt.Sprintf("#{==:#{session_id},%s}", target.id),
-		fmt.Sprintf("#{==:#{session_created},%s}", target.created),
-		fmt.Sprintf("#{==:#{session_name},%s}", target.name),
-		"#{==:#{session_attached},0}",
-	}
-	guard := checks[0]
-	for _, check := range checks[1:] {
-		guard = "#{&&:" + guard + "," + check + "}"
-	}
-	out, err = tmuxRunOutOn(target.server, "if-shell", "-F", "-t", target.id, guard,
+	out, err = tmuxRunOutOn(target.server, "if-shell", "-F", "-t", target.id, cleanupKillGuard(target),
 		"kill-session -t '"+target.id+"'", "display-message -p skipped")
 	if err != nil {
 		return empty, false, fmt.Errorf("kill-session: %w", err)
