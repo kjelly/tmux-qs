@@ -21,6 +21,8 @@
 
 右搖桿與滑鼠按鍵不能被新的功能重新解讀；它們必須維持通用滑鼠操作。新增手把流程應優先使用既有的 `Space`、`Enter`、`Esc`、`Tab` 事件。
 
+頁首的 `[Actions]` 是手把操作選取工作區的入口：滑鼠左鍵點選開啟選單，以左搖桿上／下或滾輪移動，A（`Enter`）執行、B（`Esc`）返回；刪除類動作在獨立分區並需確認。
+
 ## 鍵盤友善操作
 
 基本流程：
@@ -28,10 +30,12 @@
 - `↑`／`↓` 或 `Ctrl-n`／`Ctrl-p`：移動游標。
 - `Tab`：切換 session／window／pane 視圖。
 - `Enter`：連線到選取項目；在 snippet 清單中送出並關閉。
-- `Esc`：返回或離開。
+- `Esc`：逐層返回並恢復上一層的搜尋、游標與預覽位置；在最外層才離開。
 - `Space`：開啟目前工作區的 snippets；在 snippet 清單中送出並保留清單。
 - `Ctrl-s`：對選取的 session／pane 開啟 snippets。
-- `Alt-Enter`：把輸入框文字送到選取 pane。
+- `Alt-Enter`：開啟固定目標 pane 的傳送編輯器；編輯器內 `Enter` 送出文字並按 Enter，`Alt-Enter` 只送入文字，`Esc` 取消。
+- `Alt-/`／`Ctrl-/`：進入多詞搜尋編輯模式，此時 `Space` 輸入空白；其他情況下 `Space` 維持手把 Y 的 snippet 操作。
+- `?`：開啟說明頁，說明頁內按 `/` 搜尋；關閉後恢復原畫面。
 - `Alt-←`／`Alt-→`：在 session visit stack 中後退／前進。
 - `Alt-↑`／`Alt-↓`、`PgUp`／`PgDn`：捲動預覽面板。
 - 輸入框下方的 source tabs 可用滑鼠左鍵直接切換，並保留快捷鍵提示：`Sessions`、`All ^a`、`Waiting ^w`、`Tmux ^t`、`Panes ^e`、`Config ^g`、`Files ^f`、`Commands ^o`。
@@ -40,7 +44,10 @@
 
 snippet 清單是手把操作 Agent 的主要入口：
 
-- Favorite 項目優先顯示，其次依輸入歷史中的使用次數遞減排序；同頻率維持設定檔順序。
+- 清單依目標狀態（shell／執行中 Agent／等待中 Agent／等待批准）安排順序；Favorite 項目排在內建狀態動作之前，並依使用次數遞減排序，同頻率維持設定檔順序。
+- 目標等待批准時，第一項是不送出任何按鍵的 `Review approval request`；`y`、`allow`、`Enter` 等高風險項目移到後段，必須明確移動游標選取才會送出。
+- 目前工作區與游標選取目標不同時，清單顯示 `Target: Current · Selected` 切換列，可用滑鼠左鍵或 `Ctrl-s` 切換。
+- `[`／`]` 或滑鼠左鍵切換 snippet 分類。
 - 內建 Agent 動作包括 `Continue`、`Review changes`、`Run tests`、`Explain status`、`Inspect error`。
 - 這些 prompt 會自動送出 Enter，無需螢幕鍵盤。
 - 最近使用且不重複的 prompt 會顯示為 `Recent: ...`，可直接重送。
