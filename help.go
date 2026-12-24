@@ -56,7 +56,7 @@ var helpText = []string{
 	"  Space             snippets for current session or explicit pane row",
 	"  Ctrl-s            snippets for the selected target",
 	"  Loop / Cleanup    Space marks the selected candidate",
-	"  Snippets: [ / ]     cycle All / Quick / Blocks / Agent categories",
+	"  Snippets: [ / ]     cycle All / Quick / Blocks / Agent categories (or click tab)",
 	"                    duplicate actions deduped; paste clipboard snippet",
 	"                    recheck target pane; review or snooze agent hints",
 	"                    agent Recent prompts are scoped by directory and agent",

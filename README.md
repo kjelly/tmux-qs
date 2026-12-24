@@ -441,7 +441,7 @@ TUI 內有多個畫面模式，由 `uiMode` 控制：
 若有可用 snippet，最上方的 `📝 Edit session note` 會進入同一個筆記編輯器，
 因此手把可沿用 Y（Space）開清單、A（Enter）確認；既有 snippet 的 Space/Enter
 送出語意不變。
-`[`／`]` 可切換 All、Quick、Blocks、Agent 類別；tmux paste buffer 有文字時會提供
+`[`／`]` 或滑鼠左鍵點選分類列可切換 All、Quick、Blocks、Agent 類別（目前分類會以 `[...]` 標示）；tmux paste buffer 有文字時會提供
 `Paste Clipboard` 動態項目，方便沒有文字輸入的手把流程。
 系統提供智慧畫面萃取（自動擷取 `[y/N]` 回應、`FAIL:` 錯誤修復與剪貼簿內容）與組合式 Prompt 積木（`Block: ` 搭配 `Space`／`Y` 手把鍵進行無鍵盤 Prompt 拼接）。
 

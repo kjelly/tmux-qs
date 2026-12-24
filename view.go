@@ -68,7 +68,7 @@ func (m model) View() string {
 	if m.mode == modeAgentSelect {
 		headerLine = "  Select AI Agent to open workspace with"
 	} else if m.mode == modeSnippetSelect {
-		headerLine = "  Snippets → " + m.snippetTarget.label() + "  [" + m.snippetTarget.command + "] · [ / ] category: " + m.snippetCategory + " · Enter: send & close · Space: send/keep · Esc: back"
+		headerLine = "  Snippets → " + m.snippetTarget.label() + "  [" + m.snippetTarget.command + "] · [ / ] category: " + m.activeSnippetCategory() + " · Enter: send & close · Space: send/keep · Esc: back"
 	}
 	// In vimNormal mode, blur the textinput (no cursor) and show
 	// a "NORMAL" indicator instead of the prompt icon. The input
@@ -98,7 +98,7 @@ func (m model) View() string {
 		b.WriteString(prompt + m.input.View() + "\n")
 	}
 	if m.mode == modeSnippetSelect {
-		b.WriteString(m.styles.dim.Render("  Categories: All · Quick · Blocks · Agent") + "\n")
+		b.WriteString(m.snippetCategoriesLine() + "\n")
 	} else {
 		b.WriteString(m.sourceTabsLine() + "\n")
 	}
@@ -127,6 +127,8 @@ func (m model) View() string {
 			leftLines = append(leftLines, m.styles.dim.Render("  Reading clipboard…"))
 		} else if m.snippetEmptyUnavailable {
 			leftLines = append(leftLines, m.styles.dim.Render("  Clipboard unavailable"))
+		} else if m.activeSnippetCategory() != "All" && len(m.snippetChoices) == 0 {
+			leftLines = append(leftLines, m.styles.dim.Render("  No snippets in "+m.activeSnippetCategory()))
 		}
 	}
 	if m.mode == modeTag && m.tagsLoading && len(m.filtered) == 0 {

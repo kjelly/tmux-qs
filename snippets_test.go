@@ -567,3 +567,239 @@ func TestFilterSnippetsByCategory(t *testing.T) {
 		t.Fatalf("expected literal and command-set Agent snippets, got: %v", agent)
 	}
 }
+
+func newSnippetCategoryTestModel() model {
+	m := newModel()
+	m.mode = modeSnippetSelect
+	m.width = 100
+	m.height = 24
+	m.snippetTarget = paneTarget{session: "dev", window: "1", index: "0", paneID: "%1", command: "claude"}
+	m.allSnippetChoices = []SnippetConfig{
+		{Name: "Quick Response: y", Text: "y", Submit: true},
+		{Name: "Fix: TestRun", Text: "fix failing test TestRun", Submit: true},
+		{Name: "Block: Prefix: Fix", Text: "Fix "},
+		{Name: "Continue", Commands: []string{"claude"}, Text: "continue", Submit: true},
+	}
+	m.snippetCategory = "All"
+	m.applySnippetCategory()
+	return m
+}
+
+func TestSnippetCategoryBracketKeysCycleWithoutMutatingQuery(t *testing.T) {
+	m := newSnippetCategoryTestModel()
+	wantTarget := m.snippetTarget
+
+	forward := []string{"Quick", "Blocks", "Agent", "All"}
+	for _, want := range forward {
+		next, cmd := m.handleKey(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{']'}})
+		m = next.(model)
+		if cmd != nil {
+			t.Fatalf("pressing ] returned unexpected cmd: %v", cmd)
+		}
+		if m.snippetCategory != want {
+			t.Fatalf("after ], category = %q, want %q", m.snippetCategory, want)
+		}
+		if m.input.Value() != "" {
+			t.Fatalf("after ], input = %q, want empty", m.input.Value())
+		}
+		if m.snippetTarget != wantTarget {
+			t.Fatalf("after ], target = %+v, want %+v", m.snippetTarget, wantTarget)
+		}
+	}
+
+	backward := []string{"Agent", "Blocks", "Quick", "All"}
+	for _, want := range backward {
+		next, cmd := m.handleKey(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'['}})
+		m = next.(model)
+		if cmd != nil {
+			t.Fatalf("pressing [ returned unexpected cmd: %v", cmd)
+		}
+		if m.snippetCategory != want {
+			t.Fatalf("after [, category = %q, want %q", m.snippetCategory, want)
+		}
+		if m.input.Value() != "" {
+			t.Fatalf("after [, input = %q, want empty", m.input.Value())
+		}
+		if m.snippetTarget != wantTarget {
+			t.Fatalf("after [, target = %+v, want %+v", m.snippetTarget, wantTarget)
+		}
+	}
+}
+
+func TestSnippetCategorySwitchPreservesExistingSearchAndTarget(t *testing.T) {
+	m := newSnippetCategoryTestModel()
+	wantTarget := m.snippetTarget
+	m.input.SetValue("Fix")
+	m.refilterFromTop()
+	if len(m.filtered) != 2 {
+		t.Fatalf("All filtered for 'Fix' = %d, want 2", len(m.filtered))
+	}
+
+	next, _ := m.handleKey(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{']'}})
+	m = next.(model)
+	if m.snippetCategory != "Quick" || m.input.Value() != "Fix" || m.snippetTarget != wantTarget {
+		t.Fatalf("after ] with query: category=%q input=%q target=%+v", m.snippetCategory, m.input.Value(), m.snippetTarget)
+	}
+	if len(m.filtered) != 1 || m.items[m.filtered[0]] != "Fix: TestRun" {
+		t.Fatalf("Quick filtered for 'Fix' = %v (items=%v), want [Fix: TestRun]", m.filtered, m.items)
+	}
+
+	next, _ = m.handleKey(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{']'}})
+	m = next.(model)
+	if m.snippetCategory != "Blocks" || m.input.Value() != "Fix" || m.snippetTarget != wantTarget {
+		t.Fatalf("after second ] with query: category=%q input=%q target=%+v", m.snippetCategory, m.input.Value(), m.snippetTarget)
+	}
+	if len(m.filtered) != 1 || m.items[m.filtered[0]] != "Block: Prefix: Fix" {
+		t.Fatalf("Blocks filtered for 'Fix' = %v (items=%v), want [Block: Prefix: Fix]", m.filtered, m.items)
+	}
+
+	next, _ = m.handleKey(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'['}})
+	m = next.(model)
+	if m.snippetCategory != "Quick" || m.input.Value() != "Fix" || m.snippetTarget != wantTarget {
+		t.Fatalf("after [ with query: category=%q input=%q target=%+v", m.snippetCategory, m.input.Value(), m.snippetTarget)
+	}
+}
+
+func TestSnippetEmptyCategoryHandling(t *testing.T) {
+	m := newSnippetCategoryTestModel()
+	m.allSnippetChoices = []SnippetConfig{
+		{Name: "Block: Prefix: Fix", Text: "Fix "},
+		{Name: "Continue", Commands: []string{"claude"}, Text: "continue", Submit: true},
+	}
+	m.snippetCategory = "All"
+	m.applySnippetCategory()
+
+	next, _ := m.handleKey(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{']'}})
+	m = next.(model)
+	if m.snippetCategory != "Quick" || len(m.filtered) != 0 {
+		t.Fatalf("empty Quick category: category=%q len(filtered)=%d", m.snippetCategory, len(m.filtered))
+	}
+	view := m.View()
+	if !strings.Contains(view, "[Quick]") || !strings.Contains(view, "No snippets in Quick") {
+		t.Fatalf("empty Quick view missing active marker or hint:\n%s", view)
+	}
+
+	for _, key := range []tea.KeyMsg{
+		{Type: tea.KeyEnter},
+		{Type: tea.KeyRunes, Runes: []rune{' '}},
+	} {
+		next, cmd := m.handleKey(key)
+		m = next.(model)
+		if m.loading || cmd != nil {
+			t.Fatalf("key %q on empty category should be a no-op, got loading=%v cmd=%v", key.String(), m.loading, cmd)
+		}
+	}
+
+	next, _ = m.handleKey(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{']'}})
+	m = next.(model)
+	if m.snippetCategory != "Blocks" || len(m.filtered) != 1 {
+		t.Fatalf("cycling past empty category failed: category=%q len(filtered)=%d", m.snippetCategory, len(m.filtered))
+	}
+}
+
+func TestSnippetCategoryHighlightAndMouseClick(t *testing.T) {
+	m := newSnippetCategoryTestModel()
+	m.inputPad = 2
+	wantTarget := m.snippetTarget
+
+	if !strings.Contains(m.View(), "[All]") {
+		t.Fatalf("initial view missing active [All] marker:\n%s", m.View())
+	}
+
+	// Clicking prefix and separator must not change category or cursor.
+	for _, x := range []int{2, 20} {
+		next, _ := m.Update(tea.MouseMsg{Action: tea.MouseActionPress, Button: tea.MouseButtonLeft, X: x, Y: m.inputPad + 1})
+		m = next.(model)
+		if m.snippetCategory != "All" || m.cursor != 0 {
+			t.Fatalf("click at x=%d changed category=%q cursor=%d", x, m.snippetCategory, m.cursor)
+		}
+	}
+
+	// Click each category tab by computing its position from the shared layout helper.
+	for _, targetCat := range []string{"Blocks", "Agent", "Quick", "All"} {
+		active := m.activeSnippetCategory()
+		clicked := false
+		for _, item := range snippetCategoryLayout(active, m.width) {
+			if item.name == targetCat {
+				next, _ := m.Update(tea.MouseMsg{
+					Action: tea.MouseActionPress,
+					Button: tea.MouseButtonLeft,
+					X:      item.x,
+					Y:      m.inputPad + 1 + item.row,
+				})
+				m = next.(model)
+				clicked = true
+				break
+			}
+		}
+		if !clicked {
+			t.Fatalf("category %q not found in layout", targetCat)
+		}
+		if m.snippetCategory != targetCat {
+			t.Fatalf("click on %q resulted in category %q", targetCat, m.snippetCategory)
+		}
+		if !strings.Contains(m.View(), "["+targetCat+"]") {
+			t.Fatalf("view missing active [%s] marker:\n%s", targetCat, m.View())
+		}
+		if m.snippetTarget != wantTarget {
+			t.Fatalf("click changed snippet target to %+v, want %+v", m.snippetTarget, wantTarget)
+		}
+	}
+
+	// Clicking a list row below the category bar still selects that row.
+	next, _ := m.Update(tea.MouseMsg{Action: tea.MouseActionPress, Button: tea.MouseButtonLeft, X: 2, Y: m.listStartRow() + 1})
+	m = next.(model)
+	if m.cursor != 1 {
+		t.Fatalf("click on second list row set cursor=%d, want 1", m.cursor)
+	}
+
+	// Verify narrow wrapped category layout remains clickable and updates listStartRow.
+	m.width = 30
+	if rows := snippetCategoryRowCount(m.activeSnippetCategory(), m.width); rows < 2 {
+		t.Fatalf("expected narrow category bar to wrap, got %d row(s)", rows)
+	}
+	for _, item := range snippetCategoryLayout(m.activeSnippetCategory(), m.width) {
+		if item.name == "Agent" {
+			next, _ := m.Update(tea.MouseMsg{
+				Action: tea.MouseActionPress,
+				Button: tea.MouseButtonLeft,
+				X:      item.x,
+				Y:      m.inputPad + 1 + item.row,
+			})
+			m = next.(model)
+			break
+		}
+	}
+	if m.snippetCategory != "Agent" {
+		t.Fatalf("wrapped click on Agent resulted in %q", m.snippetCategory)
+	}
+}
+
+func TestListModeBracketKeysStillCycleSourceTabs(t *testing.T) {
+	m := newModel()
+	m.src = srcDefault
+
+	next, cmd := m.handleKey(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{']'}})
+	m = next.(model)
+	if m.src != sourceTabs[1].src || cmd == nil || m.input.Value() != "" {
+		t.Fatalf("modeList ] with empty input: src=%v cmd=%v input=%q", m.src, cmd, m.input.Value())
+	}
+
+	next, cmd = m.handleKey(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'['}})
+	m = next.(model)
+	if m.src != srcDefault || cmd == nil || m.input.Value() != "" {
+		t.Fatalf("modeList [ with empty input: src=%v cmd=%v input=%q", m.src, cmd, m.input.Value())
+	}
+
+	m.input.SetValue("abc")
+	next, _ = m.handleKey(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{']'}})
+	m = next.(model)
+	if m.src != srcDefault || m.input.Value() != "abc]" {
+		t.Fatalf("modeList ] with non-empty input: src=%v input=%q, want srcDefault and 'abc]'", m.src, m.input.Value())
+	}
+	next, _ = m.handleKey(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'['}})
+	m = next.(model)
+	if m.src != srcDefault || m.input.Value() != "abc][" {
+		t.Fatalf("modeList [ with non-empty input: src=%v input=%q, want srcDefault and 'abc]['", m.src, m.input.Value())
+	}
+}
