@@ -1638,6 +1638,7 @@ func waitingPreviewSignal(info waitingInfo, entry string, sessionPaths map[strin
 		}
 		fmt.Fprintf(&signal, "%s\x00%s\x00%d\x00%s\x00%s\x00", pane.paneID, pane.window, pane.index, pane.cmd, pane.signal)
 		fmt.Fprintf(&signal, "%s\x00%s\x00%s\x00%s\x00%s\x00", pane.state, pane.task, pane.summary, pane.conversation, pane.session)
+		fmt.Fprintf(&signal, "%s\x00", pane.question)
 	}
 	if !hasPaneTarget && serverLabel == "" && !looksLikePath(entry) {
 		if paneID := info.activePanes[sessionEntry]; paneID != "" {
@@ -1798,11 +1799,17 @@ func waitingPaneRows(info waitingInfo) []string {
 	})
 	rows := make([]string, 0, len(panes))
 	for _, p := range panes {
-		task := ""
-		if p.task != "" {
-			task = " · " + briefText(p.task, 48)
+		// State first: narrow terminals clip the end of the row. Only the
+		// all-servers "[server] " prefix precedes it, because target lookup
+		// reads the server from the start of the row.
+		server, session := sessionServer(p.session)
+		label := fmt.Sprintf("%s %s · %s · %s · %s.%d", p.state, formatAge(p.ttyIdle), session, p.cmd, p.window, p.index)
+		if server != "" {
+			label = "[" + server + "] " + label
 		}
-		label := fmt.Sprintf("%s%s · %s · %s %s · %s.%d", p.session, task, p.cmd, p.state, formatAge(p.ttyIdle), p.window, p.index)
+		if digest := p.digest(); digest != "" {
+			label += " · " + briefText(digest, 80)
+		}
 		rows = append(rows, label+"\t"+p.session+"\t"+p.paneID)
 	}
 	return rows
@@ -2663,7 +2670,7 @@ func (m *model) listStartRow() int {
 }
 
 func (m *model) detailLineCount() int {
-	if !m.showDetail || m.width >= previewColumnMinWidth {
+	if (!m.showDetail && m.src != srcWaiting) || m.width >= previewColumnMinWidth {
 		return 0
 	}
 	detail := strings.TrimSuffix(m.detailLine(), "\n")
@@ -2858,6 +2865,9 @@ func loadPreviewCmdOn(entry string, sessionPaths map[string]string, waitingPanes
 			for _, wp := range wps {
 				age := formatAge(wp.ttyIdle)
 				lines = append(lines, fmt.Sprintf("  ⏳ %s @ %s.%d · %s (%s)", wp.cmd, wp.window, wp.index, wp.state, age))
+				if wp.question != "" {
+					lines = append(lines, "  Asks: "+wp.question)
+				}
 				if wp.task != "" {
 					lines = append(lines, "  Task: "+wp.task)
 				}

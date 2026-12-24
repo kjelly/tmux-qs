@@ -261,8 +261,12 @@ func previewHasYesNoPrompt(preview string) bool {
 	return strings.Contains(lower, "[y/n]") || strings.Contains(lower, "(y/n)") || strings.Contains(lower, "[yes/no]")
 }
 
+func previewHasApprovalMenu(preview string) bool {
+	return approvalMenuPattern.MatchString(strings.ToLower(previewLastNonEmptyLines(preview, 15)))
+}
+
 func previewHasApprovalPrompt(preview string) bool {
-	if previewHasYesNoPrompt(preview) || approvalMenuPattern.MatchString(strings.ToLower(previewLastNonEmptyLines(preview, 15))) {
+	if previewHasYesNoPrompt(preview) || previewHasApprovalMenu(preview) {
 		return true
 	}
 	lower := strings.ToLower(previewLastNonEmptyLines(preview, 5))

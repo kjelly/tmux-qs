@@ -68,6 +68,10 @@ func (m model) View() string {
 				headerLine = "  " + readOnlyButton + " " + actionsButton + "  Current: " + m.currentSession + "  Space current · ^s selected · Alt-/ search" + header
 				headerLine = lipgloss.NewStyle().MaxWidth(max(1, m.width)).Render(headerLine)
 			}
+			if m.src == srcWaiting {
+				headerLine = "  " + readOnlyButton + " " + actionsButton + "  " + m.waitingScopeLabel()
+				headerLine = lipgloss.NewStyle().MaxWidth(max(1, m.width)).Render(headerLine)
+			}
 			if m.src == srcLoopSessions {
 				headerLine = loopSessionsHeader
 			}
@@ -170,6 +174,12 @@ func (m model) View() string {
 	if m.mode == modeList && m.src == srcCleanup && !m.loading && len(m.items) == 0 && m.errText == "" {
 		leftLines = append(leftLines, m.styles.dim.Render("  No stale sessions"))
 	}
+	if m.mode == modeList && m.src == srcWaiting && len(m.items) == 0 {
+		for _, line := range m.waitingEmptyLines() {
+			leftLines = append(leftLines, m.styles.dim.Render(lipgloss.NewStyle().MaxWidth(max(1, leftWidth)).Render("  "+line)))
+		}
+		leftLines = leftLines[:min(len(leftLines), h)]
+	}
 	if len(m.filtered) == 0 && len(leftLines) == 0 && !m.loading {
 		if m.loadFailed && m.errText != "" {
 			leftLines = append(leftLines, m.styles.err.MaxWidth(max(1, leftWidth)).Render("  Load failed: "+m.errText))
@@ -186,7 +196,7 @@ func (m model) View() string {
 		}
 		leftLines = append(leftLines, line)
 		// Inline detail line (only used when screen width is narrow, otherwise preview pane is used)
-		if m.showDetail && row == m.cursor && m.width < previewColumnMinWidth {
+		if (m.showDetail || m.src == srcWaiting) && row == m.cursor && m.width < previewColumnMinWidth {
 			if d := m.detailLine(); d != "" {
 				detailLines := strings.Split(strings.TrimSuffix(d, "\n"), "\n")
 				if limit := m.detailLineCount(); len(detailLines) > limit {
@@ -373,6 +383,9 @@ func (m model) detailLine() string {
 	}
 	idx := m.filtered[m.cursor]
 	entry := strings.TrimSpace(m.items[idx])
+	if m.src == srcWaiting {
+		return m.waitingDetailLine(entry)
+	}
 	panes := m.waiting.panesFor(entry)
 	if len(panes) == 0 {
 		return ""
