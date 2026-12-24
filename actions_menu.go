@@ -379,7 +379,7 @@ func (m model) viewActionsMenu() string {
 	if m.actionsMenu.confirmKill {
 		b.WriteString(m.styles.dim.Render(clamp.Render(actionsConfirmHint)) + "\n")
 		b.WriteString("\n")
-		b.WriteString(m.styles.warn.Render(clamp.Render("  ⚠ "+m.actionsMenu.confirmLabel)) + "\n")
+		b.WriteString(m.styles.warn.Render(clamp.Render("  "+glyph("⚠", "[!]")+" "+m.actionsMenu.confirmLabel)) + "\n")
 		b.WriteString(m.styles.dim.Render(clamp.Render("  Undo recreates layout and directories only; process state is lost.")) + "\n")
 		b.WriteString(m.styles.selected.Render(clamp.Render(actionsConfirmBtnLine)) + "\n")
 		bodyLines := 4
@@ -387,7 +387,7 @@ func (m model) viewActionsMenu() string {
 			b.WriteString("\n")
 		}
 		if m.errText != "" {
-			b.WriteString(m.styles.err.Render(clamp.Render("✗ " + m.errText)))
+			b.WriteString(m.styles.err.Render(clamp.Render(glyph("✗", "[ERROR]") + " " + m.errText)))
 		} else {
 			b.WriteString(m.styles.dim.Render(clamp.Render("  Enter / click [Confirm] to kill · Esc / click [Cancel] to keep")))
 		}
@@ -441,7 +441,7 @@ func (m model) viewActionsMenu() string {
 		rendered++
 	}
 	if m.errText != "" {
-		b.WriteString(m.styles.err.Render(clamp.Render("✗ " + m.errText)))
+		b.WriteString(m.styles.err.Render(clamp.Render(glyph("✗", "[ERROR]") + " " + m.errText)))
 	} else {
 		pos := fmt.Sprintf("  %d/%d", min(m.actionsMenu.cursor+1, len(m.actionsMenu.items)), len(m.actionsMenu.items))
 		b.WriteString(m.styles.dim.Render(clamp.Render(pos)))

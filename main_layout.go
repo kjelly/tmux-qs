@@ -273,15 +273,15 @@ func (m model) statusState() (string, lipgloss.Style) {
 	}
 	switch {
 	case m.sendConfirm != "":
-		return "✓ " + m.sendConfirm, m.styles.success
+		return glyph("✓", "[OK]") + " " + m.sendConfirm, m.styles.success
 	case m.noteConfirm != "":
-		return "✓ " + m.noteConfirm, m.styles.success
+		return glyph("✓", "[OK]") + " " + m.noteConfirm, m.styles.success
 	case m.copyConfirm != "":
-		return "✓ copied " + m.copyConfirm, m.styles.success
+		return glyph("✓", "[OK]") + " copied " + m.copyConfirm, m.styles.success
 	case m.errText != "" && m.pendingKill != "":
-		return "⚠ " + m.errText, m.styles.warn
+		return glyph("⚠", "[!]") + " " + m.errText, m.styles.warn
 	case m.errText != "":
-		return "✗ " + m.errText, m.styles.err
+		return glyph("✗", "[ERROR]") + " " + m.errText, m.styles.err
 	case result != "":
 		if len(m.killedUndo) > 0 {
 			if undo := m.actionHint("undo", "undo layout only"); undo != "" {
@@ -289,21 +289,21 @@ func (m model) statusState() (string, lipgloss.Style) {
 			}
 		}
 		if failed {
-			return "⚠ " + result, m.styles.warn
+			return glyph("⚠", "[!]") + " " + result, m.styles.warn
 		}
-		return "✓ " + result, m.styles.success
+		return glyph("✓", "[OK]") + " " + result, m.styles.success
 	case m.snippetTargetLoading && m.mode == modeSnippetSelect:
 		return "… Switching target", m.styles.dim
 	case m.loading:
 		return "… Loading", m.styles.dim
 	case len(m.killedUndo) > 0:
-		text := fmt.Sprintf("✓ Killed %d", len(m.killedUndo))
+		text := fmt.Sprintf("%s Killed %d", glyph("✓", "[OK]"), len(m.killedUndo))
 		if undo := m.actionHint("undo", "undo"); undo != "" {
 			text += hintSeparator + undo
 		}
 		return text, m.styles.success
 	case m.mode == modeList && m.src != srcWaiting && m.waiting.totalWaiting > 0:
-		return fmt.Sprintf("⚠ %d waiting", m.waiting.totalWaiting), m.styles.warn
+		return fmt.Sprintf("%s %d waiting", glyph("⚠", "[!]"), m.waiting.totalWaiting), m.styles.warn
 	}
 	return "", m.styles.dim
 }
@@ -437,7 +437,7 @@ func (m model) rowTail(session string, waiting bool) string {
 	if !waiting {
 		return m.styles.dim.Render(age)
 	}
-	state := m.styles.warn.Render("⚠ waiting")
+	state := m.styles.warn.Render(glyph("⚠", "[!]") + " waiting")
 	if age == "" {
 		return state
 	}
@@ -468,6 +468,9 @@ func (m model) previewFacts() []string {
 		if path == home || strings.HasPrefix(path, home+"/") {
 			path = "~" + strings.TrimPrefix(path, home)
 		}
+	}
+	if m.previewSettling() {
+		return make([]string, previewFactLines)
 	}
 	width := previewColumnWidthFor(m.width)
 	const pathLabel = "Path: "

@@ -155,6 +155,9 @@ func formatAge(d time.Duration) string {
 	if d < 0 {
 		d = 0
 	}
+	if einkDisplay() && d < time.Hour {
+		return coarseAge(d)
+	}
 	switch {
 	case d < time.Minute:
 		return "now"

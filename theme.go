@@ -124,6 +124,7 @@ func hiddenEinkBaseSession() string {
 // initTheme 在 Bubble Tea 啟動前決定深淺色，回傳執行期間是否需要持續追蹤
 // （只有 tmux 內才追蹤得到；強制指定時則不追蹤）。
 func initTheme() (watch bool) {
+	einkActive.Store(false)
 	switch os.Getenv("TMUX_QS_THEME") {
 	case "light":
 		lipgloss.SetHasDarkBackground(false)
@@ -133,6 +134,7 @@ func initTheme() (watch bool) {
 		if os.Getenv("TMUX") != "" {
 			dark, _ := tmuxHasDarkBackground()
 			lipgloss.SetHasDarkBackground(dark)
+			einkActive.Store(!dark)
 			return true
 		}
 		lipgloss.SetHasDarkBackground(true)
@@ -184,5 +186,6 @@ func applyTheme(msg msgThemeChecked) (changed bool) {
 		return false
 	}
 	lipgloss.SetHasDarkBackground(msg.dark)
+	einkActive.Store(!msg.dark)
 	return true
 }

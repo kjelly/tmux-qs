@@ -1189,7 +1189,7 @@ func (m model) sendSelectedSnippet(idx int, closeAfter bool) (tea.Model, tea.Cmd
 		m.previewOffset = 0
 		m.errText = ""
 		m.sendConfirm = "inspecting approval request — select a response explicitly"
-		return m, tea.Tick(1500*time.Millisecond, func(time.Time) tea.Msg { return sendClearMsg{} })
+		return m, m.clearSendLater()
 	}
 	if m.selectedSnippet.Note {
 		if !m.openSelectedSessionNote() {

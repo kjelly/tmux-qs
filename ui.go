@@ -325,7 +325,8 @@ type model struct {
 	// triggers a copyClearMsg to remove it.
 	copyConfirm string
 	// sendConfirm is the brief success status for a pane-targeted send.
-	sendConfirm string
+	sendConfirm      string
+	sendConfirmUntil time.Time
 
 	// sessionMeta is a snapshot of `tmux list-sessions` metadata
 	// (created time, last-active time) used to render per-row age
@@ -413,6 +414,7 @@ type model struct {
 	previewCache      map[string]previewCacheEntry
 	previewPaneEnd    int
 	previewFollowTail bool
+	previewPending    bool // the cursor moved; the preview has not loaded yet
 	// previewOffset is the number of lines scrolled off the TOP of
 	// the preview panel. 0 = top of the preview content. Independent
 	// of the list cursor so the user can scroll a long preview
@@ -585,6 +587,7 @@ func newModel(opts ...bool) model {
 		vimEnabled:     vimEnabled,
 		openSnippets:   openSnippets,
 	}
+	m.applyDisplayMode()
 	m.resizeNoteEditor()
 	// Restore the previously-seen list state if the caller opted
 	// in. We do this AFTER the default m is fully populated so a
@@ -826,6 +829,7 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			cmds = append(cmds, watchTheme())
 		}
 		if applyTheme(msg) {
+			m.applyDisplayMode()
 			cmds = append(cmds, tea.ClearScreen)
 		}
 		return m, tea.Batch(cmds...)
@@ -935,7 +939,7 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.watchSourceTopology = msg.backgroundTopology
 			// Bound repeated metadata refreshes (for example an animated
 			// pane title) while polling still delivers the latest state.
-			m.watchSourceRetryAfter = time.Now().Add(m.watchOpt.Poll)
+			m.watchSourceRetryAfter = time.Now().Add(max(m.watchOpt.Poll, einkOr(einkHold, 0)))
 			if hasPreviousSelection {
 				m.restoreSelection(previousSelection)
 			}
@@ -1088,7 +1092,12 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		prevSelection, hasPrevSelection := m.selectedIdentity()
 		selected, _ := m.selected()
 		previousPreviewSignal := waitingPreviewSignal(m.waiting, selected, m.sessionPaths) + m.outputPreviewSignal(m.waiting, selected)
+		waitingSignalChanged := waitingPreviewSignal(m.waiting, selected, m.sessionPaths) != waitingPreviewSignal(msg.info, selected, m.sessionPaths)
 		for entry := range m.previewCache {
+			if einkDisplay() && entry == selected && !waitingSignalChanged {
+				// New output alone waits for the periodic refresh.
+				continue
+			}
 			if waitingPreviewSignal(m.waiting, entry, m.sessionPaths)+m.outputPreviewSignal(m.waiting, entry) != waitingPreviewSignal(msg.info, entry, m.sessionPaths)+m.outputPreviewSignal(msg.info, entry) {
 				delete(m.previewCache, entry)
 			}
@@ -1129,7 +1138,7 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		var refreshPreview tea.Cmd
 		if currentSelected != selected {
 			refreshPreview = m.updatePreviewCmd()
-		} else if previousPreviewSignal != waitingPreviewSignal(m.waiting, currentSelected, m.sessionPaths)+m.outputPreviewSignal(m.waiting, currentSelected) {
+		} else if (waitingSignalChanged || !einkDisplay()) && previousPreviewSignal != waitingPreviewSignal(m.waiting, currentSelected, m.sessionPaths)+m.outputPreviewSignal(m.waiting, currentSelected) {
 			delete(m.previewCache, currentSelected)
 			refreshPreview = m.updatePreviewCmd()
 		} else if reordered && m.width >= previewColumnMinWidth && m.previewEntry != currentSelected {
@@ -1209,13 +1218,16 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		m.recordInput(msg.text)
 		appendScopedPromptHistory(msg.target.path, msg.target.command, msg.text)
+		if einkDisplay() {
+			delete(m.previewCache, m.previewEntry) // show the reply without the hold
+		}
 		previewCmd := m.leaveActionInput(msg.clearSearch)
 		if msg.submit {
 			m.sendConfirm = "sent + Enter to " + msg.target.label()
 		} else {
 			m.sendConfirm = "sent text to " + msg.target.label()
 		}
-		return m, tea.Batch(previewCmd, tea.Tick(1500*time.Millisecond, func(time.Time) tea.Msg { return sendClearMsg{} }))
+		return m, tea.Batch(previewCmd, m.clearSendLater())
 
 	case actionRenameDoneMsg:
 		if msg.err != nil {
@@ -1235,7 +1247,7 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.sendConfirm = fmt.Sprintf("renamed %s → %s", msg.oldName, msg.newName)
 		next, reloadCmd := m.reload(m.src)
 		m = next.(model)
-		return m, tea.Batch(reloadCmd, tea.Tick(1500*time.Millisecond, func(time.Time) tea.Msg { return sendClearMsg{} }))
+		return m, tea.Batch(reloadCmd, m.clearSendLater())
 
 	case actionNewSessionErrMsg:
 		m.actionPending = false
@@ -1276,17 +1288,18 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		m.errText = ""
 		m.copyConfirm = msg.path
-		// Clear the confirmation after 1.5s so it doesn't linger
+		// Clear the confirmation after a moment so it doesn't linger
 		// indefinitely when the user is busy.
-		return m, tea.Tick(1500*time.Millisecond, func(time.Time) tea.Msg {
-			return copyClearMsg{}
-		})
+		return m, clearLater(copyClearMsg{})
 
 	case copyClearMsg:
 		m.copyConfirm = ""
 		return m, nil
 
 	case sendClearMsg:
+		if time.Now().Before(m.sendConfirmUntil) {
+			return m, nil
+		}
 		m.sendConfirm = ""
 		return m, nil
 
@@ -1308,9 +1321,7 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.errText = "save note failed"
 			return m, nil
 		}
-		return m, tea.Tick(1500*time.Millisecond, func(time.Time) tea.Msg {
-			return noteClearMsg{}
-		})
+		return m, clearLater(noteClearMsg{})
 
 	case snippetTargetLoadedMsg:
 		if msg.generation != m.snippetGeneration || m.mode != modeSnippetSelect {
@@ -1360,13 +1371,16 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.sendConfirm = "snoozed " + target + " for 10m"
 		} else {
 			m.sendConfirm = "sent " + name + " to " + target
+			if einkDisplay() {
+				clear(m.previewCache) // show the reply without the hold
+			}
 		}
 		// A send that finishes after the user left its picker is still
 		// recorded and reported, but no longer closes the TUI.
 		if msg.closeAfter && msg.generation == m.snippetGeneration {
 			return m, tea.Quit
 		}
-		return m, tea.Tick(1500*time.Millisecond, func(time.Time) tea.Msg { return sendClearMsg{} })
+		return m, m.clearSendLater()
 
 	case clipboardResultMsg:
 		if msg.Generation != m.snippetGeneration ||
@@ -1441,6 +1455,10 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		// Debounce window elapsed; only load if the cursor still
 		// rests on the same entry.
 		if msg.generation == m.loadGeneration && msg.request == m.previewRequest && msg.entry == m.previewEntry {
+			if c, hit := m.previewCache[msg.entry]; m.previewSettling() && hit && time.Since(c.at) < previewTTL() {
+				m.showCachedPreview(c)
+				return m, nil
+			}
 			_, _, server := m.tmuxContextForEntry(msg.entry)
 			return m, loadPreviewCmdOn(msg.entry, m.sessionPaths, m.waiting.panes, msg.generation, msg.request, server, m.previewGit)
 		}
@@ -1465,6 +1483,7 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		m.previewCache[msg.entry] = previewCacheEntry{content: msg.content, paneEnd: msg.paneEnd, at: time.Now()}
 		if msg.entry == m.previewEntry {
+			m.previewPending = false
 			m.previewContent = msg.content
 			m.previewPaneEnd = msg.paneEnd
 			if m.previewFollowTail {
@@ -2723,6 +2742,7 @@ func (m *model) recalcInputPad() {
 // cursor is still on the entry when it fires.
 func (m *model) updatePreviewCmd() tea.Cmd {
 	if m.width < previewColumnMinWidth {
+		m.previewPending = false
 		m.previewRequest++
 		m.previewEntry = ""
 		m.previewContent = ""
@@ -2731,6 +2751,7 @@ func (m *model) updatePreviewCmd() tea.Cmd {
 	}
 	sel, ok := m.selected()
 	if !ok {
+		m.previewPending = false
 		m.previewEntry = ""
 		m.previewContent = ""
 		m.previewPaneEnd = 0
@@ -2747,21 +2768,27 @@ func (m *model) updatePreviewCmd() tea.Cmd {
 		m.previewContent = ""
 		m.previewPaneEnd = 0
 		m.previewFollowTail = true
+		m.previewPending = true
 	}
 	m.previewEntry = sel
 	m.previewRequest++
-	if c, hit := m.previewCache[sel]; hit && time.Since(c.at) < previewCacheTTL {
-		m.previewContent = c.content
-		m.previewPaneEnd = c.paneEnd
-		if m.previewFollowTail {
-			m.followPreviewTail()
-		}
+	if c, hit := m.previewCache[sel]; hit && time.Since(c.at) < previewTTL() && !m.previewSettling() {
+		m.showCachedPreview(c)
 		return nil
 	}
 	entry, generation, request := sel, m.loadGeneration, m.previewRequest
-	return tea.Tick(previewDebounce, func(time.Time) tea.Msg {
+	return tea.Tick(previewDelay(), func(time.Time) tea.Msg {
 		return previewTickMsg{generation: generation, request: request, entry: entry}
 	})
+}
+
+func (m *model) showCachedPreview(c previewCacheEntry) {
+	m.previewPending = false
+	m.previewContent = c.content
+	m.previewPaneEnd = c.paneEnd
+	if m.previewFollowTail {
+		m.followPreviewTail()
+	}
 }
 
 // configReloadCmd returns a tea.Cmd that calls reloadConfigIfStale
@@ -2872,7 +2899,7 @@ func loadPreviewCmdOn(entry string, sessionPaths map[string]string, waitingPanes
 			lines = append(lines, "Waiting Agents:")
 			for _, wp := range wps {
 				age := formatAge(wp.ttyIdle)
-				lines = append(lines, fmt.Sprintf("  ⏳ %s @ %s.%d · %s (%s)", wp.cmd, wp.window, wp.index, wp.state, age))
+				lines = append(lines, fmt.Sprintf("  %s %s @ %s.%d · %s (%s)", glyph("⏳", "-"), wp.cmd, wp.window, wp.index, wp.state, age))
 				if wp.question != "" {
 					lines = append(lines, "  Asks: "+wp.question)
 				}
