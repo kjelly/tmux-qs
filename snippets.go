@@ -262,12 +262,17 @@ func previewHasYesNoPrompt(preview string) bool {
 }
 
 func previewHasApprovalPrompt(preview string) bool {
-	if previewHasYesNoPrompt(preview) {
+	if previewHasYesNoPrompt(preview) || approvalMenuPattern.MatchString(strings.ToLower(previewLastNonEmptyLines(preview, 15))) {
 		return true
 	}
 	lower := strings.ToLower(previewLastNonEmptyLines(preview, 5))
 	return approvalWordPattern.MatchString(lower)
 }
+
+// Codex and Claude Code ask with a numbered "1. Yes" menu that need not contain
+// any of the words below. The menu is taller than a one-line prompt, hence the
+// wider window.
+var approvalMenuPattern = regexp.MustCompile(`(?m)^[\s│┃|›❯>*]*1\.\s+yes\b|do you want to proceed\?|would you like to (run the following command|make the following edits)\?|don['’]t ask again`)
 
 // Whole words only: Claude Code's permanent "bypass permissions on" footer (or
 // "allowed" in ordinary output) is not an approval request.

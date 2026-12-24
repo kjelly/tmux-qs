@@ -1797,3 +1797,88 @@ func TestSnippetSendBlockedWhenApprovalAppearsAfterOpen(t *testing.T) {
 		t.Fatalf("explicit send from a guarded picker failed: %v", msg.err)
 	}
 }
+
+// Approval screens as the agents draw them: none has a [y/N] marker, and the
+// Codex one has no permission/approve/allow word either.
+var agentApprovalMenus = map[string]string{
+	"codex command": `  Would you like to run the following command?
+
+  $ rm -rf build
+
+› 1. Yes, proceed (y)
+  2. Yes, and don't ask again for commands that start with rm (p)
+  3. No, and tell Codex what to do differently (esc)
+
+  Press enter to confirm or esc to cancel`,
+	"claude bash": `│ Bash command                                  │
+│   rm -rf build                                │
+│ Do you want to proceed?                       │
+│ ❯ 1. Yes                                      │
+│   2. Yes, and don't ask again for rm commands │
+│   3. No, and tell Claude what to do (esc)     │
+╰───────────────────────────────────────────────╯`,
+}
+
+func TestAgentApprovalMenusAreGuarded(t *testing.T) {
+	target := paneTarget{session: "dev", paneID: "%1", command: "codex", path: "/repos/menu"}
+	for name, menu := range agentApprovalMenus {
+		state := classifySnippetTargetState(target, menu, agentEvent{}, WatchingConfig{Commands: []string{"codex"}}, srcWaiting)
+		if state != snippetStateAgentApproval {
+			t.Errorf("%s: state=%v, want approval needed", name, state.label())
+		}
+	}
+	if previewHasApprovalPrompt("Plan:\n1. Update the docs\n2. Yes, that is all") {
+		t.Error("ordinary numbered list treated as an approval menu")
+	}
+}
+
+func TestAgentApprovalMenuGamepadYASendsNothing(t *testing.T) {
+	for name, menu := range agentApprovalMenus {
+		t.Run(name, func(t *testing.T) {
+			withCleanCacheEnv(t)
+			withTestTmuxServer(t)
+			file := filepath.Join(t.TempDir(), "menu")
+			if err := os.WriteFile(file, []byte(menu+"\n"), 0600); err != nil {
+				t.Fatal(err)
+			}
+			if err := tmuxRun("new-session", "-d", "-s", "menu", "sh", "-c", "cat "+shellQuote(file)+"; exec cat"); err != nil {
+				t.Fatalf("new-session: %v", err)
+			}
+			waitPaneContains(t, getTmuxServer(), "menu", "1. Yes")
+			target, err := resolvePaneTargetOn("=menu:", getTmuxServer())
+			if err != nil {
+				t.Fatalf("resolve: %v", err)
+			}
+
+			m := newModel(false, false, false, true)
+			m.width, m.height = 100, 24
+			m.src = srcWaiting
+			m.items = []string{"menu\tmenu\t" + target.paneID}
+			m.refilter()
+			cfg := m.cfg()
+			cfg.Clipboard.Source = "off"
+			cfg.Snippets = defaultSnippets()
+			m.resolvedCfg = cfg
+			m.watchOpt.Commands = append(m.watchOpt.Commands, target.command)
+
+			next, _ := m.handleKey(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{' '}})
+			m = next.(model)
+			if len(m.snippetChoices) == 0 || !m.snippetChoices[0].Inspect {
+				t.Fatalf("picker did not default to Inspect: %v", snippetNames(m.snippetChoices))
+			}
+			next, _ = m.handleKey(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{' '}})
+			m = next.(model)
+			next, cmd := m.handleKey(tea.KeyMsg{Type: tea.KeyEnter})
+			m = next.(model)
+			if m.loading || cmd == nil {
+				t.Fatalf("Y/A on the default entry started a send")
+			}
+			if _, ok := cmd().(tea.QuitMsg); !ok {
+				t.Fatal("Enter on Inspect should only quit to the pane")
+			}
+			if text, err := tmuxRunOut("capture-pane", "-p", "-t", target.paneID); err != nil || strings.Contains(text, "continue") {
+				t.Fatalf("keys reached the approval menu: %q, %v", text, err)
+			}
+		})
+	}
+}

@@ -65,6 +65,7 @@ var helpText = []string{
 	"  Loop / Cleanup    Space marks the selected candidate",
 	"  Snippets: [ / ]     cycle All / Quick / Blocks / Agent categories (or click tab)",
 	"                    ordered by state (shell / running / waiting / approval)",
+	"                    approval: y/n, permission words or an agent 1. Yes menu",
 	"                    approval needed defaults to Review approval request (no send on Y/A)",
 	"                    high-risk y/allow/C-c/C-d/C-z/Enter require explicit selection",
 	"                    a request appearing after the list opened blocks sends; reopen",

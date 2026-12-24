@@ -444,7 +444,7 @@ TUI 內有多個畫面模式，由 `uiMode` 控制：
 - 一般 shell：先列出適用的對話恢復（`Resume`）與錯誤修復建議，再列出最近操作、📝 Edit session note 與終端控制鍵。
 - 執行中 Agent：優先提供 `Explain status`、`Inspect error`、`Review changes`、`Run tests`、`Continue` 等動作。
 - 等待回答／完成／錯誤 Agent：優先提供 `Continue`、`Review changes`、`Run tests`、`Explain status`、`Inspect error`（錯誤狀態優先 `Inspect error`）及 `Mark agent reviewed`、`Snooze agent 10m`。
-- 等待批准或畫面出現 `[y/N]`／`[yes/no]`／`permission`／`approve`／`allow` 提示時：預設第一項為「`Review approval request (open pane, no send)`」——按 `Space`（Y）只保留清單並重設預覽方便檢視，按 `Enter`（A）只切到該 pane 而不送出任何按鍵。`y`、`yes`、`allow`、`approve`、`always`、`1` 與 `C-c`／`C-d`／`C-z`／`Enter` 等高風險項目會移到清單後段，必須明確移動游標（方向鍵／滑鼠）選取才會送出。若批准提示是在清單開啟後才出現，送出會被擋下，重新開啟清單即可看到受保護的順序。
+- 等待批准或畫面出現 `[y/N]`／`[yes/no]`／`permission`／`approve`／`allow` 提示，或 Codex／Claude Code 的 `1. Yes…` 批准選單時：預設第一項為「`Review approval request (open pane, no send)`」——按 `Space`（Y）只保留清單並重設預覽方便檢視，按 `Enter`（A）只切到該 pane 而不送出任何按鍵。`y`、`yes`、`allow`、`approve`、`always`、`1` 與 `C-c`／`C-d`／`C-z`／`Enter` 等高風險項目會移到清單後段，必須明確移動游標（方向鍵／滑鼠）選取才會送出。若批准提示是在清單開啟後才出現，送出會被擋下，重新開啟清單即可看到受保護的順序。
 - 使用者自訂 `favorite = true` 仍排在內建狀態動作之前（高風險項目於批准保護期間例外），並依使用頻率遞減及同頻原始順序排列。`Recent:` 與使用頻率統計依目標目錄＋前景程式隔離，不會跨專案或 shell／Agent 互相污染。
 - 在 Sessions／All 由一般 session 列開啟且目前工作區與游標選取目標不同時，分類列下方會顯示可點擊的 `Target: [Current: …] · Selected: …` 切換列（窄螢幕亦會換行並保留真實目標與 foreground 程式）；滑鼠左鍵點選 `Current`／`Selected` 或按 `Ctrl-s` 可切換目標並重新載入 pane、程式、預覽、歷史與適用指令（丟棄舊目標延遲回傳的結果）。明確的 pane 列仍固定操作該 pane，`Space`、`Ctrl-s` 與既有手把映射語意不變。
 - `📝 Edit session note` 仍保留在清單中（不再固定佔據第一項），可進入同一個筆記編輯器；既有 snippet 的 Space/Enter 送出語意不變。
