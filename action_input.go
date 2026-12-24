@@ -40,6 +40,7 @@ type actionNewSessionErrMsg struct {
 func newActionInput() textinput.Model {
 	ti := textinput.New()
 	ti.Prompt = "> "
+	ti.Cursor.SetMode(inputCursorMode())
 	ti.Blur()
 	return ti
 }
@@ -388,7 +389,7 @@ func (m model) viewActionInput() string {
 	if m.actionPending {
 		b.WriteString(m.styles.dim.Render("  …"))
 	} else if m.errText != "" {
-		b.WriteString(m.styles.err.Render("  ✗ " + m.errText))
+		b.WriteString(m.styles.err.Render("  " + glyph("✗", "[ERROR]") + " " + m.errText))
 	}
 	return b.String()
 }

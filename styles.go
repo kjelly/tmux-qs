@@ -37,6 +37,20 @@ type styleBundle struct {
 	highlight lipgloss.Style
 }
 
+// einkStyleBundle uses the terminal's own foreground and text attributes only.
+// Colors, including configured ones, turn into pale grays on e-ink.
+func einkStyleBundle() styleBundle {
+	plain := lipgloss.NewStyle()
+	bold := plain.Bold(true)
+	bar := bold.Reverse(true)
+	return styleBundle{
+		cursor: bar, selected: bar,
+		branch: plain, dim: plain, success: plain,
+		err: bold, warn: bold,
+		highlight: bold.Underline(true),
+	}
+}
+
 // resolveHighlight returns the color a user-configured highlight
 // should resolve to. Priority:
 //  1. StyleConfig.Highlight (explicit, most specific).
@@ -59,6 +73,9 @@ func resolveHighlight(s StyleConfig) lipgloss.AdaptiveColor {
 }
 
 func newStyleBundle(s StyleConfig) styleBundle {
+	if einkDisplay() {
+		return einkStyleBundle()
+	}
 	mk := func(c lipgloss.AdaptiveColor, fb lipgloss.AdaptiveColor) lipgloss.Style {
 		style := lipgloss.NewStyle()
 		style = style.Foreground(c)

@@ -1321,7 +1321,10 @@ func TestWatcherKeepsSessionPreviewWhenEinkWindowChanges(t *testing.T) {
 
 func TestThemeChangeKeepsSessionPreview(t *testing.T) {
 	previousDark := lipgloss.HasDarkBackground()
-	t.Cleanup(func() { lipgloss.SetHasDarkBackground(previousDark) })
+	t.Cleanup(func() {
+		lipgloss.SetHasDarkBackground(previousDark)
+		einkActive.Store(false)
+	})
 	m := newModel()
 	m.width = 100
 	m.items = []string{"dev"}

@@ -56,6 +56,7 @@ func (m model) View() string {
 	} else if m.mode == modeAgentSelect || m.mode == modeSnippetSelect {
 		prompt = "🤖  "
 	}
+	prompt = glyph(prompt, "Search: ")
 	// In vimNormal mode, blur the textinput (no cursor) and show
 	// a "NORMAL" indicator instead of the prompt icon. The input
 	// text is still visible so the user can see their query.
@@ -181,7 +182,7 @@ func (m model) View() string {
 		preview := m.previewContent
 		if m.mode == modeSnippetSelect {
 			preview = m.snippetPanePreview()
-		} else {
+		} else if !m.previewSettling() {
 			preview = m.previewWithSessionNote(m.previewEntry, preview)
 		}
 		facts := m.previewFacts()
@@ -246,7 +247,7 @@ func (m model) View() string {
 
 func (m model) viewSessionNote() string {
 	var b strings.Builder
-	b.WriteString(m.styles.selected.Render("  📝 Session note · "+m.noteSession) + "\n")
+	b.WriteString(m.styles.selected.Render("  "+glyph("📝 ", "")+"Session note · "+m.noteSession) + "\n")
 	b.WriteString(m.styles.dim.Render("  Enter save · Esc cancel · Alt-Enter newline · Ctrl-C quit") + "\n")
 	b.WriteString(m.noteEditor.View())
 	b.WriteString("\n")
@@ -341,9 +342,9 @@ func (m model) renderEntry(idx int, isCursor bool) string {
 	}
 
 	if m.mode == modeAgentSelect || m.mode == modeSnippetSelect {
-		text := m.items[idx]
+		text := glyph(m.items[idx], strings.TrimPrefix(m.items[idx], "📝 "))
 		if isCursor {
-			text = m.styles.selected.Render(text)
+			text = m.renderSelected(text)
 		}
 		b.WriteString(text)
 		return b.String()
@@ -362,7 +363,7 @@ func (m model) renderEntry(idx int, isCursor bool) string {
 			note = " (remote)"
 		}
 		if isCursor {
-			text = m.styles.selected.Render(text)
+			text = m.renderSelected(text)
 		}
 		b.WriteString(text)
 		b.WriteString(m.styles.dim.Render(note))
@@ -377,11 +378,11 @@ func (m model) renderEntry(idx int, isCursor bool) string {
 			badge = "KEEP · " + reason
 		}
 		if m.loopCleanup.marked[entry] {
-			b.WriteString(m.styles.success.Render("✓ "))
+			b.WriteString(m.styles.success.Render(glyph("✓", "[x]") + " "))
 		}
 		text := highlightMatches(entry, m.matchIdx[idx], m.styles.highlight)
 		if isCursor {
-			text = m.styles.selected.Render(text)
+			text = m.renderSelected(text)
 		}
 		b.WriteString(m.styles.dim.Render(badge) + "  " + text)
 		return b.String()
@@ -395,11 +396,11 @@ func (m model) renderEntry(idx int, isCursor bool) string {
 			badge = "CANDIDATE · " + c.staleReason
 		}
 		if m.cleanup.marked[entry] {
-			b.WriteString(m.styles.success.Render("✓ "))
+			b.WriteString(m.styles.success.Render(glyph("✓", "[x]") + " "))
 		}
 		text := highlightMatches(entry, m.matchIdx[idx], m.styles.highlight)
 		if isCursor {
-			text = m.styles.selected.Render(text)
+			text = m.renderSelected(text)
 		}
 		b.WriteString(m.styles.dim.Render(badge) + "  " + text)
 		return b.String()
@@ -427,27 +428,27 @@ func (m model) renderEntry(idx int, isCursor bool) string {
 	}
 	text := highlightMatches(rawItem, itemIdx, m.styles.highlight)
 	if m.marked != nil && m.marked[idx] {
-		text = m.styles.success.Render("✓ ") + text
+		text = m.styles.success.Render(glyph("✓", "[x]")+" ") + text
 	}
 	if m.currentWorkspaceRow(entry) {
 		text = "[current] " + text
 	}
 	if m.pinned[trimmed] {
-		text = "📌 " + text
+		text = glyph("📌", "[pin]") + " " + text
 	}
 	var details []string
 	if m.hasSessionNote(entry) {
 		if m.src == srcWaiting {
 			if session, server, ok := noteTargetForEntry(entry, m.windowsServerLabel); ok {
 				first, _, _ := strings.Cut(m.sessionNotes[sessionNoteKey(session, server)], "\n")
-				details = append(details, m.styles.dim.Render("📝 "+briefText(first, 40)))
+				details = append(details, m.styles.dim.Render(glyph("📝", "[note]")+" "+briefText(first, 40)))
 			}
 		} else {
-			details = append(details, m.styles.dim.Render("📝"))
+			details = append(details, m.styles.dim.Render(glyph("📝", "[note]")))
 		}
 	}
 	if isCursor {
-		text = m.styles.selected.Render(text)
+		text = m.renderSelected(text)
 	}
 	b.WriteString(text)
 	if branch != "" && (!m.wideLayout() || len(branchIdx) > 0) {
