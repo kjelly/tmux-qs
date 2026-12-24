@@ -90,7 +90,7 @@ var helpText = []string{
 	"  Ctrl-Space        toggle per-pane detail panel",
 	"  Esc               exit search-edit mode (keep query), return one layer, or exit",
 	"                    cancels Send / Rename / New session editors without changing search",
-	"  Esc (vim)         insert→normal; in normal mode return one layer or exit",
+	"  Esc (vim)         insert/search→normal; in normal mode return one layer or exit",
 	"  Ctrl-c            quit immediately",
 	"",
 	"  Ctrl-a            all (also fuzzy-matches git branch)",

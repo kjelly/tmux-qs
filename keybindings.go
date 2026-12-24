@@ -283,6 +283,10 @@ func (m model) handleSearchEditKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return m, tea.Quit
 	case "esc":
 		m.searchEdit = false
+		if m.vimEnabled {
+			m.vimMode = vimNormal
+			m.vimCount = ""
+		}
 		return m, nil
 	case "enter":
 		m.searchEdit = false

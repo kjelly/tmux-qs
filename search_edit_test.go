@@ -439,3 +439,19 @@ func TestSearchEditKeepsCleanupHeaderButtonsVisible(t *testing.T) {
 		}
 	}
 }
+
+func TestSearchEditVimEscReturnsToNormal(t *testing.T) {
+	m := newSearchEditTestModel()
+	m.vimEnabled = true
+	m.vimMode = vimNormal
+	m.items = []string{"agent-one", "agent-two", "other"}
+	m.refilterFromTop()
+
+	m = typeText(m, "/agent")
+	m, _ = sendKey(m, tea.KeyMsg{Type: tea.KeyEsc})
+	m = typeRune(m, 'j')
+	if m.searchEdit || m.vimMode != vimNormal || m.input.Value() != "agent" || len(m.filtered) != 2 || m.cursor != 1 {
+		t.Fatalf("after '/agent' Esc j: searchEdit=%v vimMode=%v input=%q matches=%d cursor=%d",
+			m.searchEdit, m.vimMode, m.input.Value(), len(m.filtered), m.cursor)
+	}
+}

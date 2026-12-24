@@ -419,7 +419,7 @@ TUI 內有多個畫面模式，由 `uiMode` 控制：
 | `Alt-←` / `Alt-→` | visit stack 上一個 / 下一個 session |
 | `Alt-↑` / `Alt-↓` | 預覽面板上 / 下捲一行 |
 | `PgUp` / `PgDn` | 預覽面板翻頁 |
-| `Esc` | 搜尋編輯模式下先退出搜尋編輯並保留查詢與結果；否則逐層返回（snippets、Agent／Template、Files、Git 分支、標籤、群組、筆記、Actions／Loop Sessions、Windows、Cleanup 確認、說明），恢復上一層的來源、搜尋字串、篩選條件、選取身分、清單與預覽位置；最外層離開 TUI。啟用 `--vim` 時，insert 模式先切到 normal，normal 模式再逐層返回或離開。手把 B 鍵映射不變 |
+| `Esc` | 搜尋編輯模式下先退出搜尋編輯並保留查詢與結果（啟用 `--vim` 時同時回到 normal 模式）；否則逐層返回（snippets、Agent／Template、Files、Git 分支、標籤、群組、筆記、Actions／Loop Sessions、Windows、Cleanup 確認、說明），恢復上一層的來源、搜尋字串、篩選條件、選取身分、清單與預覽位置；最外層離開 TUI。啟用 `--vim` 時，insert 模式先切到 normal，normal 模式再逐層返回或離開。手把 B 鍵映射不變 |
 | `Ctrl-c` | 立即離開 TUI |
 
 ### 連線 / 編輯 session
@@ -430,7 +430,7 @@ TUI 內有多個畫面模式，由 `uiMode` 控制：
 | `Alt-l` / 點選 `Read-only` | 用獨立的唯讀 client 查看所選 tmux session |
 | `Alt-Enter` | 開啟獨立傳送編輯器，顯示並固定 server、session 與實際目標 pane（若過濾變成 0/N，相容沿用上次選取並預填輸入文字）。編輯器內 `Enter` 送出文字並按 Enter、`Alt-Enter` 只送入文字、`Esc` 取消 |
 | `Space` | Sessions／All 開啟**目前 session** 的 active pane snippets，游標選取其他 session 也一樣。明確的 pane 列則開啟該 pane 的 snippets。Cleanup 與 Loop Sessions 中切換勾選 |
-| `Alt-/` / `Ctrl-/` | 進入多詞搜尋編輯模式（`-- SEARCH --`；vim normal 模式按 `/` 亦可進入）：`Space` 輸入空白做多詞 AND 搜尋、支援直接貼上多詞查詢、`Backspace`／`Ctrl-u` 刪字、`Enter` 確認選取、`Esc` 退出搜尋編輯並保留查詢與游標；不影響預設 `Space`（手把 Y）與 `Ctrl-Space` 詳情面板，預設清單輸入 `/`（如 `/continue`）亦維持原字元輸入 |
+| `Alt-/` / `Ctrl-/` | 進入多詞搜尋編輯模式（`-- SEARCH --`；vim normal 模式按 `/` 亦可進入）：`Space` 輸入空白做多詞 AND 搜尋、支援直接貼上多詞查詢、`Backspace`／`Ctrl-u` 刪字、`Enter` 確認選取、`Esc` 退出搜尋編輯並保留查詢與游標（`--vim` 時回到 normal）；不影響預設 `Space`（手把 Y）與 `Ctrl-Space` 詳情面板，預設清單輸入 `/`（如 `/continue`）亦維持原字元輸入 |
 | `Ctrl-s` | 開啟 snippet 清單，目標是游標選定的 session active pane，或 pane/window 清單的精確 pane |
 
 `Ctrl-l` 可編輯目前選定的執行中 tmux session 筆記；`Enter` 儲存、`Esc` 取消，
