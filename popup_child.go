@@ -34,11 +34,20 @@ func popupChildPIDs(client string) []int {
 	var children []int
 	for _, pid := range all {
 		if pidHasEnv(pid, popupEnv+"=1") &&
-			(client == "" || pidHasEnv(pid, popupClientEnv+"="+client)) {
+			(client == "" || pidHasEnv(pid, popupClientEnv+"="+client)) &&
+			!popupTerminalDeleted(pid) {
 			children = append(children, pid)
 		}
 	}
 	return children
+}
+
+// A popup process can outlive its PTY. Linux marks the open slave as
+// deleted when tmux closes the master, even if the PTY number is reused.
+// Leave redirected input and unknown descriptor types alone.
+func popupTerminalDeleted(pid int) bool {
+	target, err := os.Readlink("/proc/" + strconv.Itoa(pid) + "/fd/0")
+	return err == nil && strings.HasPrefix(target, "/dev/pts/") && strings.HasSuffix(target, " (deleted)")
 }
 
 // allOtherTmuxQsPIDs returns PIDs of running tmux-qs processes
@@ -71,28 +80,18 @@ func allOtherTmuxQsPIDs() []int {
 // is null-byte separated and the search string must match a single
 // entry, so callers must include "=value" themselves).
 //
-// On Linux this reads /proc/<pid>/environ, which is a virtual file
-// containing the process's initial environment null-byte separated.
-// On other platforms (or when the file can't be read) we return
-// true to err on the side of "treat as popup child" — this is the
-// conservative choice: a false positive just means we kill the
-// process, which the --toggle code path would have done anyway
-// under the old behavior.
+// On Linux, an exited or inaccessible process cannot be identified as
+// our popup and must not be signalled by --toggle.
 func pidHasEnv(pid int, keyValue string) bool {
 	if runtime.GOOS != "linux" {
 		return true
 	}
 	data, err := os.ReadFile("/proc/" + strconv.Itoa(pid) + "/environ")
 	if err != nil {
-		// /proc may not be mounted (containers, chroot), or the
-		// process may have exited between pgrep and now. Treat
-		// unknown as "could be a child" so the caller includes
-		// it in the kill list — safer than leaving a popup
-		// child alive after --toggle.
-		return true
+		return false
 	}
 	// The environ file uses NUL bytes as separators (not newlines).
-	for _, entry := range bytes.Split(data, []byte{0}) {
+	for entry := range bytes.SplitSeq(data, []byte{0}) {
 		if bytes.Equal(entry, []byte(keyValue)) {
 			return true
 		}

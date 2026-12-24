@@ -33,6 +33,7 @@ var helpText = []string{
 	"  Alt-q             previous/other-client workspace; keep picker on failure",
 	"                    skips the current workspace's normal/-eink pair",
 	"                    --toggle (including Ctrl-q bindings) uses the checked exact target",
+	"                    Linux ignores old popups whose terminal has closed",
 	"  Alt-↑ / Alt-↓     scroll preview pane",
 	"  Session preview   follows the normal/e-ink target's active pane",
 	"                    opens at latest output; scroll up for older lines",

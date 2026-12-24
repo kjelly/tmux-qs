@@ -130,6 +130,8 @@ tmux 切換失敗時，會保留目前清單與輸入並顯示原因，不以 `e
 | 3. 精準殺 popup child（Linux） | 透過 `/proc/<pid>/environ` 同時比對 `TMUX_QS_POPUP=1` 與 `TMUX_QS_CLIENT` | 只關閉目前 tmux client 的 popup child，不影響其他 terminal/client |
 | 4. graceful fallback | 無 previous session 時找最近活動的其他 client | 找不到不同 session 時保持 picker 開啟，不 `exit 1` |
 
+Linux 上若舊 popup 的終端已被移除，即使程序仍在執行，直接啟動或按 `--toggle` 快捷鍵也能重新開啟清單。無法讀取程序環境時，`--toggle` 會略過該程序。
+
 若是剛 attach 的新 client、尚無 previous session，startup marker 收到 close request
 時會切到最近活動的其他 client 所在 session；若不存在，picker 會保持開啟，也不會
 顯示 `can't find last session`。

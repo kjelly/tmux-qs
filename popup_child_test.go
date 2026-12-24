@@ -39,11 +39,9 @@ func TestPidHasEnv_NonExistentPIDReturnsFalseOnLinux(t *testing.T) {
 	if runtime.GOOS != "linux" {
 		t.Skip("test is Linux-specific (uses /proc)")
 	}
-	// Use a PID that's almost certainly dead. 0x7FFFFFFF is the
-	// max int32; on the off chance it's alive, pidHasEnv would
-	// return whatever the real process has, so we don't assert
-	// "false" here — we just confirm the function doesn't crash.
-	_ = pidHasEnv(0x7FFFFFFF, "TMUX_QS_POPUP=1")
+	if pidHasEnv(0x7FFFFFFF, "TMUX_QS_POPUP=1") {
+		t.Fatal("missing process matched popup environment")
+	}
 }
 
 func TestPidHasEnv_NoMatchReturnsFalse(t *testing.T) {
