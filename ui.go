@@ -1312,6 +1312,11 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.snippetTargetLoading = false
 		if msg.err != nil {
 			m.errText = msg.err.Error()
+			// The switch attempt invalidated the old target's clipboard
+			// read; issue it again since that target is still shown.
+			if m.snippetClipboardPending {
+				return m, asyncClipboardCmd(m.snippetGeneration, m.snippetTarget, m.cfg().Clipboard)
+			}
 			return m, nil
 		}
 		m.snippetTargetKind = msg.kind
@@ -1330,10 +1335,6 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 
 	case snippetSendMsg:
-		if msg.generation != m.snippetGeneration || m.mode != modeSnippetSelect {
-			m.loading = false
-			return m, nil
-		}
 		m.loading = false
 		if msg.err != nil {
 			m.errText = "send failed: " + msg.err.Error()
@@ -1354,7 +1355,9 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		} else {
 			m.sendConfirm = "sent " + name + " to " + target
 		}
-		if msg.closeAfter {
+		// A send that finishes after the user left its picker is still
+		// recorded and reported, but no longer closes the TUI.
+		if msg.closeAfter && msg.generation == m.snippetGeneration {
 			return m, tea.Quit
 		}
 		return m, tea.Tick(1500*time.Millisecond, func(time.Time) tea.Msg { return sendClearMsg{} })

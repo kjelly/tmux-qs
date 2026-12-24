@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -1358,5 +1359,49 @@ func TestSnippetTargetSwitchPreservedAcrossNoteReturnFrame(t *testing.T) {
 	}
 	if m.snippetTargetKind != snippetTargetSelected || m.snippetTarget.session != "sel" || !m.hasSnippetTargetSwitch() {
 		t.Fatalf("return frame lost target switch state: kind=%v target=%+v cur=%+v sel=%+v", m.snippetTargetKind, m.snippetTarget, m.snippetCurrentOpt, m.snippetSelectedOpt)
+	}
+}
+
+func TestSnippetSendAfterLeavingPickerIsStillReported(t *testing.T) {
+	t.Setenv("XDG_CACHE_HOME", t.TempDir())
+	m := newModel(false, false, false, true)
+	m.mode = modeList
+	m.snippetGeneration = 2
+	m.loading = true
+
+	next, cmd := m.Update(snippetSendMsg{
+		generation: 1,
+		target:     paneTarget{session: "old", paneID: "%1"},
+		snippet:    SnippetConfig{Name: "Ping", Text: "ping-after-leave"},
+		closeAfter: true,
+	})
+	got := next.(model)
+	if got.loading || got.sendConfirm != "sent Ping to old" || !slices.Contains(got.inputHistory, "ping-after-leave") {
+		t.Fatalf("late send lost: loading=%v confirm=%q history=%v", got.loading, got.sendConfirm, got.inputHistory)
+	}
+	if cmd == nil {
+		t.Fatal("expected confirmation clear tick")
+	}
+	if _, ok := cmd().(tea.QuitMsg); ok {
+		t.Fatal("late send must not quit after the picker was left")
+	}
+
+	next, _ = got.Update(snippetSendMsg{generation: 1, err: errors.New("pane gone")})
+	if errText := next.(model).errText; !strings.Contains(errText, "pane gone") {
+		t.Fatalf("late send failure hidden: %q", errText)
+	}
+}
+
+func TestSnippetTargetSwitchFailureResumesClipboardRead(t *testing.T) {
+	m := newModel(false, false, false, true)
+	m.mode = modeSnippetSelect
+	m.snippetGeneration = 3
+	m.snippetTargetLoading = true
+	m.snippetClipboardPending = true
+	m.snippetTarget = paneTarget{session: "cur", paneID: "%1"}
+
+	next, cmd := m.Update(snippetTargetLoadedMsg{generation: 3, err: errors.New("gone")})
+	if got := next.(model); got.snippetTargetLoading || got.errText != "gone" || cmd == nil {
+		t.Fatalf("failed switch must re-read the clipboard: loading=%v err=%q cmd=%v", got.snippetTargetLoading, got.errText, cmd != nil)
 	}
 }
