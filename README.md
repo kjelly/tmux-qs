@@ -484,6 +484,9 @@ TUI 內有多個畫面模式，由 `uiMode` 控制：
 | `Ctrl-h` | SSH 主機視圖：解析自 `~/.ssh/config` 的 `Host` 項目 |
 | `Ctrl-o` | Command Palette（管理指令） |
 
+所有含 zoxide 的清單都只在同一個 session 的名稱等於目錄最後一段、且根路徑與完整目錄路徑相同時，才隱藏該目錄。
+例如，`tmux-ai-pr-160` 使用 `~/nfs/github/hufu2` 時仍會列出該目錄，直到有名為 `hufu2` 的 session 使用這個根路徑。
+
 ### 過濾 / 模式
 
 | 按鍵 | 功能 |

@@ -55,12 +55,6 @@ func TestLoadZoxide_EmptyRoot(t *testing.T) {
 	_ = got
 }
 
-// TestParseZoxideLines_ExcludesExistingSessionPaths is the core
-// behavior test: zoxide output that names a path that matches a
-// running tmux session's cwd must be filtered out, so the picker
-// doesn't surface the same workspace twice. The test runs against
-// parseZoxideLines (the pure parser) so it doesn't depend on zoxide
-// being installed.
 func TestParseZoxideLines_ExcludesExistingSessionPaths(t *testing.T) {
 	home, _ := os.UserHomeDir()
 	// Build a synthetic zoxide output. We use absolute paths so
@@ -121,9 +115,27 @@ func TestParseZoxideLines_HomePrefixShortened(t *testing.T) {
 	}
 }
 
+func TestZoxideRequiresMatchingSessionNameAndRoot(t *testing.T) {
+	const dir = "/home/ubuntu/nfs/github/hufu2"
+	info := map[string]sessionInfo{
+		"tmux-ai-pr-160-repo-dd93b3bf36ef78d78891392a": {path: dir},
+		"hufu2": {path: "/other/hufu2"},
+	}
+	data := zoxideData{home: "/home/ubuntu", lines: []string{"60.0 " + dir}}
+	got, _, err := data.parse("", sessionInfoPaths(info))
+	if err != nil || len(got) != 1 || got[0] != "~/nfs/github/hufu2" {
+		t.Fatalf("name and root match different sessions: got %v, %v", got, err)
+	}
+	info["hufu2"] = sessionInfo{path: dir + "/"}
+	got, _, err = data.parse("", sessionInfoPaths(info))
+	if err != nil || len(got) != 0 {
+		t.Fatalf("matching session should hide directory: got %v, %v", got, err)
+	}
+}
+
 func TestSessionInfoPathsAndDedupeSourceItems(t *testing.T) {
 	info := map[string]sessionInfo{
-		"work": {path: "/work/project/../project"},
+		"project": {path: "/work/project/../project"},
 	}
 	paths := sessionInfoPaths(info)
 	if !paths["/work/project"] {

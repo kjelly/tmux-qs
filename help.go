@@ -89,6 +89,7 @@ var helpText = []string{
 	"  Ctrl-t            tmux sessions (per-pane: cwd + title)",
 	"  Ctrl-g            user-defined sessions (config.toml)",
 	"  Ctrl-x            zoxide directories",
+	"                    Hide only when session name and directory root both match",
 	"  Alt-r             zoxide under current session root",
 	"  Ctrl-f            fuzzy-search files in selected/current directory",
 	"  Alt-c             Cleanup view (stale/inactive sessions)",

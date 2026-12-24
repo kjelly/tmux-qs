@@ -218,12 +218,7 @@ func loadConfigSessions() ([]string, error) {
 // prefix are returned; this is the "subdirs of the current
 // workspace" filter used by srcZoxideRoot.
 //
-// excludePaths, when non-empty, filters out any entry whose
-// absolute path matches a running tmux session's cwd — so a
-// directory the user already has a session for doesn't show up
-// twice in the picker. Pass buildExcludedSessionPaths() for the
-// "all running sessions across the current/all-servers tmux
-// state" semantics.
+// excludePaths contains roots of sessions named after their directory.
 //
 // Returns an empty list (no error) if zoxide is not installed or
 // has no entries — callers fall back to an empty picker.
@@ -300,7 +295,7 @@ func parseZoxideLines(root string, excludePaths map[string]bool, lines []string,
 		if rootClean != "" && path != rootClean && !strings.HasPrefix(path, rootClean+"/") {
 			continue
 		}
-		// Hide paths that already back a running tmux session. We
+		// Hide matching session roots. We
 		// compare against the absolute (cleaned) path so a "~"-prefixed
 		// home dir still matches the session's cwd correctly.
 		if len(excludePaths) > 0 && excludePaths[filepath.Clean(path)] {
@@ -337,9 +332,7 @@ func loadAllSources() ([]string, error) {
 				if !isEinkSessionName(s) && s != hiddenBase {
 					all = append(all, "["+srv+"] "+s)
 				}
-				if session.path != "" {
-					excluded[filepath.Clean(session.path)] = true
-				}
+				excludeMatchingSession(excluded, session.name, session.path)
 			}
 		}
 		configs, _ := loadConfigSessions()
@@ -368,10 +361,7 @@ func loadAllSources() ([]string, error) {
 		}
 	}
 
-	// 3. Load zoxide directories. buildExcludedSessionPaths filters
-	// out any zoxide entry that already backs a running tmux
-	// session, so the same workspace doesn't appear twice (once
-	// as the session row, once as a directory).
+	// 3. Hide only directories with a matching session name and root.
 	zoxides, _, _ := loadZoxide("", buildExcludedSessionPaths())
 	all = append(all, zoxides...)
 
@@ -392,9 +382,7 @@ func loadAllServerSources() ([]string, map[string]sessionInfo, error) {
 			row := "[" + label + "] " + session.name
 			all = append(all, row)
 			info[row] = sessionInfo{path: session.path}
-			if session.path != "" {
-				excluded[filepath.Clean(session.path)] = true
-			}
+			excludeMatchingSession(excluded, session.name, session.path)
 		}
 	}
 	configs, _ := loadConfigSessions()
@@ -433,12 +421,22 @@ func dedupeSourceItems(items []string, hiddenBase string) []string {
 	return deduped
 }
 
+// A differently named session (such as an automated PR session) may
+// share the directory without representing the user's workspace.
+func excludeMatchingSession(paths map[string]bool, name, path string) {
+	if path == "" {
+		return
+	}
+	path = filepath.Clean(path)
+	if name == filepath.Base(path) {
+		paths[path] = true
+	}
+}
+
 func sessionInfoPaths(info map[string]sessionInfo) map[string]bool {
 	paths := make(map[string]bool, len(info))
-	for _, si := range info {
-		if si.path != "" {
-			paths[filepath.Clean(si.path)] = true
-		}
+	for name, si := range info {
+		excludeMatchingSession(paths, name, si.path)
 	}
 	return paths
 }

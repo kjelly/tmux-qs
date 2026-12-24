@@ -319,31 +319,16 @@ func scanRunningTmuxServers() []tmuxServerEndpoint {
 	return servers
 }
 
-// buildExcludedSessionPaths returns the set of absolute session
-// cwds that should be hidden from sources like zoxide — the user
-// already has a tmux session rooted at each, so listing the path
-// again in the picker would surface the same workspace twice.
-//
-// In normal (single-server) mode this is just the active server's
-// session paths. In --all-servers mode it is the union of session
-// paths across every running server. Always returns a non-nil map
-// (possibly empty) so callers can pass the result directly to
-// loadZoxide without a nil check.
+// buildExcludedSessionPaths collects matching roots on the selected server
+// or across all servers, using bare session names before display formatting.
 func buildExcludedSessionPaths() map[string]bool {
-	out := make(map[string]bool)
-	if allServersMode {
-		for _, srv := range scanRunningTmuxServers() {
-			for _, session := range srv.sessions {
-				if session.path != "" {
-					out[filepath.Clean(session.path)] = true
-				}
-			}
-		}
-		return out
+	if !allServersMode {
+		return sessionInfoPaths(tmuxSessionInfo())
 	}
-	for _, p := range tmuxSessionPaths() {
-		if p != "" {
-			out[filepath.Clean(p)] = true
+	out := make(map[string]bool)
+	for _, srv := range scanRunningTmuxServers() {
+		for _, session := range srv.sessions {
+			excludeMatchingSession(out, session.name, session.path)
 		}
 	}
 	return out
