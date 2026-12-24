@@ -11,6 +11,7 @@ import (
 	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/lipgloss"
 )
 
 // paneTarget is the exact pane a snippet will be sent to. Keeping the pane ID
@@ -731,18 +732,132 @@ func (m *model) applySnippetCategory() {
 	m.refilter()
 }
 
+var snippetCategories = []string{"All", "Quick", "Blocks", "Agent"}
+
+type positionedSnippetCategory struct {
+	name string
+	text string
+	x    int
+	row  int
+}
+
+func (m model) activeSnippetCategory() string {
+	if m.snippetCategory == "" {
+		return "All"
+	}
+	return m.snippetCategory
+}
+
+func (m *model) setSnippetCategory(category string) {
+	if category == "" || category == m.activeSnippetCategory() {
+		return
+	}
+	m.snippetCategory = category
+	m.applySnippetCategory()
+}
+
 func (m *model) cycleSnippetCategory(delta int) {
-	categories := []string{"All", "Quick", "Blocks", "Agent"}
+	active := m.activeSnippetCategory()
 	index := 0
-	for i, category := range categories {
-		if category == m.snippetCategory {
+	for i, category := range snippetCategories {
+		if category == active {
 			index = i
 			break
 		}
 	}
-	index = (index + delta + len(categories)) % len(categories)
-	m.snippetCategory = categories[index]
+	index = (index + delta + len(snippetCategories)) % len(snippetCategories)
+	m.snippetCategory = snippetCategories[index]
 	m.applySnippetCategory()
+}
+
+func snippetCategoryText(name, active string) string {
+	if name == active {
+		return "[" + name + "]"
+	}
+	return name
+}
+
+func snippetCategoryLayout(active string, width int) []positionedSnippetCategory {
+	if active == "" {
+		active = "All"
+	}
+	if width < 1 {
+		width = 80
+	}
+	const firstPrefix = "  Categories: "
+	const contPrefix = "  "
+	const sep = " · "
+	prefixWidth := lipgloss.Width(firstPrefix)
+	contWidth := lipgloss.Width(contPrefix)
+	sepWidth := lipgloss.Width(sep)
+
+	pos, row := prefixWidth, 0
+	onRow := 0
+	layout := make([]positionedSnippetCategory, 0, len(snippetCategories))
+	for _, name := range snippetCategories {
+		text := snippetCategoryText(name, active)
+		textWidth := lipgloss.Width(text)
+		nextPos := pos
+		if onRow > 0 {
+			nextPos += sepWidth
+		}
+		if onRow > 0 && nextPos+textWidth > width {
+			row++
+			pos = contWidth
+			nextPos = pos
+			onRow = 0
+		}
+		layout = append(layout, positionedSnippetCategory{name: name, text: text, x: nextPos, row: row})
+		pos = nextPos + textWidth
+		onRow++
+	}
+	return layout
+}
+
+func snippetCategoryRowCount(active string, width int) int {
+	layout := snippetCategoryLayout(active, width)
+	if len(layout) == 0 {
+		return 1
+	}
+	return layout[len(layout)-1].row + 1
+}
+
+func snippetCategoryAtPosition(x, row int, active string, width int) (string, bool) {
+	for _, item := range snippetCategoryLayout(active, width) {
+		if item.row == row && x >= item.x && x < item.x+lipgloss.Width(item.text) {
+			return item.name, true
+		}
+	}
+	return "", false
+}
+
+func (m model) snippetCategoriesLine() string {
+	active := m.activeSnippetCategory()
+	layout := snippetCategoryLayout(active, m.width)
+	rowCount := 1
+	if len(layout) > 0 {
+		rowCount = layout[len(layout)-1].row + 1
+	}
+	rows := make([][]string, rowCount)
+	for _, item := range layout {
+		text := item.text
+		if item.name == active {
+			text = m.styles.selected.Render(text)
+		} else {
+			text = m.styles.dim.Render(text)
+		}
+		rows[item.row] = append(rows[item.row], text)
+	}
+	sep := m.styles.dim.Render(" · ")
+	lines := make([]string, 0, len(rows))
+	for i, row := range rows {
+		prefix := "  "
+		if i == 0 {
+			prefix = m.styles.dim.Render("  Categories: ")
+		}
+		lines = append(lines, prefix+strings.Join(row, sep))
+	}
+	return strings.Join(lines, "\n")
 }
 
 // snippetTargetEntry separates navigation from delivery. In ordinary session

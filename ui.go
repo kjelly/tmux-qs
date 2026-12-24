@@ -2467,7 +2467,9 @@ func (m *model) listHeight() int {
 	// it makes View render past the popup's bottom edge; tmux then scrolls
 	// the whole frame upward on the next redraw.
 	h := m.height - 4 - m.inputPad // padding + prompt + tabs + header + error/status line
-	if m.mode != modeSnippetSelect {
+	if m.mode == modeSnippetSelect {
+		h -= snippetCategoryRowCount(m.activeSnippetCategory(), m.width) - 1
+	} else {
 		h -= sourceTabRowCount(m.width) - 1
 	}
 	if m.mode == modeSnippetSelect && m.width < previewColumnMinWidth {
@@ -2489,7 +2491,7 @@ func (m *model) listItemCapacity() int {
 
 func (m *model) listStartRow() int {
 	if m.mode == modeSnippetSelect {
-		row := m.inputPad + 3
+		row := m.inputPad + 2 + snippetCategoryRowCount(m.activeSnippetCategory(), m.width)
 		if m.width < previewColumnMinWidth {
 			row += m.snippetInlinePreviewLineCount()
 		}

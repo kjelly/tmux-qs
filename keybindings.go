@@ -300,6 +300,12 @@ func (m model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 				return m, nil
 			}
 			return m.sendSelectedSnippet(idx, false)
+		case "[":
+			m.cycleSnippetCategory(-1)
+			return m, nil
+		case "]":
+			m.cycleSnippetCategory(1)
+			return m, nil
 		case "ctrl+c":
 			return m, tea.Quit
 		}
@@ -1014,6 +1020,16 @@ func (m model) handleMouse(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 					return m.activateSource(src)
 				}
 				return m, nil
+			}
+			if m.mode == modeSnippetSelect {
+				active := m.activeSnippetCategory()
+				catRows := snippetCategoryRowCount(active, m.width)
+				if msg.Y >= m.inputPad+1 && msg.Y < m.inputPad+1+catRows {
+					if cat, ok := snippetCategoryAtPosition(msg.X, msg.Y-m.inputPad-1, active, m.width); ok {
+						m.setSnippetCategory(cat)
+					}
+					return m, nil
+				}
 			}
 			// Translate the click Y into a visual list row. The shared
 			// layout helper accounts for wrapped source tabs, narrow snippet
