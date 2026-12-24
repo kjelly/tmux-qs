@@ -330,7 +330,7 @@ func (m *model) restoreReturnFrame() (tea.Cmd, bool) {
 			m.previewOffset = frame.previewOffset
 			m.previewFollowTail = frame.previewFollowTail
 			content := m.previewWithSessionNote(m.previewEntry, m.previewContent)
-			m.previewOffset = min(m.previewOffset, previewMaxOffset(content, m.listHeight()))
+			m.previewOffset = min(m.previewOffset, previewMaxOffset(content, m.previewHeight()))
 		} else {
 			m.previewEntry = ""
 			m.previewContent = ""

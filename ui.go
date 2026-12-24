@@ -25,8 +25,6 @@ import (
 // avoids goroutine and per-worker-slab overhead.
 const fuzzyParallelThreshold = 1500
 
-const header = "  Tab session/window ^a all ^t tmux ^g configs ^x zoxide ^d tmux kill ^f find ^b branches ^w waiting ^y copy ? help"
-
 // uiMode is the TUI's high-level state — which "screen" is currently
 // being shown. Most keybindings only make sense in modeList.
 type uiMode int
@@ -806,13 +804,18 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.followPreviewTail()
 		} else {
 			content := m.previewWithSessionNote(m.previewEntry, m.previewContent)
-			m.previewOffset = min(m.previewOffset, previewMaxOffset(content, m.listHeight()))
+			m.previewOffset = min(m.previewOffset, previewMaxOffset(content, m.previewHeight()))
+		}
+		var previewCmd tea.Cmd
+		if m.mode == modeList && m.wideLayout() && m.previewEntry == "" {
+			// The preview column just appeared; fill it without a cursor move.
+			previewCmd = m.updatePreviewCmd()
 		}
 		if m.themeWatch {
 			// 主題依 client 寬度切換，resize 後立即重查。
-			return m, checkThemeNow()
+			return m, tea.Batch(previewCmd, checkThemeNow())
 		}
-		return m, nil
+		return m, previewCmd
 
 	case msgThemeChecked:
 		var cmds []tea.Cmd
@@ -958,6 +961,7 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			delete(m.previewCache, entry)
 		}
 		m.loopCleanup.result = msg.summary()
+		m.loopCleanup.failed = len(msg.errors) > 0
 		return m.reload(srcLoopSessions)
 
 	case cleanupResultMsg:
@@ -969,6 +973,7 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			delete(m.previewCache, entry)
 		}
 		m.cleanup.result = msg.summary()
+		m.cleanup.failed = len(msg.errors) > 0
 		return m.reload(srcCleanup)
 
 	case watchSourceRefreshErrMsg:
@@ -1462,7 +1467,7 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			if m.previewFollowTail {
 				m.followPreviewTail()
 			} else {
-				m.previewOffset = min(m.previewOffset, previewMaxOffset(m.previewWithSessionNote(m.previewEntry, m.previewContent), m.listHeight()))
+				m.previewOffset = min(m.previewOffset, previewMaxOffset(m.previewWithSessionNote(m.previewEntry, m.previewContent), m.previewHeight()))
 			}
 		}
 		return m, nil
@@ -2782,7 +2787,7 @@ func (m *model) scrollPreview(delta int) {
 	if content == "" {
 		return
 	}
-	maxOffset := previewMaxOffset(content, m.listHeight())
+	maxOffset := previewMaxOffset(content, m.previewHeight())
 	next := m.previewOffset + delta
 	if next < 0 {
 		next = 0
@@ -2805,7 +2810,7 @@ func (m *model) followPreviewTail() {
 	}
 	content := m.previewWithSessionNote(m.previewEntry, m.previewContent)
 	noteLines := strings.Count(content, "\n") - strings.Count(m.previewContent, "\n")
-	m.previewOffset = min(max(0, m.previewPaneEnd+noteLines-m.listHeight()), previewMaxOffset(content, m.listHeight()))
+	m.previewOffset = min(max(0, m.previewPaneEnd+noteLines-m.previewHeight()), previewMaxOffset(content, m.previewHeight()))
 }
 
 // previewMaxOffset returns the maximum legal scroll offset for a

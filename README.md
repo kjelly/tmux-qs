@@ -519,6 +519,7 @@ TUI 啟動時即自動開啟 `tea.WithMouseCellMotion()`。
 - **左鍵點選**：直接點某個 row 跳 cursor
 - **滾輪上 / 下**：cursor 上 / 下捲一列
 - **source tabs 左鍵點選**：切換 `Sessions`、`All ^a`、`Waiting ^w`、`Tmux ^t`、`Panes ^e`、`Config ^g`、`Files ^f`、`Commands ^o`；tab 仍保留鍵盤快捷鍵提示，窄畫面會完整換行而非裁掉後段 tab
+- 寬畫面右側的預覽欄沒有清單列，點選預覽欄不會移動 cursor
 - 中鍵不處理（terminal 普遍把中鍵當 paste，避免衝突）
 
 ---
@@ -698,7 +699,7 @@ Claude Code 會從 stdin 傳入。`tmux-qs agent-event` 只接收已知事件，
 terminal 顯示在 row 下方，寬 terminal 顯示在右側預覽）：
 
 ```
->  work  3m   ⚠ ⏳ waiting  · claude ×2
+> work · claude ×2                  ⚠ waiting   3m
     └ claude @ @1.0 · prompt · 3m
     └ claude @ @1.1 · stuck · 5m
 ```
@@ -780,6 +781,22 @@ escape sequence（`ESC ] 52 ; c ; <base64-encoded-text> BEL`）直接寫到 term
       後連到 repo
     - working tree 有衝突的本機修改時 git 會拒絕，錯誤訊息顯示在畫面底部，
       不會動到任何東西
+
+---
+
+## 主畫面版面
+
+- **來源分頁列**：可點擊，並顯示各來源的快捷鍵；放不下時整個分頁換行。
+- **頁首列**：`[Read-only]` 只在可能列出執行中 session 的來源出現（Sessions、All、Waiting、
+  Tmux、Panes、Windows），`[Actions]` 在一般來源都可用。後面接目前工作區、Waiting 監看範圍，
+  或沒有分頁的來源名稱。太長的名稱以 `…` 截斷。
+- **狀態列**：先顯示狀態，再顯示 `3/14 · 20 total`（游標在第 3 列、14 筆匹配、共 20 筆），
+  最後是目前來源與模式可用的按鍵。提示不會只顯示一半，放不下的會省略；完整清單按 `?`。
+  狀態圖示統一為 `✓` 成功、`⚠` 警告、`✗` 錯誤、`…` 載入中。
+- **寬畫面（≥ 80 欄）**：左側是名稱、等待狀態與時間，右側固定顯示路徑、Git 分支與
+  window／pane 數，下方是預覽。搜尋命中分支時，該分支仍會顯示在左側列中。
+- **窄畫面**：單欄顯示。狀態與時間固定在右緣，名稱先截斷，分支等細節只用剩餘空間。
+- **沒有結果**：清單會提示用 `Ctrl-u` 清除搜尋，並在工作區來源提示用 `Alt-m` 建立工作區。
 
 ---
 

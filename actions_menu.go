@@ -18,11 +18,6 @@ const (
 	actionsDestructiveHdr = "  ── Destructive ──"
 )
 
-func actionsButtonSpan() (start, end int) {
-	start = 2 + len(readOnlyButton) + 1
-	return start, start + len(actionsButton)
-}
-
 type actionMenuItemID int
 
 const (

@@ -77,7 +77,7 @@ func TestActionsButtonReceivesClickAfterWrappedTabs(t *testing.T) {
 		}
 
 		// Actions button click opens modeActions.
-		start, _ := actionsButtonSpan()
+		start := m.headerButtons()[1].x
 		act, _ := m.handleMouse(tea.MouseMsg{X: start + 1, Y: row, Button: tea.MouseButtonLeft, Action: tea.MouseActionPress})
 		got := act.(model)
 		if got.mode != modeActions {
@@ -94,7 +94,7 @@ func TestActionsButtonEmptyListSetsError(t *testing.T) {
 	m.width = 100
 	m.height = 24
 	row := m.listStartRow() - 1
-	start, _ := actionsButtonSpan()
+	start := m.headerButtons()[1].x
 	updated, _ := m.handleMouse(tea.MouseMsg{X: start, Y: row, Button: tea.MouseButtonLeft, Action: tea.MouseActionPress})
 	got := updated.(model)
 	if got.mode != modeList || got.errText != "no target selected" {

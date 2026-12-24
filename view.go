@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"path/filepath"
 	"strings"
-	"time"
 	"unicode/utf8"
 
 	"github.com/charmbracelet/lipgloss"
@@ -57,45 +56,6 @@ func (m model) View() string {
 	} else if m.mode == modeAgentSelect || m.mode == modeSnippetSelect {
 		prompt = "🤖  "
 	}
-	headerLine := header
-	if m.mode == modeList {
-		if m.searchEdit && m.src != srcCleanup && m.src != srcLoopSessions {
-			headerLine = "  Search: Space inserts space · ↑/↓ move · Enter select · Esc exit search"
-			headerLine = lipgloss.NewStyle().MaxWidth(max(1, m.width)).Render(headerLine)
-		} else {
-			headerLine = "  " + readOnlyButton + " " + actionsButton + "  Alt-/ search" + header
-			if (m.src == srcDefault || m.src == srcAll) && m.currentSession != "" {
-				headerLine = "  " + readOnlyButton + " " + actionsButton + "  Current: " + m.currentSession + "  Space current · ^s selected · Alt-/ search" + header
-				headerLine = lipgloss.NewStyle().MaxWidth(max(1, m.width)).Render(headerLine)
-			}
-			if m.src == srcWaiting {
-				headerLine = "  " + readOnlyButton + " " + actionsButton + "  " + m.waitingScopeLabel()
-				headerLine = lipgloss.NewStyle().MaxWidth(max(1, m.width)).Render(headerLine)
-			}
-			if m.src == srcLoopSessions {
-				headerLine = loopSessionsHeader
-			}
-			if m.src == srcCleanup {
-				headerLine = m.cleanupHeaderLine()
-			}
-		}
-	}
-	if m.mode == modeAgentSelect {
-		headerLine = "  Select AI Agent to open workspace with"
-	} else if m.mode == modeSnippetSelect {
-		switchHint := ""
-		if m.snippetTargetLoading {
-			switchHint = " · switching…"
-		} else if m.hasSnippetTargetSwitch() {
-			switchHint = " · Ctrl-s: toggle target"
-		}
-		stateHint := ""
-		if m.snippetState == snippetStateAgentApproval {
-			stateHint = " · approval"
-		}
-		headerLine = "  Snippets → " + m.snippetTarget.label() + "  [" + m.snippetTarget.command + stateHint + "]" + switchHint + " · [ / ] category: " + m.activeSnippetCategory() + " · Enter: send & close · Space: send/keep · Esc: back"
-		headerLine = lipgloss.NewStyle().MaxWidth(max(1, m.width)).Render(headerLine)
-	}
 	// In vimNormal mode, blur the textinput (no cursor) and show
 	// a "NORMAL" indicator instead of the prompt icon. The input
 	// text is still visible so the user can see their query.
@@ -136,7 +96,7 @@ func (m model) View() string {
 	} else {
 		b.WriteString(m.sourceTabsLine() + "\n")
 	}
-	b.WriteString(m.styles.dim.Render(headerLine) + "\n")
+	b.WriteString(m.styles.dim.Render(m.headerLine()) + "\n")
 	if m.mode == modeSnippetSelect && m.width < previewColumnMinWidth {
 		b.WriteString(m.viewSnippetInlinePreview())
 	}
@@ -149,11 +109,10 @@ func (m model) View() string {
 
 	// Prepare left column lines
 	var leftLines []string
-	leftWidth := m.width
+	leftWidth := m.listWidth()
 	previewWidth := 0
-	if m.width >= previewColumnMinWidth {
+	if m.wideLayout() {
 		previewWidth = previewColumnWidthFor(m.width)
-		leftWidth = m.width - previewWidth - 3
 	}
 
 	if m.mode == modeSnippetSelect && len(m.filtered) == 0 {
@@ -183,16 +142,19 @@ func (m model) View() string {
 	if len(m.filtered) == 0 && len(leftLines) == 0 && !m.loading {
 		if m.loadFailed && m.errText != "" {
 			leftLines = append(leftLines, m.styles.err.MaxWidth(max(1, leftWidth)).Render("  Load failed: "+m.errText))
-		} else if strings.TrimSpace(m.input.Value()) != "" || m.tagFilter != "" || m.groupFilter != "" {
-			leftLines = append(leftLines, m.styles.dim.Render("  No matches"))
+		} else {
+			for _, line := range m.emptyListLines() {
+				leftLines = append(leftLines, m.styles.dim.Render(fitLine("  "+line, max(1, leftWidth))))
+			}
+			leftLines = leftLines[:min(len(leftLines), h)]
 		}
 	}
 
 	for row := m.offset; row < end; row++ {
 		idx := m.filtered[row]
 		line := m.renderEntry(idx, row == m.cursor)
-		if lipgloss.Width(line) > leftWidth {
-			line = lipgloss.NewStyle().MaxWidth(leftWidth).Render(line)
+		if leftWidth > 0 {
+			line = fitLine(line, leftWidth)
 		}
 		leftLines = append(leftLines, line)
 		// Inline detail line (only used when screen width is narrow, otherwise preview pane is used)
@@ -203,7 +165,7 @@ func (m model) View() string {
 					detailLines = detailLines[:limit]
 				}
 				for _, dl := range detailLines {
-					leftLines = append(leftLines, dl)
+					leftLines = append(leftLines, fitLine(dl, m.layoutWidth()))
 				}
 			}
 		}
@@ -222,6 +184,8 @@ func (m model) View() string {
 		} else {
 			preview = m.previewWithSessionNote(m.previewEntry, preview)
 		}
+		facts := m.previewFacts()
+		bodyH := h - len(facts)
 		lineCount := strings.Count(preview, "\n") + 1
 		// Apply scroll offset: skip the first m.previewOffset lines
 		// (so the user can scroll DOWN through long previews).
@@ -232,7 +196,7 @@ func (m model) View() string {
 			if row <= offset {
 				continue
 			}
-			if len(rightLines) >= h {
+			if len(rightLines) >= bodyH {
 				break
 			}
 			styled := l
@@ -244,15 +208,16 @@ func (m model) View() string {
 		// If the preview is scrolled (or can scroll), replace the
 		// last visible line with a compact scroll-position indicator
 		// like "↓ 12/40" so the user knows there's more content.
-		if lineCount > h || offset > 0 {
+		if lineCount > bodyH || offset > 0 {
 			// Preserve the indicator on the final content line. Pane-tail
 			// following must still show the latest output above Git details.
-			if len(rightLines) > 0 && lineCount-offset <= h {
+			if len(rightLines) > 0 && lineCount-offset <= bodyH {
 				// Replace last line with the indicator.
 				rightLines = append(rightLines[:len(rightLines)-1],
 					m.styles.dim.Render(fmt.Sprintf("↓ %d/%d", offset+1, lineCount)))
 			}
 		}
+		rightLines = append(facts, rightLines...)
 	}
 	// Pad rightLines to h
 	for len(rightLines) < h {
@@ -261,7 +226,7 @@ func (m model) View() string {
 
 	// Join left and right columns side-by-side
 	if m.width >= previewColumnMinWidth {
-		leftW := m.width - previewWidth - 3
+		leftW := leftWidth
 		for i := 0; i < h; i++ {
 			leftLine := leftLines[i]
 			if leftLen := lipgloss.Width(leftLine); leftLen < leftW {
@@ -275,38 +240,7 @@ func (m model) View() string {
 		}
 	}
 
-	switch {
-	case m.sendConfirm != "":
-		b.WriteString(m.styles.success.Render("✓ " + m.sendConfirm))
-	case m.noteConfirm != "":
-		b.WriteString(m.styles.success.Render("✓ " + m.noteConfirm))
-	case m.copyConfirm != "":
-		b.WriteString(m.styles.success.Render("✓ copied " + m.copyConfirm))
-	case m.errText != "":
-		b.WriteString(m.styles.err.Render("✗ " + m.errText))
-	case m.mode == modeList && m.src == srcLoopSessions && m.loopCleanup.result != "":
-		status := m.loopCleanup.result
-		if len(m.killedUndo) > 0 {
-			status += " · Alt-u: undo"
-		}
-		b.WriteString(m.styles.dim.MaxWidth(max(1, m.width)).Render(status))
-	case m.mode == modeList && m.src == srcCleanup && m.cleanup.result != "":
-		status := m.cleanup.result
-		if len(m.killedUndo) > 0 {
-			status += " · Alt-u: undo layout only"
-		}
-		b.WriteString(m.styles.dim.MaxWidth(max(1, m.width)).Render(status))
-	case len(m.killedUndo) > 0:
-		b.WriteString(m.styles.dim.Render(fmt.Sprintf("Alt-u: undo kill (%d session(s))", len(m.killedUndo))))
-	case m.loading:
-		b.WriteString(m.styles.dim.Render("…"))
-	case m.waiting.totalWaiting > 0:
-		b.WriteString(m.styles.warn.Render(fmt.Sprintf("⚠ %d session(s) waiting", m.waiting.totalWaiting)))
-		b.WriteString(" ")
-		b.WriteString(m.styles.dim.Render(fmt.Sprintf("%d/%d", len(m.filtered), m.entryCount())))
-	default:
-		b.WriteString(m.styles.dim.Render(fmt.Sprintf("%d/%d", len(m.filtered), m.entryCount())))
-	}
+	b.WriteString(m.statusLine())
 	return b.String()
 }
 
@@ -348,8 +282,9 @@ func (m model) snippetPanePreview() string {
 	return head + m.snippetPreview
 }
 
-// viewSnippetInlinePreview preserves the same target context on narrow
-// terminals, where the regular side preview cannot be rendered.
+// viewSnippetInlinePreview shows the latest target output on narrow
+// terminals, where the side preview cannot be rendered. The header line above
+// it already names the target.
 func (m model) viewSnippetInlinePreview() string {
 	lines := strings.Split(m.snippetPreview, "\n")
 	const maxLines = 3
@@ -357,9 +292,6 @@ func (m model) viewSnippetInlinePreview() string {
 		lines = lines[len(lines)-maxLines:]
 	}
 	var b strings.Builder
-	targetLine := "  " + m.snippetTarget.label() + " · " + m.snippetTarget.command
-	targetLine = lipgloss.NewStyle().MaxWidth(max(1, m.width)).Render(targetLine)
-	b.WriteString(m.styles.dim.Render(targetLine) + "\n")
 	for _, line := range lines {
 		if lipgloss.Width(line) > m.width-2 {
 			line = lipgloss.NewStyle().MaxWidth(m.width - 2).Render(line)
@@ -371,7 +303,7 @@ func (m model) viewSnippetInlinePreview() string {
 
 func (m model) snippetInlinePreviewLineCount() int {
 	lines := strings.Split(m.snippetPreview, "\n")
-	return 1 + min(len(lines), 3)
+	return min(len(lines), 3)
 }
 
 // detailLine renders the per-pane detail for the cursor row, indented
@@ -544,23 +476,18 @@ func (m model) renderEntry(idx int, isCursor bool) string {
 	// falsely highlighted) and BEFORE the isCursor style (so the
 	// highlight's bold attribute persists even on the cursor row).
 	//
-	// In srcAll / srcDefault mode we use highlightComposite so
-	// the user's query can also match the branch (the fuzzy
-	// engine was given "item  branch" via
-	// model.compositeEntryText, and the resulting match indices
-	// span both segments). The branch segment is included
-	// inline so we skip the separate branch append below.
-	var text string
-	if (m.src == srcAll || m.src == srcDefault) && m.matchIdx != nil {
-		if br, ok := m.annots[rawItem]; ok && br != "" {
-			text = highlightComposite(rawItem, br, m.matchIdx[idx],
-				m.styles.highlight, m.styles.branch)
-		} else {
-			text = highlightMatches(rawItem, m.matchIdx[idx], m.styles.highlight)
-		}
-	} else {
-		text = highlightMatches(rawItem, m.matchIdx[idx], m.styles.highlight)
+	// In srcAll / srcDefault mode the fuzzy engine was given
+	// "item  branch" (model.compositeEntryText), so the match
+	// indices span both segments and are split here.
+	//
+	// The branch belongs to the preview column when there is one. It still
+	// appears in the row when it is the reason that the row matched.
+	branch := m.annots[rawItem]
+	itemIdx, branchIdx := m.matchIdx[idx], []int(nil)
+	if (m.src == srcAll || m.src == srcDefault) && branch != "" {
+		itemIdx, branchIdx = splitCompositeMatches(len(rawItem), itemIdx)
 	}
+	text := highlightMatches(rawItem, itemIdx, m.styles.highlight)
 	if m.marked != nil && m.marked[idx] {
 		text = m.styles.success.Render("✓ ") + text
 	}
@@ -570,57 +497,31 @@ func (m model) renderEntry(idx int, isCursor bool) string {
 	if m.pinned[trimmed] {
 		text = "📌 " + text
 	}
+	var details []string
 	if m.hasSessionNote(entry) {
 		if m.src == srcWaiting {
 			if session, server, ok := noteTargetForEntry(entry, m.windowsServerLabel); ok {
 				first, _, _ := strings.Cut(m.sessionNotes[sessionNoteKey(session, server)], "\n")
-				text += " " + m.styles.dim.Render("📝 "+briefText(first, 40))
+				details = append(details, m.styles.dim.Render("📝 "+briefText(first, 40)))
 			}
 		} else {
-			text += " " + m.styles.dim.Render("📝")
+			details = append(details, m.styles.dim.Render("📝"))
 		}
 	}
 	if isCursor {
 		text = m.styles.selected.Render(text)
 	}
 	b.WriteString(text)
-	// Branch append: skipped in srcAll / srcDefault when the
-	// branch was already rendered inline by highlightComposite
-	// above. For other sources (and for srcAll/srcDefault rows
-	// with no branch info) the legacy behavior applies.
-	if (m.src != srcAll && m.src != srcDefault) || m.annots[rawItem] == "" {
-		if br, ok := m.annots[rawItem]; ok {
-			b.WriteString(" ")
-			b.WriteString(m.styles.branch.Render(" " + br))
-			if m.dirty[rawItem] {
-				b.WriteString(m.styles.warn.Render("*"))
-			}
-		}
-	} else {
-		// Branch already inline; just append the dirty mark
-		// (highlightComposite doesn't include it).
+	if branch != "" && (!m.wideLayout() || len(branchIdx) > 0) {
+		label := m.styles.branch.Render(highlightMatches(branch, branchIdx, m.styles.highlight))
 		if m.dirty[rawItem] {
-			b.WriteString(m.styles.warn.Render("*"))
+			label += m.styles.warn.Render("*")
 		}
-	}
-	// For entries that are existing tmux sessions, append a small
-	// age hint ("3m", "2h", "1d") so the user can see at a glance
-	// which sessions are stale.
-	if meta, ok := m.sessionMeta[trimmed]; ok {
-		ref := meta.lastActive
-		if !meta.hasLastAct || ref.IsZero() {
-			ref = meta.created
-		}
-		if !ref.IsZero() {
-			age := formatAge(time.Since(ref))
-			b.WriteString(" ")
-			b.WriteString(m.styles.dim.Render(age))
-		}
+		details = append(details, label)
 	}
 	// Window/pane counts for existing tmux sessions.
-	if si, ok := m.sessionInfo[trimmed]; ok && si.windows > 0 {
-		b.WriteString(" ")
-		b.WriteString(m.styles.dim.Render(fmt.Sprintf("%dw %dp", si.windows, si.panes)))
+	if si, ok := m.sessionInfo[trimmed]; ok && si.windows > 0 && !m.wideLayout() {
+		details = append(details, m.styles.dim.Render(fmt.Sprintf("%dw %dp", si.windows, si.panes)))
 	}
 	// Disambiguate when this row's directory basename appears in
 	// more than one session on the server. Only rendered for
@@ -630,44 +531,26 @@ func (m model) renderEntry(idx int, isCursor bool) string {
 	if showPathWhenDuplicate(m.cfg()) {
 		if si, ok := m.sessionInfo[trimmed]; ok && si.path != "" {
 			if m.dupBasenames[filepath.Base(si.path)] {
-				b.WriteString(" ")
-				b.WriteString(m.styles.dim.Render(shortDisambiguator(si.path)))
+				details = append(details, m.styles.dim.Render(shortDisambiguator(si.path)))
 			}
 		}
 	}
 	// Tags for entries that have them (config-defined, or auto-detected
 	// when enabled in [tags]).
 	if tags := m.entryDisplayTags(trimmed); len(tags) > 0 {
-		b.WriteString(" ")
-		b.WriteString(m.styles.dim.Render("[" + strings.Join(tags, ", ") + "]"))
+		details = append(details, m.styles.dim.Render("["+strings.Join(tags, ", ")+"]"))
 	}
 	// Group for entries that have one (config-defined only). Groups
 	// are rendered as a short prefix in the dim color so the user
 	// can scan for "is this session in my work group?" at a glance.
 	if g := entryGroup(trimmed); g != "" {
-		b.WriteString(" ")
-		b.WriteString(m.styles.dim.Render("≡ " + g))
+		details = append(details, m.styles.dim.Render("≡ "+g))
 	}
-	if procs := m.waiting.lookup(rawItem); len(procs) > 0 {
-		// The remaining column width for the waiting-process suffix
-		// is the screen width minus what we've already rendered
-		// (marker + item + branch + age) and a small safety margin.
-		used := lipgloss.Width(b.String()) + watchSuffixSafety
-		remaining := m.width - used
-		if remaining < 0 {
-			remaining = 0
-		}
-		b.WriteString(" ")
-		b.WriteString(m.styles.warn.Render("⚠ ⏳ waiting"))
-		if remaining > 0 {
-			suffix, _ := formatProcs(procs, remaining)
-			if suffix != "" {
-				b.WriteString(" ")
-				b.WriteString(m.styles.dim.Render(suffix))
-			}
-		}
+	procs := m.waiting.lookup(rawItem)
+	if suffix, _ := formatProcs(procs, m.layoutWidth()); suffix != "" {
+		details = append(details, m.styles.dim.Render(suffix))
 	}
-	return b.String()
+	return layoutRow(b.String(), details, m.rowTail(trimmed, len(procs) > 0), m.listWidth())
 }
 
 // highlightMatches returns s with the characters at the given byte
@@ -738,56 +621,17 @@ func highlightMatches(s string, indices []int, style lipgloss.Style) string {
 	return b.String()
 }
 
-// highlightComposite splits a set of match indices — produced by
-// the fuzzy engine against the composite text "rawItem  branch"
-// (see model.compositeEntryText) — into the item-segment and
-// branch-segment subsets, then applies the per-segment highlight
-// style to each. The two-space separator between item and branch
-// is not matchable; indices never land on it.
-//
-// We do NOT call highlightMatches against the full composite
-// string with a single style, because:
-//   - we want the branch segment to use m.styles.branch so the
-//     user can tell at a glance which part of the row matched
-//   - the item-vs-branch boundary has to be exact (we can't
-//     accidentally highlight a separator character)
-//
-// When the indices are empty (or all out of range) we render
-// both segments unstyled so the row looks identical to a
-// non-fuzzy match.
-func highlightComposite(rawItem, branch string, indices []int,
-	itemStyle, branchStyle lipgloss.Style) string {
-	if branch == "" {
-		// No branch: fall back to plain item highlight, no
-		// separator. This is the "annotMsg hasn't arrived
-		// yet" case.
-		return highlightMatches(rawItem, indices, itemStyle)
-	}
-	itemLen := len(rawItem)
-	sepLen := 2 // "  " between item and branch
-	branchStart := itemLen + sepLen
-
-	var itemIdx, branchIdx []int
+// splitCompositeMatches divides match indices of "item  branch" into the two
+// segments, each relative to its own start.
+func splitCompositeMatches(itemLen int, indices []int) (item, branch []int) {
+	branchStart := itemLen + 2 // two-space separator
 	for _, i := range indices {
 		switch {
 		case i < itemLen:
-			itemIdx = append(itemIdx, i)
+			item = append(item, i)
 		case i >= branchStart:
-			branchIdx = append(branchIdx, i-branchStart)
+			branch = append(branch, i-branchStart)
 		}
 	}
-
-	var out string
-	if len(itemIdx) > 0 {
-		out = highlightMatches(rawItem, itemIdx, itemStyle)
-	} else {
-		out = rawItem
-	}
-	out += "  "
-	if len(branchIdx) > 0 {
-		out += branchStyle.Render(highlightMatches(branch, branchIdx, branchStyle))
-	} else {
-		out += branch
-	}
-	return out
+	return item, branch
 }

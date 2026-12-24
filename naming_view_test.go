@@ -64,7 +64,8 @@ func TestViewDoesNotDisambiguateWhenDisabled(t *testing.T) {
 	no := false
 	m.resolvedCfg.Naming.ShowPathWhenDuplicate = &no
 
-	view := m.View()
+	// The preview column still names the selected path; the rows must not.
+	view := m.renderEntry(0, true) + "\n" + m.renderEntry(1, false)
 	if strings.Contains(view, "work/foo") {
 		t.Errorf("show_path_when_duplicate = false should suppress path fragments; view:\n%s", view)
 	}

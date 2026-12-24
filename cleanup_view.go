@@ -18,6 +18,7 @@ type cleanupState struct {
 	offset        int
 	running       bool
 	result        string
+	failed        bool
 }
 
 func (m model) cleanupKeepReason(c cleanupSession) string {
