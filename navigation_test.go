@@ -152,8 +152,10 @@ func assertQuitCmd(t *testing.T, cmd tea.Cmd, label string) {
 	if cmd == nil {
 		t.Fatalf("%s: expected tea.Quit cmd, got nil", label)
 	}
-	if _, ok := cmd().(tea.QuitMsg); !ok {
-		t.Fatalf("%s: expected tea.QuitMsg, got %T", label, cmd())
+	// Call cmd only once: a tea.Tick command blocks forever on a second call.
+	msg := cmd()
+	if _, ok := msg.(tea.QuitMsg); !ok {
+		t.Fatalf("%s: expected tea.QuitMsg, got %T", label, msg)
 	}
 }
 
@@ -906,4 +908,58 @@ func TestEscFromSubSourceRestartsInterruptedParentLoad(t *testing.T) {
 	if m.src != srcTmux || !m.loading || cmd == nil {
 		t.Fatalf("src=%v loading=%v cmd=%v, want the parent load restarted", m.src, m.loading, cmd != nil)
 	}
+}
+
+func TestFailedSnippetPickerThenEscQuits(t *testing.T) {
+	installFakeTmuxFormat(t, map[string]string{
+		"session_name":         "alpha",
+		"window_index":         "0",
+		"pane_index":           "0",
+		"pane_current_command": "less",
+		"pane_current_path":    "/tmp/alpha",
+		"pane_id":              "%42",
+	})
+	m := newNavTestModel(t, false)
+	m.resolvedCfg.Snippets = []SnippetConfig{{Name: "Continue", Commands: []string{"claude", "codex"}, Text: "continue"}}
+	m.resolvedCfg.DynamicSnippets = nil
+
+	for _, key := range []tea.KeyMsg{{Type: tea.KeySpace}, {Type: tea.KeyCtrlS}} {
+		next, _ := m.Update(key)
+		m = next.(model)
+		if m.mode != modeList || !strings.Contains(m.errText, "no snippets") {
+			t.Fatalf("mode=%v errText=%q, want a failed picker open", m.mode, m.errText)
+		}
+	}
+	_, quit := m.Update(tea.KeyMsg{Type: tea.KeyEsc})
+	assertQuitCmd(t, quit, "Esc after failed snippet open")
+}
+
+// openNoteThenLoad opens an overlay over the current list and lets a load of
+// the same source finish underneath it, which returns the UI to the list.
+func openNoteThenLoad(m model) model {
+	src, items := m.src, m.items
+	m.openSessionNote("alpha", tmuxServerSpec{})
+	next, _ := m.Update(itemsMsg{generation: m.loadGeneration, src: src, items: items})
+	return next.(model)
+}
+
+func TestSourceLoadUnderOverlayDropsItsReturnFrames(t *testing.T) {
+	m := openNoteThenLoad(newNavTestModel(t, false))
+	_, quit := m.Update(tea.KeyMsg{Type: tea.KeyEsc})
+	assertQuitCmd(t, quit, "Esc after load replaced overlay")
+
+	// The parent of a sub-source belongs to another source and must survive.
+	m = newNavTestModel(t, false)
+	next, _ := m.Update(tea.KeyMsg{Type: tea.KeyCtrlO})
+	m = next.(model)
+	next, _ = m.Update(itemsMsg{generation: m.loadGeneration, src: srcCommands, items: []string{"cmd"}})
+	m = openNoteThenLoad(next.(model))
+	next, back := m.Update(tea.KeyMsg{Type: tea.KeyEsc})
+	m = next.(model)
+	assertNotQuitCmd(t, back, "Esc from commands")
+	if m.src != srcDefault {
+		t.Fatalf("src = %v, want srcDefault", m.src)
+	}
+	_, quit = m.Update(tea.KeyMsg{Type: tea.KeyEsc})
+	assertQuitCmd(t, quit, "outermost Esc")
 }

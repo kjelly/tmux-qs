@@ -690,6 +690,7 @@ func (m *model) startSnippetPickerForTarget(targetEntry string) (tea.Cmd, error)
 
 	if len(choices) == 0 {
 		if clipboardSource != "terminal" {
+			m.dropTopReturnFrame()
 			return nil, fmt.Errorf("no snippets for %s", target.command)
 		}
 		// terminal source: open empty picker with pending status

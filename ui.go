@@ -807,6 +807,11 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}
 		}
 		previousSelection, hasPreviousSelection := m.selectedIdentity()
+		// This load replaces any overlay opened over msg.src, so the frames
+		// those overlays pushed are obsolete. Parent sources stay.
+		for n := len(m.returnStack); n > 0 && m.returnStack[n-1].src == msg.src; n-- {
+			m.dropTopReturnFrame()
+		}
 		m.mode = modeList
 		m.src = msg.src
 		m.loops = msg.loops
