@@ -328,8 +328,10 @@ TUI 啟動時是一個由輸入框、提示列、列表組成的畫面。鍵盤�
 
 ### 模糊比對與排序
 
-- **無輸入時**：所有代表已開啟 tmux session 的來源（Sessions、`Ctrl-a`、
-  `Ctrl-t`、`Ctrl-e`、window 與 Config）都依 tmux 最後活動時間排序；
+- **無輸入時**，Sessions 與 All（`Ctrl-a`）在標題列顯示 `Current: 名稱`。
+  清單依序列出釘選、等待回應（啟用 `float_to_top` 時）、其他工作區及目錄。
+  目前工作區即使已釘選或正在等待，也會標上 `[current]` 並排在最後。
+  只有這一列時仍可選取。開始搜尋後取消這項降權，其他視圖維持各自的排序。
   `Ctrl-w` 依 Agent 狀態與等待時間排序；`Files` 與 `Commands` 保留其來源原始順序
 - **有輸入時**：依 fuzzy 分數排序，使用 fzf 的 `FuzzyMatchV2`（`path`
   scheme），所以 word boundary（尤其是 `/` 之後的路徑段第一個字）、連續字元
@@ -348,8 +350,8 @@ TUI 啟動時是一個由輸入框、提示列、列表組成的畫面。鍵盤�
 
 每次按 `Enter` 連線時，session / path 名稱會寫入 `~/.cache/tmux-qs/recent.json`
 （`$XDG_CACHE_HOME/tmux-qs/recent.json` 為主），記錄**選取次數**與**最後選取時間**。
-對於已開啟的 tmux session，`#{session_activity}` 是首要排序值，包含目前所在的
-session；pane 與 window 列會依其所屬 session 的活動時間排序。沒有 tmux 活動時間的
+同一優先級的執行中 session 先依最近造訪順序排列，再依 tmux 的
+`#{session_activity}` 排列。pane 與 window 列沿用所屬 session 的順序。沒有 tmux 活動時間的
 設定項目與目錄，才使用 **frecency** 分數：以選取次數為基礎，乘上一個隨「上次選取
 多久以前」遞減的權重（<1h ×4、<1d ×2、<1w ×0.5、更舊 ×0.25）。`Files` 與
 `Commands` 不套用這個排序，保留原順序。
@@ -1172,7 +1174,7 @@ toggle-close = ["alt+q", "ctrl+q"]  # picker 內兩個鍵都可切回上一個�
 ### `[waiting] float_to_top`
 
 設為 `true` 時，目前「有等待中 agent」的 session 會在預設 / 全部列表中自動
-排到最上面（在釘選項目下方）。預設 `false`。
+排到釘選項目下方。無搜尋時目前工作區仍排最後。預設 `true`。
 
 ### 設定檔解析失敗
 

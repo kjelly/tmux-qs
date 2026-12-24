@@ -186,6 +186,7 @@ type model struct {
 	zoxideScores            map[string]float64 // entry path -> zoxide frecency score
 	fileSearchDir           string
 	currentSession          string
+	currentSocket           string
 	currentPath             string
 	agentSelectTarget       string
 	agentSelectServer       string
@@ -535,6 +536,7 @@ func newModel(opts ...bool) model {
 		noteEditor:     newSessionNoteEditor(),
 		pinned:         loadPinned(),
 		currentSession: startup.session,
+		currentSocket:  startup.socket,
 		currentPath:    startup.path,
 		selfPane:       startup.pane,
 		themeWatch:     themeWatch,
@@ -580,6 +582,7 @@ func newModel(opts ...bool) model {
 // sequence from forking display-message, list-sessions, then display-message
 // again for three values from the same instant.
 type startupContext struct {
+	socket  string
 	session string
 	path    string
 	pane    paneKey
@@ -590,13 +593,13 @@ func startupTmuxContext() startupContext {
 	if paneID := strings.TrimSpace(os.Getenv(popupPaneEnv)); paneID != "" {
 		args = append(args, "-t", paneID)
 	}
-	args = append(args, "#{session_name}\t#{pane_current_path}\t#{window_id}\t#{pane_index}")
+	args = append(args, "#{session_name}\t#{pane_current_path}\t#{window_id}\t#{pane_index}\t#{socket_path}")
 	out, err := tmuxRunOut(args...)
 	if err != nil {
 		return startupContext{path: initialCurrentPath()}
 	}
 	parts := strings.Split(strings.TrimSpace(out), "\t")
-	if len(parts) < 4 {
+	if len(parts) < 5 {
 		return startupContext{path: initialCurrentPath()}
 	}
 	idx, _ := strconv.Atoi(parts[3])
@@ -605,7 +608,7 @@ func startupTmuxContext() startupContext {
 		path = callerPath
 	}
 	return startupContext{
-		session: parts[0], path: path,
+		session: parts[0], path: path, socket: parts[4],
 		pane: paneKey{session: parts[0], window: parts[2], paneIndex: idx},
 	}
 }
@@ -1474,6 +1477,9 @@ func (m *model) reload(src sourceKind) (tea.Model, tea.Cmd) {
 	m.loading = true
 	m.input.SetValue("")
 	m.src = src
+	if src == srcDefault || src == srcAll {
+		m.cursor, m.offset = 0, 0
+	}
 	m.marked = nil
 	m.tagFilter = ""
 	return *m, loadCmd(src, m.loadGeneration, m.currentSession, m.sessionInfo)
@@ -2144,11 +2150,29 @@ func exactBasenameMatch(item, query string) bool {
 	return prepareFuzzyQuery(query).exactBasename(item)
 }
 
+// A session name is only unique within its tmux server.
+func (m *model) currentWorkspaceRow(entry string) bool {
+	if m.mode != modeList || (m.src != srcDefault && m.src != srcAll) || m.currentSession == "" {
+		return false
+	}
+	if allServersMode {
+		label, bare := sessionServer(entry)
+		server, ok := allServerEndpoint(label)
+		if !ok || server.flag != "-S" || server.value != m.currentSocket {
+			return false
+		}
+		entry = bare
+	}
+	return sameSessionWorkspace(entry, m.currentSession)
+}
+
 // sortTier returns the ordering tier for an entry: 0 pinned (top),
-// 1 waiting agent (when floatWaiting is on for this source), 2 normal.
+// 1 waiting agent, 2 normal, 3 current workspace when browsing without a query.
 // Lower tiers sort earlier.
-func (m *model) sortTier(name string) int {
+func (m *model) sortTier(name string, hasQuery bool) int {
 	switch {
+	case !hasQuery && m.currentWorkspaceRow(name):
+		return 3
 	case m.src == srcLoopSessions && m.loopKeepReason(m.loops[name]) == "":
 		return 0
 	case m.src == srcLoopSessions:

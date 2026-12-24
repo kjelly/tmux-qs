@@ -373,22 +373,36 @@ func TestSnippetSpaceSendsAndKeepsListOpen(t *testing.T) {
 	}
 }
 
-func TestSpaceOpensSnippetPickerForPane(t *testing.T) {
+func TestSessionPickerSnippetTargets(t *testing.T) {
 	withTestTmuxServer(t)
-	const session = "qs-space-snippet"
-	if err := tmuxRun("new-session", "-d", "-s", session); err != nil {
-		t.Skipf("cannot create test session: %v", err)
+	const other = "qs-space-snippet"
+	if err := tmuxRun("new-session", "-d", "-s", other); err != nil {
+		t.Fatal(err)
 	}
-	defer tmuxRun("kill-session", "-t", session)
-
-	m := newModel()
-	m.items = []string{session}
-	m.sessionPaths = map[string]string{session: "/tmp"}
-	m.refilter()
-	updated, _ := m.handleKey(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{' '}})
-	got := updated.(model)
-	if got.mode != modeSnippetSelect {
-		t.Fatalf("mode = %v, want modeSnippetSelect; err=%q", got.mode, got.errText)
+	for _, src := range []sourceKind{srcDefault, srcAll} {
+		m := newModel()
+		m.src = src
+		m.currentSession = "qs-test-root"
+		m.items = []string{m.currentSession, other}
+		m.refilter()
+		for _, tc := range []struct {
+			key  tea.KeyMsg
+			want string
+		}{
+			{tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{' '}}, m.currentSession},
+			{tea.KeyMsg{Type: tea.KeyCtrlS}, other},
+		} {
+			if got, _ := m.selected(); got != other {
+				t.Fatalf("selected %q", got)
+			}
+			updated, _ := m.handleKey(tc.key)
+			got := updated.(model)
+			if got.mode != modeSnippetSelect || got.snippetTarget.session != tc.want {
+				t.Fatalf("%v %q target = %q, want %q, error %q", src, tc.key.String(), got.snippetTarget.session, tc.want, got.errText)
+			}
+			back, _ := got.handleKey(tea.KeyMsg{Type: tea.KeyEsc})
+			m = back.(model)
+		}
 	}
 }
 

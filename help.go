@@ -83,7 +83,7 @@ var helpText = []string{
 	"  Ctrl-c            quit",
 	"",
 	"  Ctrl-a            all (also fuzzy-matches git branch)",
-	"  Session rows      newest tmux activity first (includes current session)",
+	"  Sessions / All    current workspace last until you search",
 	"  Fuzzy ranking     exact directory name first, then shortest path",
 	"  Ctrl-w            waiting agent panes; Enter opens the exact pane",
 	"  Waiting rows      approval / answer / turn complete / possible stall",

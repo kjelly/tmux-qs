@@ -597,9 +597,7 @@ func TestPinningAndSorting(t *testing.T) {
 	}
 }
 
-// TestCurrentWorkspaceUsesStableOrderWithoutActivity verifies that current
-// entries are not forced to the bottom when they have no recency signal.
-func TestCurrentWorkspaceUsesStableOrderWithoutActivity(t *testing.T) {
+func TestCurrentSessionLastKeepsDirectoryOrder(t *testing.T) {
 	home, _ := os.UserHomeDir()
 	m := newModel()
 	m.items = []string{"current-session", "other-session", "~/projects/current-path", "~/projects/other-path"}
@@ -618,7 +616,7 @@ func TestCurrentWorkspaceUsesStableOrderWithoutActivity(t *testing.T) {
 		m.items[m.filtered[2]],
 		m.items[m.filtered[3]],
 	}
-	want := []string{"current-session", "other-session", "~/projects/current-path", "~/projects/other-path"}
+	want := []string{"other-session", "~/projects/current-path", "~/projects/other-path", "current-session"}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("order = %v, want %v", got, want)
 	}
@@ -901,9 +899,7 @@ func TestRefilterEmptyQueryDirectoriesZoxideSorted(t *testing.T) {
 	}
 }
 
-// TestRefilterEmptyQueryCurrentSessionUsesActivity verifies that the current
-// session follows the same activity ordering as every other tmux session.
-func TestRefilterEmptyQueryCurrentSessionUsesActivity(t *testing.T) {
+func TestRefilterCurrentSessionLastEvenAfterDirectories(t *testing.T) {
 	m := newModel()
 	m.currentSession = "alpha" // current tmux session
 	m.currentPath = ""
@@ -925,7 +921,7 @@ func TestRefilterEmptyQueryCurrentSessionUsesActivity(t *testing.T) {
 		m.items[m.filtered[1]],
 		m.items[m.filtered[2]],
 	}
-	want := []string{"alpha", "beta", "~/some-path"}
+	want := []string{"beta", "~/some-path", "alpha"}
 	for i := range want {
 		if got[i] != want[i] {
 			t.Errorf("order = %v, want %v", got, want)
@@ -1370,19 +1366,62 @@ func TestRefilterTmuxPaneRowsUseSessionRecency(t *testing.T) {
 	}
 }
 
-func TestRefilterCurrentSessionUsesRecency(t *testing.T) {
-	m := newModel()
-	m.src = srcAll
-	m.currentSession = "fresh"
-	m.items = []string{"old", "fresh"}
-	m.sessionInfo = map[string]sessionInfo{
-		"old":   {meta: sessionMeta{lastActive: time.Now().Add(-time.Hour), hasLastAct: true}},
-		"fresh": {meta: sessionMeta{lastActive: time.Now(), hasLastAct: true}},
+func TestCurrentWorkspaceBrowseAndSearch(t *testing.T) {
+	for _, src := range []sourceKind{srcDefault, srcAll} {
+		m := newModel()
+		m.src = src
+		m.currentSession = "fresh"
+		m.items = []string{"fresh", "fresh-other"}
+		m.pinned = map[string]bool{"fresh": true}
+		m.visitStack = []string{"fresh", "fresh-other"}
+		m.refilter()
+		if got, _ := m.selected(); got != "fresh-other" {
+			t.Fatalf("%v default selection = %q", src, got)
+		}
+		if !strings.Contains(m.View(), "Current: fresh") || !strings.Contains(m.renderEntry(0, false), "[current] fresh") {
+			t.Fatalf("missing current markers in %q", m.View())
+		}
+		m.input.SetValue("fresh")
+		m.refilter()
+		if got, _ := m.selected(); got != "fresh" {
+			t.Fatalf("search selected %q", got)
+		}
+		m.input.SetValue("")
+		m.items = m.items[:1]
+		m.refilter()
+		if got, _ := m.selected(); got != "fresh" {
+			t.Fatalf("only row selected %q", got)
+		}
+		m.items = append(m.items, "fresh-other")
+		m.src = srcConfigs
+		m.refilter()
+		if got, _ := m.selected(); got != "fresh" {
+			t.Fatalf("config selected %q", got)
+		}
 	}
-	m.recentCache = recentFile{entries: map[string]recentEntry{}}
-	m.refilter()
-	if got := m.items[m.filtered[0]]; got != "fresh" {
-		t.Errorf("current session should use activity order, got %q first", got)
+}
+
+func TestCurrentWorkspaceMatchesOnlyItsServer(t *testing.T) {
+	old := allServersMode
+	t.Cleanup(func() { allServersMode = old })
+	allServersMode = true
+	withTestTmuxServer(t)
+	m := newModel()
+	if m.currentSocket == "" {
+		t.Fatal("missing startup socket")
+	}
+	allServerEndpoints.Lock()
+	oldEndpoints := allServerEndpoints.byLabel
+	allServerEndpoints.byLabel = map[string]tmuxServerSpec{"local": {flag: "-S", value: m.currentSocket}, "other": {flag: "-S", value: "other.sock"}}
+	allServerEndpoints.Unlock()
+	t.Cleanup(func() {
+		allServerEndpoints.Lock()
+		allServerEndpoints.byLabel = oldEndpoints
+		allServerEndpoints.Unlock()
+	})
+	m.currentSession = "work-eink"
+	if !m.currentWorkspaceRow("[local] work") || m.currentWorkspaceRow("[other] work") {
+		t.Fatal("workspace must match both server and base name")
 	}
 }
 

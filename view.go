@@ -51,6 +51,10 @@ func (m model) View() string {
 	headerLine := header
 	if m.mode == modeList {
 		headerLine = "  " + readOnlyButton + header
+		if (m.src == srcDefault || m.src == srcAll) && m.currentSession != "" {
+			headerLine = "  " + readOnlyButton + "  Current: " + m.currentSession + "  Space current · ^s selected" + header
+			headerLine = lipgloss.NewStyle().MaxWidth(max(1, m.width)).Render(headerLine)
+		}
 		if m.src == srcLoopSessions {
 			headerLine = loopSessionsHeader
 		}
@@ -433,6 +437,9 @@ func (m model) renderEntry(idx int, isCursor bool) string {
 	}
 	if m.marked != nil && m.marked[idx] {
 		text = m.styles.success.Render("✓ ") + text
+	}
+	if m.currentWorkspaceRow(entry) {
+		text = "[current] " + text
 	}
 	if m.pinned[trimmed] {
 		text = "📌 " + text
