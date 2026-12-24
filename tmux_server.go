@@ -161,6 +161,25 @@ func serverSpecForLabel(label string) tmuxServerSpec {
 	return tmuxServerSpec{flag: "-L", value: label}
 }
 
+func serverLabelForSpec(server tmuxServerSpec) string {
+	key := server.cacheKey()
+	allServerEndpoints.RLock()
+	for label, spec := range allServerEndpoints.byLabel {
+		if spec.cacheKey() == key {
+			allServerEndpoints.RUnlock()
+			return label
+		}
+	}
+	allServerEndpoints.RUnlock()
+	if server.flag == "-L" && server.value != "" {
+		return server.value
+	}
+	if server.flag == "-S" && server.value != "" {
+		return filepath.Base(server.value)
+	}
+	return "default"
+}
+
 // tmuxTargetContext strips an all-server display prefix and resolves the
 // endpoint that owns the selected target. fallbackLabel is used by window
 // rows, whose tab envelope no longer carries the original prefix.

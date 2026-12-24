@@ -43,6 +43,9 @@ type returnFrame struct {
 	watchSourceTopology string
 
 	snippetTarget           paneTarget
+	snippetTargetKind       snippetTargetKind
+	snippetCurrentOpt       snippetTargetOption
+	snippetSelectedOpt      snippetTargetOption
 	snippetChoices          []SnippetConfig
 	allSnippetChoices       []SnippetConfig
 	snippetCategory         string
@@ -127,6 +130,9 @@ func (m *model) captureReturnFrame() returnFrame {
 		}
 	case modeSnippetSelect:
 		frame.snippetTarget = m.snippetTarget
+		frame.snippetTargetKind = m.snippetTargetKind
+		frame.snippetCurrentOpt = m.snippetCurrentOpt
+		frame.snippetSelectedOpt = m.snippetSelectedOpt
 		frame.snippetChoices = slices.Clone(m.snippetChoices)
 		frame.allSnippetChoices = slices.Clone(m.allSnippetChoices)
 		frame.snippetCategory = m.snippetCategory
@@ -212,6 +218,10 @@ func (m *model) restoreReturnFrame() (tea.Cmd, bool) {
 
 	if frame.mode == modeSnippetSelect {
 		m.snippetTarget = frame.snippetTarget
+		m.snippetTargetKind = frame.snippetTargetKind
+		m.snippetCurrentOpt = frame.snippetCurrentOpt
+		m.snippetSelectedOpt = frame.snippetSelectedOpt
+		m.snippetTargetLoading = false
 		m.snippetChoices = slices.Clone(frame.snippetChoices)
 		m.allSnippetChoices = slices.Clone(frame.allSnippetChoices)
 		m.snippetCategory = frame.snippetCategory

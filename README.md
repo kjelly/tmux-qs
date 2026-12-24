@@ -440,6 +440,7 @@ TUI 內有多個畫面模式，由 `uiMode` 控制：
 完整內容會放在右側預覽。
 
 在 snippet 清單中，`Enter` 送出後關閉 tmux-qs；`Space` 送出後保留清單，方便連續送出。
+在 Sessions／All 由一般 session 列開啟且目前工作區與游標選取目標不同時，分類列下方會顯示可點擊的 `Target: [Current: …] · Selected: …` 切換列（窄螢幕亦會換行並保留真實目標與 foreground 程式）；滑鼠左鍵點選 `Current`／`Selected` 或按 `Ctrl-s` 可切換目標並重新載入 pane、程式、預覽、歷史與適用指令（丟棄舊目標延遲回傳的結果）。明確的 pane 列仍固定操作該 pane，`Space`、`Ctrl-s` 與既有手把映射語意不變。
 若有可用 snippet，最上方的 `📝 Edit session note` 會進入同一個筆記編輯器，
 因此手把可沿用 Y（Space）開清單、A（Enter）確認；既有 snippet 的 Space/Enter
 送出語意不變。

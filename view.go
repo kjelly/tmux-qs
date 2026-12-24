@@ -79,7 +79,14 @@ func (m model) View() string {
 	if m.mode == modeAgentSelect {
 		headerLine = "  Select AI Agent to open workspace with"
 	} else if m.mode == modeSnippetSelect {
-		headerLine = "  Snippets → " + m.snippetTarget.label() + "  [" + m.snippetTarget.command + "] · [ / ] category: " + m.activeSnippetCategory() + " · Enter: send & close · Space: send/keep · Esc: back"
+		switchHint := ""
+		if m.snippetTargetLoading {
+			switchHint = " · switching…"
+		} else if m.hasSnippetTargetSwitch() {
+			switchHint = " · Ctrl-s: toggle target"
+		}
+		headerLine = "  Snippets → " + m.snippetTarget.label() + "  [" + m.snippetTarget.command + "]" + switchHint + " · [ / ] category: " + m.activeSnippetCategory() + " · Enter: send & close · Space: send/keep · Esc: back"
+		headerLine = lipgloss.NewStyle().MaxWidth(max(1, m.width)).Render(headerLine)
 	}
 	// In vimNormal mode, blur the textinput (no cursor) and show
 	// a "NORMAL" indicator instead of the prompt icon. The input
@@ -115,6 +122,9 @@ func (m model) View() string {
 	}
 	if m.mode == modeSnippetSelect {
 		b.WriteString(m.snippetCategoriesLine() + "\n")
+		if m.hasSnippetTargetSwitch() {
+			b.WriteString(m.snippetTargetBarLine() + "\n")
+		}
 	} else {
 		b.WriteString(m.sourceTabsLine() + "\n")
 	}
@@ -333,7 +343,9 @@ func (m model) viewSnippetInlinePreview() string {
 		lines = lines[len(lines)-maxLines:]
 	}
 	var b strings.Builder
-	b.WriteString(m.styles.dim.Render("  "+m.snippetTarget.label()+" · "+m.snippetTarget.command) + "\n")
+	targetLine := "  " + m.snippetTarget.label() + " · " + m.snippetTarget.command
+	targetLine = lipgloss.NewStyle().MaxWidth(max(1, m.width)).Render(targetLine)
+	b.WriteString(m.styles.dim.Render(targetLine) + "\n")
 	for _, line := range lines {
 		if lipgloss.Width(line) > m.width-2 {
 			line = lipgloss.NewStyle().MaxWidth(m.width - 2).Render(line)

@@ -201,6 +201,10 @@ type model struct {
 	savedItems              []string
 	templateMode            bool // true when Alt-t triggered template selection
 	snippetTarget           paneTarget
+	snippetTargetKind       snippetTargetKind
+	snippetCurrentOpt       snippetTargetOption
+	snippetSelectedOpt      snippetTargetOption
+	snippetTargetLoading    bool
 	snippetChoices          []SnippetConfig
 	allSnippetChoices       []SnippetConfig
 	snippetCategory         string
@@ -1301,23 +1305,51 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return noteClearMsg{}
 		})
 
+	case snippetTargetLoadedMsg:
+		if msg.generation != m.snippetGeneration || m.mode != modeSnippetSelect {
+			return m, nil
+		}
+		m.snippetTargetLoading = false
+		if msg.err != nil {
+			m.errText = msg.err.Error()
+			return m, nil
+		}
+		m.snippetTargetKind = msg.kind
+		m.snippetTarget = msg.target
+		m.snippetPreview = msg.preview
+		m.allSnippetChoices = msg.choices
+		m.snippetClipboardPending = msg.clipboardPending
+		m.snippetEmptyUnavailable = false
+		m.errText = ""
+		m.sendConfirm = ""
+		m.snippetCategory = "All"
+		m.applySnippetCategory()
+		if msg.clipboardPending {
+			return m, asyncClipboardCmd(m.snippetGeneration, msg.target, m.cfg().Clipboard)
+		}
+		return m, nil
+
 	case snippetSendMsg:
+		if msg.generation != m.snippetGeneration || m.mode != modeSnippetSelect {
+			m.loading = false
+			return m, nil
+		}
 		m.loading = false
 		if msg.err != nil {
 			m.errText = "send failed: " + msg.err.Error()
 			return m, nil
 		}
-		name := m.selectedSnippet.Name
-		target := m.snippetTarget.label()
-		if strings.TrimSpace(m.selectedSnippet.Text) != "" && !m.selectedSnippet.NoHistory {
-			m.recordInput(m.selectedSnippet.Text)
-			if isAgentCommand(m.snippetTarget.command, m.watchOpt) {
-				appendScopedPromptHistory(m.snippetTarget.path, m.snippetTarget.command, m.selectedSnippet.Text)
+		name := msg.snippet.Name
+		target := msg.target.label()
+		if strings.TrimSpace(msg.snippet.Text) != "" && !msg.snippet.NoHistory {
+			m.recordInput(msg.snippet.Text)
+			if isAgentCommand(msg.target.command, m.watchOpt) {
+				appendScopedPromptHistory(msg.target.path, msg.target.command, msg.snippet.Text)
 			}
 		}
-		if m.selectedSnippet.Acknowledge {
+		if msg.snippet.Acknowledge {
 			m.sendConfirm = "marked " + target + " reviewed"
-		} else if m.selectedSnippet.Snooze {
+		} else if msg.snippet.Snooze {
 			m.sendConfirm = "snoozed " + target + " for 10m"
 		} else {
 			m.sendConfirm = "sent " + name + " to " + target
@@ -1351,10 +1383,21 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				prevKey = snippetActionKey(m.snippetChoices[idx])
 			}
 		}
+		history := m.inputHistory
+		if isAgentCommand(m.snippetTarget.command, m.watchOpt) {
+			history = scopedPromptHistory(m.snippetTarget.path, m.snippetTarget.command)
+		}
+		paneEvent := readPaneAgentEvent(m.snippetTarget.server, m.snippetTarget.paneID)
+		resumes := resumeSnippetChoices(m.snippetTarget, paneEvent)
+		var agentActions []SnippetConfig
+		if m.src == srcWaiting || paneEvent.Agent != "" {
+			agentActions = append(agentActions, SnippetConfig{Name: "Mark agent reviewed", Acknowledge: true, NoHistory: true, Favorite: m.src == srcWaiting})
+			agentActions = append(agentActions, SnippetConfig{Name: "Snooze agent 10m", Snooze: true, NoHistory: true})
+		}
 		configured := matchingSnippetsForTarget(m.cfg().Snippets, m.snippetTarget.command, m.snippetTarget.path, m.cfg().SnippetCommandSets)
-		recent := recentSnippetChoices(m.inputHistory, 6)
+		recent := recentSnippetChoices(history, 6)
 		ctxSnippets := extractContextSnippets(m.snippetPreview, "", m.snippetTarget.command, m.cfg().DynamicSnippets, m.cfg().SnippetCommandSets)
-		choices := assembleSnippetChoices(configured, recent, ctxSnippets, m.inputHistory)
+		choices := assembleSnippetChoices(append(agentActions, append(configured, resumes...)...), recent, ctxSnippets, history)
 
 		clipSnippet := SnippetConfig{
 			Name:      "Paste Clipboard: " + runeSafePreview(sanitized, 30),
@@ -1373,7 +1416,7 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if !exists {
 			choices = append(choices, clipSnippet)
 		}
-		choices = rankSnippets(choices, m.inputHistory)
+		choices = rankSnippets(choices, history)
 		if len(choices) > 0 {
 			choices = prependSessionNoteChoice(choices)
 		}
@@ -2614,7 +2657,7 @@ func (m *model) listHeight() int {
 	// the whole frame upward on the next redraw.
 	h := m.height - 4 - m.inputPad // padding + prompt + tabs + header + error/status line
 	if m.mode == modeSnippetSelect {
-		h -= snippetCategoryRowCount(m.activeSnippetCategory(), m.width) - 1
+		h -= (snippetCategoryRowCount(m.activeSnippetCategory(), m.width) - 1) + m.snippetTargetRowCount()
 	} else {
 		h -= sourceTabRowCount(m.width) - 1
 	}
@@ -2637,7 +2680,7 @@ func (m *model) listItemCapacity() int {
 
 func (m *model) listStartRow() int {
 	if m.mode == modeSnippetSelect {
-		row := m.inputPad + 2 + snippetCategoryRowCount(m.activeSnippetCategory(), m.width)
+		row := m.inputPad + 2 + snippetCategoryRowCount(m.activeSnippetCategory(), m.width) + m.snippetTargetRowCount()
 		if m.width < previewColumnMinWidth {
 			row += m.snippetInlinePreviewLineCount()
 		}
