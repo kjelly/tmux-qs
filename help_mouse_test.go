@@ -42,24 +42,27 @@ func TestHelpToggleEnterAndExit(t *testing.T) {
 }
 
 // TestViewHelpRendersBindings verifies the help overlay lists key
-// bindings across scrollable pages when m.mode is modeHelp.
+// bindings across categories and scrollable pages when m.mode is modeHelp.
 func TestViewHelpRendersBindings(t *testing.T) {
 	m := newModel()
 	m.height = 30
 	m.width = 80
 	m.openHelp()
 	var combined strings.Builder
-	for {
-		combined.WriteString(m.View())
-		combined.WriteByte('\n')
-		if m.helpOffset >= m.helpMaxOffset() {
-			break
+	for i := range helpCategories {
+		m.setHelpCategory(i)
+		for {
+			combined.WriteString(m.View())
+			combined.WriteByte('\n')
+			if m.helpOffset >= m.helpMaxOffset() {
+				break
+			}
+			m.scrollHelp(m.helpViewportHeight())
 		}
-		m.scrollHelp(m.helpViewportHeight())
 	}
 	view := combined.String()
 	for _, expect := range []string{
-		"key bindings",
+		"[/ Search]",
 		"Alt-Enter",
 		"Alt-n",
 		"Ctrl-r",
@@ -187,10 +190,10 @@ func TestHelpShortViewportShowsStartEndAndPosition(t *testing.T) {
 			t.Errorf("top line %d width = %d > 80: %q", i, w, line)
 		}
 	}
-	if !strings.Contains(topView, "tmux-qs · key bindings") {
-		t.Errorf("top view should contain title, got:\n%s", topView)
+	if !strings.Contains(topView, "[/ Search]") || !strings.Contains(topView, "[Basics]") {
+		t.Errorf("top view should contain search and category rows, got:\n%s", topView)
 	}
-	if !strings.Contains(topView, "1–14 / ") || !strings.Contains(topView, "· Top") {
+	if !strings.Contains(topView, "1–13 / ") || !strings.Contains(topView, "Page 1/") || !strings.Contains(topView, "· Top") {
 		t.Errorf("top view should contain top position indicator, got:\n%s", topView)
 	}
 
@@ -210,7 +213,7 @@ func TestHelpShortViewportShowsStartEndAndPosition(t *testing.T) {
 	updated, _ = m.Update(tea.KeyMsg{Type: tea.KeyEnd})
 	m = updated.(model)
 	endView := m.View()
-	if !strings.Contains(endView, "In normal mode (vim)") {
+	if !strings.Contains(endView, "quit immediately") {
 		t.Errorf("end view should contain tail text, got:\n%s", endView)
 	}
 	if !strings.Contains(endView, "· End") {
@@ -257,11 +260,14 @@ func TestWrapHelpLinesWidthAndBlankPreservation(t *testing.T) {
 		}
 	}
 
-	// Real helpText at 80 and 40 columns must never overflow.
-	for _, width := range []int{80, 40} {
-		for i, line := range wrapHelpLines(helpText, width) {
-			if w := lipgloss.Width(line); w > width {
-				t.Errorf("helpText width %d: line %d width %d exceeds limit: %q", width, i, w, line)
+	// The real help must never overflow, in any category.
+	for _, width := range []int{80, 40, 24} {
+		for category := range helpCategories {
+			m := model{width: width, helpCategory: category}
+			for i, line := range m.helpLines() {
+				if w := lipgloss.Width(line); w > width {
+					t.Errorf("help category %d width %d: line %d width %d exceeds limit: %q", category, width, i, w, line)
+				}
 			}
 		}
 	}

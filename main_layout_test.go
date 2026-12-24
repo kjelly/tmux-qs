@@ -59,14 +59,14 @@ func clickAt(m model, x, y int) (model, tea.Cmd) {
 func requireClicksMatchText(t *testing.T, m model) {
 	t.Helper()
 	lines := strings.Split(stripANSIForPTY(m.View()), "\n")
-	for _, item := range sourceTabLayout(m.width) {
+	for _, item := range m.sourceTabLayout() {
 		row := m.inputPad + 1 + item.row
 		column := item.x
 		if got := lines[row][column : column+len(item.text)]; got != item.text {
 			t.Fatalf("width %d: tab text at (%d,%d) = %q, want %q", m.width, column, row, got, item.text)
 		}
 		for _, x := range []int{column, column + len(item.text) - 1} {
-			if src, ok := sourceTabAtPosition(x, item.row, m.width); !ok || src != item.tab.src {
+			if src, ok := m.sourceTabAtPosition(x, item.row); !ok || src != item.tab.src {
 				t.Fatalf("width %d: tab %q not hit at column %d", m.width, item.text, x)
 			}
 		}
@@ -274,6 +274,7 @@ func TestCommandsHeaderClickOpensActionsNotReadOnly(t *testing.T) {
 func TestHintsFollowConfiguredKeys(t *testing.T) {
 	m := newLayoutTestModel(t, 200, 12)
 	m.resolvedCfg.Keybindings = map[string][]string{"snippets": {"alt+s"}}
+	m.keymap = buildKeymap(m.resolvedCfg)
 	if hints := m.keyHints(); !slices.Contains(hints, "Alt-s snippets") || slices.Contains(hints, "^s snippets") {
 		t.Fatalf("hints = %q", hints)
 	}

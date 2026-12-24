@@ -366,7 +366,7 @@ TUI 內有多個畫面模式，由 `uiMode` 控制：
 |------|------|------|
 | `modeList` | 預設 | 主列表 |
 | `modeBranch` | `Ctrl-b` | 列出選定 repo 的 git branches |
-| `modeHelp` | `?` | 可捲動按鍵說明覆蓋層（獨立處理捲動／點擊／滾輪；`?` 或 `Esc` 恢復原畫面） |
+| `modeHelp` | `?` | 可搜尋、分類的[說明頁](#說明頁)（獨立處理按鍵與滑鼠；`?` 或 `Esc` 恢復原畫面） |
 | `modeFiles` | `Ctrl-f` | 在選定／目前目錄下 fuzzy 搜尋檔案 |
 | `modeAgentSelect` | `Alt-v` / `Alt-t` | 選擇 AI agent / 套用 template |
 | `modeTag` | `Ctrl-,` | 依標籤過濾 |
@@ -533,7 +533,28 @@ TUI 內有多個畫面模式，由 `uiMode` 控制：
 | `Alt-o` | 開啟選定專案的 git remote URL（`xdg-open`） |
 | `Alt-e` | 在選定 workspace 與其 `-eink` 配對 session 間切換（不存在時建立） |
 | `Ctrl-Space` | 切換 per-pane 詳情面板（顯示哪個 pane 在等、tty 多久沒動） |
-| `?` | 開啟說明覆蓋層（`helpText`）；說明頁獨立處理 `↑`／`↓`、`PgUp`／`PgDn`、`Home`／`End` 與滑鼠滾輪，忽略 `Enter` 與底層點擊，`?` 或 `Esc` 恢復原模式與狀態 |
+| `?` | 開啟[說明頁](#說明頁)，關閉後恢復原模式與狀態 |
+
+### 說明頁
+
+說明分成 `Basics`、`Agent`、`Sessions`、`Git`、`Vim`、`Advanced` 六類。一般清單先開 `Basics`，
+首屏列出搜尋、切換、返回，以及目前（Current）與選取（Selected）目標的差異。
+從 Waiting、snippet 或 Agent 清單開啟時先顯示 `Agent`，從 branch 清單先顯示 `Git`，
+從 Cleanup、Loop Sessions、template、標籤或群組清單先顯示 `Sessions`。
+
+| 操作 | 功能 |
+|------|------|
+| `Tab`／`Shift-Tab`、`→`／`←`、`]`／`[`，或左鍵點分類 | 切換分類 |
+| `/`，或左鍵點 `[/ Search]` | 搜尋所有分類；多個字詞須全部符合，不分大小寫 |
+| 搜尋中 `Enter` | 結束輸入並保留結果 |
+| `↑`／`↓`、`PgUp`／`PgDn`、`Home`／`End`、滾輪 | 捲動；底部顯示頁碼與行數 |
+| `Esc` | 先清除搜尋，再關閉說明 |
+| `?` | 關閉說明（輸入搜尋文字時是一般字元） |
+
+手把可用左搖桿捲動與切換分類、額外按鍵（`Tab`）切換分類、B 返回，或用滑鼠點選；輸入搜尋文字仍需鍵盤。
+
+說明頁、來源分頁、狀態列與刪除確認提示都顯示 [`[keybindings]`](#keybindings) 生效後的按鍵。
+某個動作唯一的按鍵被其他動作占用時，說明頁顯示 `(no key)`，其他提示則省略該按鍵。
 
 ### 滑鼠
 
@@ -541,7 +562,7 @@ TUI 啟動時即自動開啟 `tea.WithMouseCellMotion()`。
 
 - **左鍵點選**：直接點某個 row 跳 cursor
 - **滾輪上 / 下**：cursor 上 / 下捲一列
-- **source tabs 左鍵點選**：切換 `Sessions`、`All ^a`、`Waiting ^w`、`Tmux ^t`、`Panes ^e`、`Config ^g`、`Files ^f`、`Commands ^o`；tab 仍保留鍵盤快捷鍵提示，窄畫面會完整換行而非裁掉後段 tab
+- **source tabs 左鍵點選**：切換 `Sessions`、`All ^a`、`Waiting ^w`、`Tmux ^t`、`Panes ^e`、`Config ^g`、`Files ^f`、`Commands ^o`；tab 仍保留鍵盤快捷鍵提示（重新綁定後顯示第一個生效的按鍵），窄畫面會完整換行而非裁掉後段 tab
 - 寬畫面右側的預覽欄沒有清單列，點選預覽欄不會移動 cursor
 - 中鍵不處理（terminal 普遍把中鍵當 paste，避免衝突）
 
@@ -1287,11 +1308,11 @@ TUI 會在 XDG 目錄下維護多份小型 cache / state：
 |------|------|
 | `main.go` | CLI 解析、模式選擇（`--last` / `--back` / `--toggle`）、popup 啟動、TUI 進入 |
 | `ui.go` | Bubble Tea model、Update、訊息處理、列表 / 預覽 / 輸入框狀態 |
-| `view.go` | View 渲染（list、preview、detail、help overlay）、fuzzy match 高亮 |
+| `view.go` | View 渲染（list、preview、detail）、fuzzy match 高亮 |
 | `keybindings.go` | 全部按鍵 dispatch（含 vim normal 模式）、fuzzy 評分 |
 | `keymap.go` | `[keybindings]` 重綁：action→key 預設表、pressed→canonical 轉換 |
 | `history.go` | 輸入框歷史的讀寫（`input-history.txt`） |
-| `help.go` | `helpText` 說明覆蓋層內容（與 keybindings 同步） |
+| `help.go` | 說明頁的分類內容（`helpCategories`）、搜尋、按鍵、滑鼠與渲染；按鍵由 `keymap.go` 產生 |
 | `sources.go` | 所有 `loadSource` 種類、zoxide / find / panes / ssh / cleanup / commands 載入 |
 | `connect.go` | `connect()` 決策樹、session 建立、layout script、template 套用、pane pick |
 | `git.go` | branch 解析（讀 `.git/HEAD`，不 fork）、`switchBranch`、`isGitDirty` |

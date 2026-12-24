@@ -153,7 +153,17 @@ func (m model) actionHint(action, label string) string {
 	if key == "" {
 		return ""
 	}
-	return strings.ReplaceAll(key, "Ctrl-", "^") + " " + label
+	return compactKey(key) + " " + label
+}
+
+// fixedHint labels a key without an action name, or returns "" when the user
+// bound that key to an action.
+func (m model) fixedHint(key, label string) string {
+	shown := m.fixedKey(key)
+	if shown == "" {
+		return ""
+	}
+	return shown + " " + label
 }
 
 // keyHints lists the keys that work in the current source and mode, most
@@ -179,12 +189,12 @@ func (m model) keyHints() []string {
 	if m.searchEdit {
 		return []string{"Esc exit search", "Space inserts space", "Enter select", "↑/↓ move"}
 	}
-	search := "Alt-/ search"
+	search := m.fixedHint("alt+/", "search")
 	if m.vimMode == vimNormal {
 		search = "/ search"
 	}
 	if m.src == srcCleanup || m.src == srcLoopSessions {
-		return []string{"Space mark", m.actionHint("kill", "clean"), "Alt-a mark visible", "F5 refresh", "Esc back", search}
+		return []string{m.fixedHint("space", "mark"), m.actionHint("kill", "clean"), m.fixedHint("alt+a", "mark visible"), m.fixedHint("f5", "refresh"), "Esc back", search}
 	}
 
 	var hints []string
@@ -203,7 +213,7 @@ func (m model) keyHints() []string {
 	switch {
 	case running && paneRows:
 		// Space and Ctrl-s address the same pane here.
-		hints = append(hints, "Space snippets")
+		hints = append(hints, m.fixedHint("space", "snippets"))
 	case running:
 		hints = append(hints, m.actionHint("snippets", "snippets"))
 	case selected:
@@ -213,17 +223,17 @@ func (m model) keyHints() []string {
 	if len(m.returnStack) > 0 {
 		hints = append(hints, "Esc back")
 	}
-	hints = append(hints, "? help")
+	hints = append(hints, m.fixedHint("?", "help"))
 	if running {
 		hints = append(hints, enter)
 	}
 	if selected && !paneRows && m.currentSession != "" && (m.src == srcDefault || m.src == srcAll) {
-		hints = append(hints, "Space current snippets")
+		hints = append(hints, m.fixedHint("space", "current snippets"))
 	}
 	if m.src == srcTmux {
-		hints = append(hints, "Tab sessions")
+		hints = append(hints, m.fixedHint("tab", "sessions"))
 	} else {
-		hints = append(hints, "Tab panes")
+		hints = append(hints, m.fixedHint("tab", "panes"))
 	}
 	if running {
 		hints = append(hints, m.actionHint("kill", "kill"))
@@ -274,7 +284,9 @@ func (m model) statusState() (string, lipgloss.Style) {
 		return "✗ " + m.errText, m.styles.err
 	case result != "":
 		if len(m.killedUndo) > 0 {
-			result += " · Alt-u undo layout only"
+			if undo := m.actionHint("undo", "undo layout only"); undo != "" {
+				result += hintSeparator + undo
+			}
 		}
 		if failed {
 			return "⚠ " + result, m.styles.warn
@@ -285,7 +297,11 @@ func (m model) statusState() (string, lipgloss.Style) {
 	case m.loading:
 		return "… Loading", m.styles.dim
 	case len(m.killedUndo) > 0:
-		return fmt.Sprintf("✓ Killed %d · Alt-u undo", len(m.killedUndo)), m.styles.success
+		text := fmt.Sprintf("✓ Killed %d", len(m.killedUndo))
+		if undo := m.actionHint("undo", "undo"); undo != "" {
+			text += hintSeparator + undo
+		}
+		return text, m.styles.success
 	case m.mode == modeList && m.src != srcWaiting && m.waiting.totalWaiting > 0:
 		return fmt.Sprintf("⚠ %d waiting", m.waiting.totalWaiting), m.styles.warn
 	}

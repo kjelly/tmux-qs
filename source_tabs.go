@@ -8,9 +8,10 @@ import (
 )
 
 type sourceTab struct {
-	label string
-	key   string
-	src   sourceKind
+	label  string
+	action string // [keybindings] action that opens the source, if any
+	key    string // bound key, filled in by boundSourceTabs
+	src    sourceKind
 }
 
 type positionedSourceTab struct {
@@ -24,13 +25,24 @@ type positionedSourceTab struct {
 // useful during controller-driven navigation.
 var sourceTabs = []sourceTab{
 	{label: "Sessions", src: srcDefault},
-	{label: "All", key: "^a", src: srcAll},
-	{label: "Waiting", key: "^w", src: srcWaiting},
-	{label: "Tmux", key: "^t", src: srcTmux},
-	{label: "Panes", key: "^e", src: srcPanes},
-	{label: "Config", key: "^g", src: srcConfigs},
-	{label: "Files", key: "^f", src: srcFiles},
-	{label: "Commands", key: "^o", src: srcCommands},
+	{label: "All", action: "all", src: srcAll},
+	{label: "Waiting", action: "waiting", src: srcWaiting},
+	{label: "Tmux", action: "tmux", src: srcTmux},
+	{label: "Panes", action: "panes", src: srcPanes},
+	{label: "Config", action: "configs", src: srcConfigs},
+	{label: "Files", action: "files", src: srcFiles},
+	{label: "Commands", action: "commands", src: srcCommands},
+}
+
+// boundSourceTabs labels each tab with the first key bound to it. A tab whose
+// action has no key shows its name only.
+func (m model) boundSourceTabs() []sourceTab {
+	tabs := make([]sourceTab, len(sourceTabs))
+	for i, tab := range sourceTabs {
+		tab.key = compactKey(m.firstKeyForAction(tab.action))
+		tabs[i] = tab
+	}
+	return tabs
 }
 
 func sourceTabText(tab sourceTab) string {
@@ -50,18 +62,16 @@ func compactSourceTabText(tab sourceTab) string {
 // sourceTabLayout wraps complete tabs instead of allowing the terminal
 // renderer to clip the later sources on narrow screens. Every advertised tab
 // therefore remains visible and clickable.
-func sourceTabLayout(width int) []positionedSourceTab {
-	if width < 1 {
-		width = 80
-	}
+func (m model) sourceTabLayout() []positionedSourceTab {
+	width, tabs := m.layoutWidth(), m.boundSourceTabs()
 	pos, row := 2, 0
 	fullWidth := 2
-	for _, tab := range sourceTabs {
+	for _, tab := range tabs {
 		fullWidth += lipgloss.Width(sourceTabText(tab)) + 1
 	}
 	compact := fullWidth-1 > width
-	layout := make([]positionedSourceTab, 0, len(sourceTabs))
-	for _, tab := range sourceTabs {
+	layout := make([]positionedSourceTab, 0, len(tabs))
+	for _, tab := range tabs {
 		text := sourceTabText(tab)
 		if compact {
 			text = compactSourceTabText(tab)
@@ -77,16 +87,16 @@ func sourceTabLayout(width int) []positionedSourceTab {
 	return layout
 }
 
-func sourceTabRowCount(width int) int {
-	layout := sourceTabLayout(width)
+func (m model) sourceTabRowCount() int {
+	layout := m.sourceTabLayout()
 	if len(layout) == 0 {
 		return 0
 	}
 	return layout[len(layout)-1].row + 1
 }
 
-func sourceTabAtPosition(x, row, width int) (sourceKind, bool) {
-	for _, item := range sourceTabLayout(width) {
+func (m model) sourceTabAtPosition(x, row int) (sourceKind, bool) {
+	for _, item := range m.sourceTabLayout() {
 		if item.row == row && x >= item.x && x < item.x+lipgloss.Width(item.text) {
 			return item.tab.src, true
 		}
@@ -95,8 +105,8 @@ func sourceTabAtPosition(x, row, width int) (sourceKind, bool) {
 }
 
 func (m model) sourceTabsLine() string {
-	rows := make([][]string, sourceTabRowCount(m.width))
-	for _, item := range sourceTabLayout(m.width) {
+	rows := make([][]string, m.sourceTabRowCount())
+	for _, item := range m.sourceTabLayout() {
 		text := item.text
 		if m.src == item.tab.src || (m.src == srcDefault && item.tab.src == srcDefault) {
 			text = m.styles.selected.Render(text)

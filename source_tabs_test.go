@@ -7,9 +7,10 @@ import (
 )
 
 func TestSourceTabAtMapsVisibleTabs(t *testing.T) {
+	m := model{width: 200}
 	pos := 2
-	for _, tab := range sourceTabs {
-		got, ok := sourceTabAtPosition(pos+1, 0, 200)
+	for _, tab := range m.boundSourceTabs() {
+		got, ok := m.sourceTabAtPosition(pos+1, 0)
 		if !ok || got != tab.src {
 			t.Errorf("sourceTabAt(%d) = %v, %v; want %v, true", pos+1, got, ok, tab.src)
 		}
@@ -18,22 +19,22 @@ func TestSourceTabAtMapsVisibleTabs(t *testing.T) {
 }
 
 func TestSourceTabAtIgnoresSeparators(t *testing.T) {
-	if _, ok := sourceTabAtPosition(0, 0, 200); ok {
+	if _, ok := (model{width: 200}).sourceTabAtPosition(0, 0); ok {
 		t.Fatal("leading padding should not activate a source tab")
 	}
 }
 
 func TestNarrowSourceTabsRemainVisibleAndClickable(t *testing.T) {
-	const width = 42
-	layout := sourceTabLayout(width)
-	if sourceTabRowCount(width) < 2 {
+	m := model{width: 42}
+	layout := m.sourceTabLayout()
+	if m.sourceTabRowCount() < 2 {
 		t.Fatal("narrow source tabs should wrap")
 	}
 	if len(layout) != len(sourceTabs) {
 		t.Fatalf("layout has %d tabs, want %d", len(layout), len(sourceTabs))
 	}
 	for _, item := range layout {
-		got, ok := sourceTabAtPosition(item.x, item.row, width)
+		got, ok := m.sourceTabAtPosition(item.x, item.row)
 		if !ok || got != item.tab.src {
 			t.Errorf("click at (%d,%d) = %v,%v; want %v,true", item.x, item.row, got, ok, item.tab.src)
 		}

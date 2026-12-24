@@ -220,6 +220,16 @@ func (m *model) scrollCleanupConfirmation(delta int) {
 	m.cleanup.offset = min(max(0, m.cleanup.offset+delta), max(0, len(m.cleanup.targets)-m.cleanupConfirmationHeight()))
 }
 
+// confirmKeysLine lists the keys shared by the Cleanup and Loop Sessions
+// confirmation screens.
+func (m model) confirmKeysLine() string {
+	confirm := "Enter"
+	if key := m.shortcutForAction("kill"); key != "" {
+		confirm += " / " + key
+	}
+	return confirm + " confirm · Esc cancel · ↑↓ scroll"
+}
+
 func (m model) viewCleanupConfirmation() string {
 	if m.cleanup.running {
 		return "Checking and removing stale sessions…"
@@ -227,10 +237,14 @@ func (m model) viewCleanupConfirmation() string {
 	count := len(m.cleanup.targets)
 	start := min(m.cleanup.offset, max(0, count-m.cleanupConfirmationHeight()))
 	end := min(count, start+m.cleanupConfirmationHeight())
+	undo := m.shortcutForAction("undo")
+	if undo == "" {
+		undo = "Undo"
+	}
 	lines := []string{
 		m.styles.warn.Render(fmt.Sprintf("Remove %d stale session(s)?", count)),
-		"Enter / Ctrl-d confirm · Esc cancel · ↑↓ scroll",
-		m.styles.dim.Render("Alt-u restores windows/panes/layout & dirs only; running processes & in-memory state cannot be recovered"),
+		m.confirmKeysLine(),
+		m.styles.dim.Render(undo + " restores windows/panes/layout & dirs only; running processes & in-memory state cannot be recovered"),
 	}
 	if m.cleanup.hiddenMarked > 0 {
 		lines = append(lines, m.styles.warn.Render(fmt.Sprintf("Warning: includes %d marked session(s) hidden by current filter", m.cleanup.hiddenMarked)))
