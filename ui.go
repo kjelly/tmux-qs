@@ -2391,7 +2391,7 @@ func (m *model) detailLineCount() int {
 
 func (m *model) clampScroll() {
 	if len(m.filtered) == 0 {
-		m.cursor = 0
+		// Keep the cursor: a restored last view sets it before items load.
 		m.offset = 0
 		return
 	}

@@ -322,3 +322,25 @@ func TestLongListPreviewEnterAndCtrlSMatchVisibleSelection(t *testing.T) {
 	}
 	verifyConsistent("after scrolling down to row 9", m)
 }
+
+// A restored last view applies the saved cursor before the items load, and the
+// first WindowSizeMsg arrives while the list is still empty.
+func TestRestoredCursorSurvivesResizeBeforeItemsLoad(t *testing.T) {
+	loaded := newLongSessionModel(100, 11)
+	m := newModel()
+	applyLastView(&m, lastView{Src: int(srcDefault), Mode: int(modeList), Cursor: 10})
+
+	updated, _ := m.Update(tea.WindowSizeMsg{Width: 100, Height: 11})
+	updated, _ = updated.(model).Update(itemsMsg{
+		src:        srcDefault,
+		items:      loaded.items,
+		info:       loaded.sessionInfo,
+		generation: m.loadGeneration,
+	})
+	got := updated.(model)
+
+	if got.cursor != 10 {
+		t.Fatalf("restored cursor = %d, want 10", got.cursor)
+	}
+	assertSingleVisibleCursorRow(t, got, got.items[got.filtered[10]])
+}
