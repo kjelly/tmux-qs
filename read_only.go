@@ -25,9 +25,15 @@ func (m model) chooseReadOnly() (tea.Model, tea.Cmd) {
 	case srcLoopSessions:
 		loop, ok := m.loops[entry]
 		target, label, runningSession = loop.name, loop.label, ok
-	case srcDefault, srcAll, srcCleanup:
+	case srcCleanup:
+		if c, ok := m.cleanups[entry]; ok {
+			target, label, runningSession = c.name, c.label, true
+		} else {
+			_, runningSession = m.sessionPaths[target]
+		}
+	case srcDefault, srcAll:
 		_, runningSession = m.sessionPaths[target]
-		if allServersMode && m.src != srcCleanup {
+		if allServersMode {
 			label, target = sessionServer(target)
 		}
 	case srcTmux, srcPanes, srcWaiting, srcWindows:

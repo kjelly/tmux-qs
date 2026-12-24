@@ -559,18 +559,27 @@ func TestVimDDKillsSelectedSessionAfterConfirmation(t *testing.T) {
 }
 
 // TestCtrlDBulkCleanupStaleSessions verifies that pressing Ctrl-d in srcCleanup mode
-// sets the pendingKill flag to "cleanup-all" and shows a prompt.
+// without marks opens confirmation for only the cursor row (never the whole list).
 func TestCtrlDBulkCleanupStaleSessions(t *testing.T) {
 	m := newModel()
+	m.width, m.height = 100, 24
 	m.src = srcCleanup
 	m.items = []string{"stale1", "stale2"}
+	m.cleanups = map[string]cleanupSession{
+		"stale1": {entry: "stale1", name: "stale1", id: "$1", staleReason: "missing path"},
+		"stale2": {entry: "stale2", name: "stale2", id: "$2", staleReason: "inactive 10d"},
+	}
 	m.filtered = []int{0, 1}
 	m.cursor = 0
 
 	updated, cmd := m.handleKey(tea.KeyMsg{Type: tea.KeyCtrlD})
 	m = updated.(model)
-	if m.pendingKill != "cleanup-all" || !strings.Contains(m.errText, "kill all 2 stale session") || cmd != nil {
-		t.Errorf("expected pendingKill='cleanup-all' and prompt for 2 sessions, got %q, %q, %v", m.pendingKill, m.errText, cmd)
+	if cmd != nil || len(m.cleanup.targets) != 1 || m.cleanup.targets[0].name != "stale1" {
+		t.Fatalf("expected confirmation for only stale1, got targets=%+v cmd=%v err=%q", m.cleanup.targets, cmd, m.errText)
+	}
+	view := m.View()
+	if !strings.Contains(view, "Remove 1 stale session(s)?") || !strings.Contains(view, "stale1") || strings.Contains(view, "stale2") {
+		t.Fatalf("unexpected confirmation view:\n%s", view)
 	}
 }
 

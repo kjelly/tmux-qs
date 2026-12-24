@@ -66,8 +66,9 @@ type (
 		// info is the tmux session snapshot (path + meta), captured in
 		// the same background goroutine as the item load so the Update
 		// loop never forks tmux synchronously.
-		info  map[string]sessionInfo
-		loops map[string]loopSession
+		info     map[string]sessionInfo
+		loops    map[string]loopSession
+		cleanups map[string]cleanupSession
 	}
 	sourceEnrichmentMsg struct {
 		err          error
@@ -339,6 +340,8 @@ type model struct {
 	pendingKill string
 	loops       map[string]loopSession
 	loopCleanup loopCleanupState
+	cleanups    map[string]cleanupSession
+	cleanup     cleanupState
 
 	// marked is the set of filtered indices that have been toggled
 	// with Space for multi-select batch operations. Reset on source
@@ -648,6 +651,9 @@ func loadCmd(src sourceKind, generation uint64, currentSession string, previousI
 		if src == srcLoopSessions {
 			return loadLoopSessions(generation, currentSession, previousInfo)
 		}
+		if src == srcCleanup {
+			return loadCleanupSessions(generation, currentSession, previousInfo)
+		}
 		topology := loadWatchSourceTopology(src)
 		started := time.Now()
 		if (src == srcDefault || src == srcAll) && !allServersMode {
@@ -794,6 +800,7 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.mode = modeList
 		m.src = msg.src
 		m.loops = msg.loops
+		m.cleanups = msg.cleanups
 		// Reset per-source caches so stale data from a previous
 		// source can't bleed into the new list's sort. m.annots
 		// is the "is git" signal for the directory group — if
@@ -903,6 +910,17 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		m.loopCleanup.result = msg.summary()
 		return m.reload(srcLoopSessions)
+
+	case cleanupResultMsg:
+		m.cleanup.running = false
+		if len(msg.undo) > 0 {
+			m.killedUndo = msg.undo
+		}
+		for _, entry := range msg.removed {
+			delete(m.previewCache, entry)
+		}
+		m.cleanup.result = msg.summary()
+		return m.reload(srcCleanup)
 
 	case watchSourceRefreshErrMsg:
 		if msg.generation == m.watchSourceGeneration {
@@ -1455,10 +1473,11 @@ func waitingPreviewSignal(info waitingInfo, entry string, sessionPaths map[strin
 }
 
 func (m *model) reload(src sourceKind) (tea.Model, tea.Cmd) {
-	if src == srcLoopSessions || m.src == srcLoopSessions {
+	if src == srcLoopSessions || m.src == srcLoopSessions || src == srcCleanup || m.src == srcCleanup {
 		m.items = nil
 		m.filtered = nil
 		m.loops = nil
+		m.cleanups = nil
 		m.errText = ""
 		m.groupFilter = ""
 		m.sourceBaseItems = nil
@@ -1467,6 +1486,14 @@ func (m *model) reload(src sourceKind) (tea.Model, tea.Cmd) {
 		m.loopCleanup.marked = nil
 	} else {
 		m.loopCleanup = loopCleanupState{}
+	}
+	if src == srcCleanup {
+		m.cleanup.marked = nil
+		m.cleanup.targets = nil
+		m.cleanup.hiddenMarked = 0
+		m.cleanup.hiddenEntries = nil
+	} else {
+		m.cleanup = cleanupState{}
 	}
 	m.watchSourceLoading = false
 	m.watchSourceTopology = ""
@@ -1785,7 +1812,7 @@ func (m model) choose() (tea.Model, tea.Cmd) {
 	// paneID in their tab envelope (srcPanes, srcWindows, srcTmux):
 	// those rows have a more precise target than "any waiting pane
 	// in this session" and shouldn't be hijacked.
-	if m.src != srcPanes && m.src != srcWindows && m.src != srcTmux && m.src != srcWaiting && m.src != srcLoopSessions {
+	if m.src != srcPanes && m.src != srcWindows && m.src != srcTmux && m.src != srcWaiting && m.src != srcLoopSessions && m.src != srcCleanup {
 		for _, wp := range m.waiting.panes {
 			if wp.session == selected {
 				m.resultPaneID = wp.paneID
@@ -1806,6 +1833,9 @@ func (m model) selected() (string, bool) {
 func (m model) tmuxContextForEntry(entry string) (bare, label string, server tmuxServerSpec) {
 	if loop, ok := m.loops[entry]; m.src == srcLoopSessions && ok {
 		return loop.name, loop.label, loop.server
+	}
+	if c, ok := m.cleanups[entry]; m.src == srcCleanup && ok {
+		return c.name, c.label, c.server
 	}
 	fallbackLabel := ""
 	if m.src == srcWindows {
@@ -2176,6 +2206,10 @@ func (m *model) sortTier(name string, hasQuery bool) int {
 	case m.src == srcLoopSessions && m.loopKeepReason(m.loops[name]) == "":
 		return 0
 	case m.src == srcLoopSessions:
+		return 1
+	case m.src == srcCleanup && m.cleanupKeepReason(m.cleanups[name]) == "":
+		return 0
+	case m.src == srcCleanup:
 		return 1
 	case m.pinned[name]:
 		return 0
