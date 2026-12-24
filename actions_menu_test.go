@@ -9,7 +9,6 @@ import (
 	"testing"
 
 	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
 )
 
 func mockAgents(t *testing.T, available bool) {
@@ -418,8 +417,28 @@ func TestActionsMenuKillConfirmationAndUndoOnTestServer(t *testing.T) {
 		t.Fatalf("Kill should enter confirmation: mode=%v confirm=%v cmd=%v", cm.mode, cm.actionsMenu.confirmKill, cmd != nil)
 	}
 
+	// The confirmation opens on [Cancel]: a second Enter keeps the session.
+	if cm.actionsMenu.confirmArmed {
+		t.Fatal("confirmation should open with [Cancel] focused")
+	}
+	kept, keptCmd := cm.handleKey(tea.KeyMsg{Type: tea.KeyEnter})
+	if keptCmd != nil || kept.(model).actionsMenu.confirmKill || kept.(model).mode != modeActions {
+		t.Fatal("Enter on the default [Cancel] should return to the Actions menu")
+	}
+	if err := tmuxRun("has-session", "-t", "=qs-kill-target"); err != nil {
+		t.Fatalf("session was killed by a repeated Enter: %v", err)
+	}
+	// Down moves the focus to [Confirm]; Up moves it back.
+	armed, _ := cm.handleKey(tea.KeyMsg{Type: tea.KeyDown})
+	if !armed.(model).actionsMenu.confirmArmed {
+		t.Fatal("Down should focus [Confirm]")
+	}
+	if back, _ := armed.(model).handleKey(tea.KeyMsg{Type: tea.KeyUp}); back.(model).actionsMenu.confirmArmed {
+		t.Fatal("Up should focus [Cancel] again")
+	}
+
 	// Esc cancels confirmation without killing.
-	cancelled, _ := cm.handleKey(tea.KeyMsg{Type: tea.KeyEsc})
+	cancelled, _ := armed.(model).handleKey(tea.KeyMsg{Type: tea.KeyEsc})
 	if cancelled.(model).actionsMenu.confirmKill || cancelled.(model).mode != modeActions {
 		t.Fatal("Esc in confirmation should return to Actions menu")
 	}
@@ -430,16 +449,17 @@ func TestActionsMenuKillConfirmationAndUndoOnTestServer(t *testing.T) {
 	// Re-enter confirmation via click, then cancel via [Cancel] button click.
 	killRow := actionsItemRow(cancelled.(model), killIdx)
 	conf2, _ := cancelled.(model).handleMouse(tea.MouseMsg{X: 4, Y: killRow, Button: tea.MouseButtonLeft, Action: tea.MouseActionPress})
-	cancelX := strings.Index(actionsConfirmBtnLine, actionsCancelButton)
-	canc2, _ := conf2.(model).handleMouse(tea.MouseMsg{X: cancelX + 1, Y: 5, Button: tea.MouseButtonLeft, Action: tea.MouseActionPress})
+	if conf2.(model).actionsMenu.confirmArmed {
+		t.Fatal("a reopened confirmation should start on [Cancel] again")
+	}
+	canc2, _ := conf2.(model).handleMouse(tea.MouseMsg{X: 3, Y: 5, Button: tea.MouseButtonLeft, Action: tea.MouseActionPress})
 	if canc2.(model).actionsMenu.confirmKill {
 		t.Fatal("clicking [Cancel] should exit confirmation")
 	}
 
 	// Re-enter confirmation, then confirm via [Confirm] button click.
 	conf3, _ := canc2.(model).handleMouse(tea.MouseMsg{X: 4, Y: killRow, Button: tea.MouseButtonLeft, Action: tea.MouseActionPress})
-	confirmX := strings.Index(actionsConfirmBtnLine, actionsConfirmButton)
-	killed, reloadCmd := conf3.(model).handleMouse(tea.MouseMsg{X: confirmX + 1, Y: 5, Button: tea.MouseButtonLeft, Action: tea.MouseActionPress})
+	killed, reloadCmd := conf3.(model).handleMouse(tea.MouseMsg{X: 3, Y: 6, Button: tea.MouseButtonLeft, Action: tea.MouseActionPress})
 	km := killed.(model)
 	if reloadCmd == nil || km.mode != modeList || len(km.killedUndo) != 1 {
 		t.Fatalf("confirmed kill: reloadCmd=%v mode=%v killedUndo=%d err=%q", reloadCmd != nil, km.mode, len(km.killedUndo), km.errText)
@@ -538,11 +558,62 @@ func TestActionsMenuKillTargetsKeepWindowsServer(t *testing.T) {
 }
 
 func TestActionsMenuConfirmButtonsHitByColumn(t *testing.T) {
-	for _, label := range []string{actionsConfirmButton, actionsCancelButton} {
-		before, _, _ := strings.Cut(actionsConfirmHint, label)
-		col := lipgloss.Width(before)
-		if !actionsButtonHit(actionsConfirmHint, label, col) || actionsButtonHit(actionsConfirmHint, label, col+len(label)) {
-			t.Errorf("%s hit zone does not start at column %d", label, col)
+	for _, label := range actionsConfirmButtons {
+		line := "  " + label
+		if !actionsButtonHit(line, label, 2) || actionsButtonHit(line, label, 1) || actionsButtonHit(line, label, 2+len(label)) {
+			t.Errorf("%s hit zone is not columns 2..%d", label, 1+len(label))
 		}
+	}
+}
+
+func TestKillServerCommandNeedsConfirmation(t *testing.T) {
+	withCleanCacheEnv(t)
+	resetConfigCache()
+
+	m := newModel()
+	m.width, m.height = 100, 24
+	m.src = srcCommands
+	m.items = []string{"Tmux: Detach Client", killServerCommand}
+	m.refilter()
+	m.cursor = 1
+
+	conf, cmd := m.handleKey(tea.KeyMsg{Type: tea.KeyEnter})
+	cm := conf.(model)
+	if cmd != nil || cm.resultCommand != "" || cm.mode != modeActions || !cm.actionsMenu.confirmKill || cm.actionsMenu.confirmArmed {
+		t.Fatalf("Enter on Kill Server should ask first: mode=%v result=%q cmd=%v", cm.mode, cm.resultCommand, cmd != nil)
+	}
+	if view := cm.View(); !strings.Contains(view, "Kill the tmux server?") || strings.Contains(view, killUndoNote) {
+		t.Fatalf("confirmation view = %q", view)
+	}
+
+	// A second Enter lands on [Cancel] and returns to the Commands list.
+	kept, _ := cm.handleKey(tea.KeyMsg{Type: tea.KeyEnter})
+	km := kept.(model)
+	if km.resultCommand != "" || km.mode != modeList || km.src != srcCommands {
+		t.Fatalf("default Enter should cancel: mode=%v src=%v result=%q", km.mode, km.src, km.resultCommand)
+	}
+	if esc, _ := cm.handleKey(tea.KeyMsg{Type: tea.KeyEsc}); esc.(model).mode != modeList || esc.(model).resultCommand != "" {
+		t.Fatal("Esc should cancel back to the Commands list")
+	}
+
+	// Without the note line the buttons sit one row higher: [Cancel] 4, [Confirm] 5.
+	if clicked, _ := cm.handleMouse(tea.MouseMsg{X: 3, Y: 4, Button: tea.MouseButtonLeft, Action: tea.MouseActionPress}); clicked.(model).mode != modeList || clicked.(model).resultCommand != "" {
+		t.Fatal("clicking [Cancel] should return to the Commands list")
+	}
+	armed, _ := cm.handleKey(tea.KeyMsg{Type: tea.KeyDown})
+	done, cmd := armed.(model).handleKey(tea.KeyMsg{Type: tea.KeyEnter})
+	if cmd == nil || done.(model).resultCommand != killServerCommand {
+		t.Fatalf("confirmed Kill Server: result=%q cmd=%v", done.(model).resultCommand, cmd != nil)
+	}
+	done, cmd = cm.handleMouse(tea.MouseMsg{X: 3, Y: 5, Button: tea.MouseButtonLeft, Action: tea.MouseActionPress})
+	if cmd == nil || done.(model).resultCommand != killServerCommand {
+		t.Fatal("clicking [Confirm] should run Kill Server")
+	}
+
+	// Other commands still run on a single Enter.
+	m.cursor = 0
+	ran, cmd := m.handleKey(tea.KeyMsg{Type: tea.KeyEnter})
+	if cmd == nil || ran.(model).resultCommand != "Tmux: Detach Client" {
+		t.Fatalf("plain command: result=%q", ran.(model).resultCommand)
 	}
 }

@@ -340,6 +340,9 @@ func (m model) inListConfirmation() bool {
 	return false
 }
 
+// previewWheelLines is how far one wheel step scrolls the preview.
+const previewWheelLines = 3
+
 // killAgainText is the part of the kill prompts that clearPendingKill matches.
 const killAgainText = " again to kill "
 
@@ -473,6 +476,9 @@ func (m model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 				}
 				if m.src == srcLoopSessions {
 					return m.reload(srcCommands)
+				}
+				if next, cmd, ok := m.escapeToHome(); ok {
+					return next, cmd
 				}
 				return m, tea.Quit
 			}
@@ -990,11 +996,22 @@ func (m model) handleMouse(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 	}
+	// Over the preview column the wheel scrolls the preview, as a pointer
+	// user expects; everywhere else it moves the list cursor.
+	overPreview := m.mode == modeList && m.wideLayout() && msg.X >= m.listWidth() && msg.Y >= m.listStartRow()
 	switch msg.Button {
 	case tea.MouseButtonWheelUp:
-		m.move(-1)
+		if overPreview {
+			m.scrollPreview(-previewWheelLines)
+		} else {
+			m.move(-1)
+		}
 	case tea.MouseButtonWheelDown:
-		m.move(1)
+		if overPreview {
+			m.scrollPreview(previewWheelLines)
+		} else {
+			m.move(1)
+		}
 	case tea.MouseButtonLeft:
 		if msg.Action == tea.MouseActionPress {
 			// The source tabs occupy the line immediately below the
@@ -1098,6 +1115,9 @@ func (m model) handleVimNormal(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		}
 		if m.src == srcLoopSessions {
 			return m.reload(srcCommands)
+		}
+		if next, cmd, ok := m.escapeToHome(); ok {
+			return next, cmd
 		}
 		return m, tea.Quit
 	}

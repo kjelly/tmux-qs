@@ -178,6 +178,7 @@ type model struct {
 	input                   textinput.Model
 	mode                    uiMode
 	returnStack             []returnFrame
+	homeSrc                 sourceKind // list the picker started on; Esc exits only from it
 	helpReturnMode          uiMode
 	helpOffset              int
 	helpCategory            int // index into helpCategories
@@ -605,7 +606,29 @@ func newModel(opts ...bool) model {
 			log.Printf("tmux-qs: no last view to restore (cache missing or expired): %s", lastViewPath())
 		}
 	}
+	if !isSubSource(m.src) {
+		// A restored sub-source keeps Sessions as the list Esc returns to.
+		m.homeSrc = m.src
+	}
 	return m
+}
+
+// atHomeSource reports whether Esc has no outer list left to return to.
+// Sessions and All show the same list, so either one counts as the other.
+func (m model) atHomeSource() bool {
+	same := func(src sourceKind) bool { return src == srcDefault || src == srcAll }
+	return m.src == m.homeSrc || (same(m.src) && same(m.homeSrc))
+}
+
+// escapeToHome returns from a source that was opened by a tab or a shortcut
+// to the list the picker started on. Esc exits only from that list, so a
+// repeated Back press cannot close the picker from a side view.
+func (m model) escapeToHome() (tea.Model, tea.Cmd, bool) {
+	if m.mode != modeList || m.atHomeSource() {
+		return m, nil, false
+	}
+	next, cmd := m.activateSource(m.homeSrc)
+	return next, cmd, true
 }
 
 // startupContext is the one tmux snapshot needed while constructing a model.
@@ -2093,6 +2116,9 @@ func (m model) choose() (tea.Model, tea.Cmd) {
 	if m.src == srcCommands {
 		if selected == loopSessionsCommand {
 			return m.enterSubSource(srcLoopSessions)
+		}
+		if selected == killServerCommand {
+			return m.openCommandConfirm(selected, "Kill the tmux server? Every session and process in it ends.")
 		}
 		m.resultCommand = selected
 		return m, tea.Quit

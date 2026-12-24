@@ -61,7 +61,7 @@ func TestHelpFirstScreenCoversBasics(t *testing.T) {
 			joined := strings.Join(strings.Fields(view), " ")
 			for _, want := range []string{
 				"[/ Search]", "[Basics] Agent Sessions Git Vim Advanced", "Esc close",
-				"Search this list", "Switch to the selected row", "Go back; exits from the main list",
+				"Search this list", "Switch to the selected row", "Back; exits only from first list",
 				"Your workspace now; Space opens its snippets", "The > row; Enter and [Actions] use it",
 				"Page 1/",
 			} {

@@ -19,7 +19,7 @@ func executeCommand(cmd string) error {
 		return tmuxRun("detach-client")
 	case "Tmux: Detach Other Clients":
 		return tmuxRun("detach-client", "-a")
-	case "Tmux: Kill Server (Danger)":
+	case killServerCommand:
 		return tmuxRun("kill-server")
 	case "Tmux: Reload Tmux Config":
 		return tmuxRun("source-file", expandPath("~/.tmux.conf"))

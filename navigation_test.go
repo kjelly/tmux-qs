@@ -963,3 +963,49 @@ func TestSourceLoadUnderOverlayDropsItsReturnFrames(t *testing.T) {
 	_, quit = m.Update(tea.KeyMsg{Type: tea.KeyEsc})
 	assertQuitCmd(t, quit, "outermost Esc")
 }
+
+func TestEscFromSideSourceReturnsHomeBeforeQuitting(t *testing.T) {
+	isQuit := func(cmd tea.Cmd) bool {
+		if cmd == nil {
+			return false
+		}
+		_, ok := cmd().(tea.QuitMsg)
+		return ok
+	}
+	for _, vim := range []bool{false, true} {
+		for _, src := range []sourceKind{srcTmux, srcPanes, srcWaiting, srcConfigs} {
+			withCleanCacheEnv(t)
+			m := newModel()
+			m.width, m.height = 100, 24
+			if vim {
+				m.vimEnabled, m.vimMode = true, vimNormal
+			}
+			opened, _ := m.activateSource(src)
+			side := opened.(model)
+			if side.src != src {
+				t.Fatalf("activateSource(%v) left src=%v", src, side.src)
+			}
+			back, cmd := side.handleKey(tea.KeyMsg{Type: tea.KeyEsc})
+			home := back.(model)
+			if isQuit(cmd) || home.src != srcDefault || home.mode != modeList {
+				t.Fatalf("vim=%v: Esc on %v: src=%v quit=%v, want Sessions without quitting", vim, src, home.src, isQuit(cmd))
+			}
+			if _, cmd := home.handleKey(tea.KeyMsg{Type: tea.KeyEsc}); !isQuit(cmd) {
+				t.Fatalf("vim=%v: Esc on the home list should quit", vim)
+			}
+		}
+	}
+
+	// Sessions and All are one list: Esc on All exits.
+	m := newModel()
+	all, _ := m.activateSource(srcAll)
+	if _, cmd := all.(model).handleKey(tea.KeyMsg{Type: tea.KeyEsc}); !isQuit(cmd) {
+		t.Fatal("Esc on All should quit when the picker started on Sessions")
+	}
+	// A picker that started on another list exits from that list.
+	m = newModel()
+	m.src, m.homeSrc = srcTmux, srcTmux
+	if _, cmd := m.handleKey(tea.KeyMsg{Type: tea.KeyEsc}); !isQuit(cmd) {
+		t.Fatal("Esc on the list the picker started on should quit")
+	}
+}

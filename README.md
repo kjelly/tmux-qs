@@ -405,7 +405,7 @@ TUI 內有多個畫面模式，由 `uiMode` 控制：
 | `modeSessionNote` | `Ctrl-l` 或 snippet 首項 | 編輯選定 session 的多行筆記 |
 
 加上 `--vim` 時，清單模式會啟用 vim 雙模態（`vimInsert` / `vimNormal`），由
-`Esc` 切換。預設關閉；此時在最外層按 `Esc` 會直接離開 TUI，在子視圖或 modal 中則逐層返回並恢復上一層的來源、搜尋字串、篩選條件、選取身分、清單與預覽位置。
+`Esc` 切換。預設關閉；此時在最外層按 `Esc` 會直接離開 TUI（最外層是啟動時的清單；以 tab 或快捷鍵切到 Tmux、Waiting 等其他來源後，`Esc` 先回到啟動清單，再按一次才離開），在子視圖或 modal 中則逐層返回並恢復上一層的來源、搜尋字串、篩選條件、選取身分、清單與預覽位置。
 
 ### Vim 子模式
 
@@ -459,7 +459,7 @@ TUI 內有多個畫面模式，由 `uiMode` 控制：
 |------|------|
 | `Enter` | 連線：tmux session 直接切換；目錄若有 session 則切換、否則新建（必要時跑 layout script） |
 | `Alt-l` / 點選 `Read-only` | 用獨立的唯讀 client 查看所選 tmux session |
-| 點選 `[Actions]` | 開啟目前選取目標的 Actions 選單（顯示作用目標、來源與實際快捷鍵）：依來源提供連線、指定目標 snippets、唯讀、釘選／取消釘選、筆記、AI agent、新建 worktree agent、Git 分支、改名、E-ink 切換，Waiting 列另有標記已讀與暫緩十分鐘；破壞性刪除獨立分區並需確認。支援滑鼠左鍵、滾輪、`↑`/`↓`、`Enter`（手把 A）、`Esc`（手把 B），不改變既有鍵盤與右搖桿滑鼠行為 |
+| 點選 `[Actions]` | 開啟目前選取目標的 Actions 選單（顯示作用目標、來源與實際快捷鍵）：依來源提供連線、指定目標 snippets、唯讀、釘選／取消釘選、筆記、AI agent、新建 worktree agent、Git 分支、改名、E-ink 切換，Waiting 列另有標記已讀與暫緩十分鐘；破壞性刪除獨立分區並需確認：確認畫面預設停在 `[Cancel]`，以 `↑`/`↓` 移到 `[Confirm]` 再按 `Enter`，或直接點選按鈕，連按 `Enter`（手把 A）不會刪除。支援滑鼠左鍵、滾輪、`↑`/`↓`、`Enter`（手把 A）、`Esc`（手把 B），不改變既有鍵盤與右搖桿滑鼠行為 |
 | `Alt-Enter` | 開啟獨立傳送編輯器，顯示並固定 server、session 與實際目標 pane（若過濾變成 0/N，相容沿用上次選取並預填輸入文字）。編輯器內 `Enter` 送出文字並按 Enter、`Alt-Enter` 只送入文字、`Esc` 取消 |
 | `Space` | Sessions／All 開啟**目前 session** 的 active pane snippets，游標選取其他 session 也一樣。明確的 pane 列則開啟該 pane 的 snippets。Cleanup 與 Loop Sessions 中切換勾選 |
 | `Alt-/` / `Ctrl-/` | 進入多詞搜尋編輯模式（`-- SEARCH --`；vim normal 模式按 `/` 亦可進入）：`Space` 輸入空白做多詞 AND 搜尋、支援直接貼上多詞查詢、`Backspace`／`Ctrl-u` 刪字、`Enter` 確認選取、`Esc` 退出搜尋編輯並保留查詢與游標（`--vim` 時回到 normal）；不影響預設 `Space`（手把 Y）與 `Ctrl-Space` 詳情面板，預設清單輸入 `/`（如 `/continue`）亦維持原字元輸入 |
@@ -592,7 +592,7 @@ TUI 內有多個畫面模式，由 `uiMode` 控制：
 TUI 啟動時即自動開啟 `tea.WithMouseCellMotion()`。
 
 - **左鍵點選**：直接點某個 row 跳 cursor
-- **滾輪上 / 下**：cursor 上 / 下捲一列
+- **滾輪上 / 下**：cursor 上 / 下捲一列；寬畫面下游標停在右側預覽欄時，改為捲動預覽（每格 3 行），不移動 cursor
 - **source tabs 左鍵點選**：切換 `Sessions`、`All ^a`、`Waiting ^w`、`Tmux ^t`、`Panes ^e`、`Config ^g`、`Files ^f`、`Commands ^o`；tab 仍保留鍵盤快捷鍵提示（重新綁定後顯示第一個生效的按鍵），窄畫面會完整換行而非裁掉後段 tab
 - 寬畫面右側的預覽欄沒有清單列，點選預覽欄不會移動 cursor
 - 中鍵不處理（terminal 普遍把中鍵當 paste，避免衝突）
@@ -993,7 +993,7 @@ $XDG_CONFIG_HOME/tmux-qs/pinned.txt
   - `Tmux: Detach Client` — 斷開當前 tmux client
   - `Tmux: Detach Other Clients` — 斷開除了當前 client 以外的所有其他 client (`tmux detach-client -a`)
   - `Tmux: Reload Tmux Config` — `tmux source-file ~/.tmux.conf`
-  - `Tmux: Kill Server (Danger)` — `tmux kill-server`
+  - `Tmux: Kill Server (Danger)` — `tmux kill-server`；`Enter` 後先顯示確認畫面，預設停在 `[Cancel]`
 - **使用者自定**：在 config 用 `[[command]]` 定義，`{session}` 與 `{path}`
   會在執行時被替換成目前 attached session 的名稱與 cwd
 
