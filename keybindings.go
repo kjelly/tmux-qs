@@ -387,10 +387,12 @@ func (m model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 				return m, nil
 			}
 			return m.sendSelectedSnippet(idx, false)
-		case "[":
+		case "[", "shift+tab":
 			m.cycleSnippetCategory(-1)
 			return m, nil
-		case "]":
+		case "]", "tab":
+			// Tab is the controller's extra button; the stick already moves
+			// the cursor, so here it reaches the categories without aiming.
 			m.cycleSnippetCategory(1)
 			return m, nil
 		case "ctrl+s":
@@ -570,8 +572,9 @@ func (m model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 
 	case "tab":
 		// Tab is the fast two-mode switch: the normal session list and
-		// the per-window/pane tmux view. Keep Tab as ordinary down-arrow
-		// navigation in transient pickers such as snippets and agents.
+		// the per-window/pane tmux view. The snippet picker handles Tab above
+		// (it cycles categories); the other transient pickers keep Tab as
+		// ordinary down-arrow navigation.
 		if m.mode != modeList {
 			m.move(1)
 			return m, nil

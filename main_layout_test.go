@@ -109,7 +109,7 @@ func TestMainLayoutFitsAndClicksMatchText(t *testing.T) {
 		for _, height := range []int{12, 30} {
 			m := newLayoutTestModel(t, width, height)
 			view := requireViewFits(t, m)
-			for _, want := range []string{"[Read-only] [Actions]  Current: 一個", "1/4 · 4 total", "⚠ 1 waiting", "^s snippets", "[current] 一"} {
+			for _, want := range []string{"[Read-only] [Actions]  Current: 一個", "1/4 · 4 total", "⚠ 1 waiting", "Enter connect", "[current] 一"} {
 				if !strings.Contains(view, want) {
 					t.Fatalf("%dx%d missing %q:\n%s", width, height, want, view)
 				}
@@ -416,5 +416,35 @@ func TestWheelOverPreviewScrollsPreviewNotList(t *testing.T) {
 	// Over the list the wheel still moves the cursor and leaves the preview alone.
 	if list := wheel(m, 4, tea.MouseButtonWheelDown); list.cursor != m.cursor+1 || list.previewOffset != 0 {
 		t.Fatalf("wheel over list: cursor %d, offset %d", list.cursor, list.previewOffset)
+	}
+}
+
+// A controller sends only Enter, Space, Esc and Tab. Those hints come first, so
+// a narrow status line keeps them and drops the keyboard-only keys instead.
+func TestControllerHintsComeFirst(t *testing.T) {
+	m := newLayoutTestModel(t, 200, 12)
+	hints := slices.DeleteFunc(m.keyHints(), func(hint string) bool { return hint == "" })
+	want := []string{"Enter connect", "Space current snippets", "Tab panes"}
+	if len(hints) < len(want) || !slices.Equal(hints[:len(want)], want) {
+		t.Fatalf("hints = %q, want them to start with %q", hints, want)
+	}
+	for _, later := range []string{"? help", "^s snippets", "Alt-/ search", "^d kill"} {
+		if at := slices.Index(hints, later); at < len(want) {
+			t.Fatalf("%q at %d in %q, want it after the controller keys", later, at, hints)
+		}
+	}
+
+	// A side source adds Esc, still ahead of the keyboard-only keys.
+	m.src, m.items = srcTmux, []string{"api:0.0 [zsh] /srv\tapi\t%1\t/srv"}
+	m.refilter()
+	hints = slices.DeleteFunc(m.keyHints(), func(hint string) bool { return hint == "" })
+	if want := []string{"Enter open pane", "Space snippets", "Esc back", "Tab sessions"}; len(hints) < len(want) || !slices.Equal(hints[:len(want)], want) {
+		t.Fatalf("tmux hints = %q, want them to start with %q", hints, want)
+	}
+
+	// The snippet picker names Tab next to the keys that send.
+	m.mode = modeSnippetSelect
+	if hints := m.keyHints(); !slices.Equal(hints[:4], []string{"Enter send/close", "Space send", "Esc back", "Tab category"}) {
+		t.Fatalf("snippet hints = %q", hints)
 	}
 }

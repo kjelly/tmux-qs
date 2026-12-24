@@ -594,15 +594,25 @@ func TestSnippetCategoryBracketKeysCycleWithoutMutatingQuery(t *testing.T) {
 	m := newSnippetCategoryTestModel()
 	wantTarget := m.snippetTarget
 
-	forward := []string{"Quick", "Blocks", "Agent", "All"}
-	for _, want := range forward {
-		next, cmd := m.handleKey(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{']'}})
+	// ] and Tab (the controller's extra button) both go forward; [ and
+	// Shift-Tab both go back. Two rounds cover one key each.
+	forward := []string{"Quick", "Blocks", "Agent", "All", "Quick", "Blocks", "Agent", "All"}
+	for i, want := range forward {
+		key := tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{']'}}
+		if i >= 4 {
+			key = tea.KeyMsg{Type: tea.KeyTab}
+		}
+		cursor := m.cursor
+		next, cmd := m.handleKey(key)
 		m = next.(model)
 		if cmd != nil {
 			t.Fatalf("pressing ] returned unexpected cmd: %v", cmd)
 		}
 		if m.snippetCategory != want {
-			t.Fatalf("after ], category = %q, want %q", m.snippetCategory, want)
+			t.Fatalf("after %s, category = %q, want %q", key, m.snippetCategory, want)
+		}
+		if key.Type == tea.KeyTab && m.cursor > cursor {
+			t.Fatalf("Tab moved the cursor down (%d → %d) instead of only changing category", cursor, m.cursor)
 		}
 		if m.input.Value() != "" {
 			t.Fatalf("after ], input = %q, want empty", m.input.Value())
@@ -612,9 +622,13 @@ func TestSnippetCategoryBracketKeysCycleWithoutMutatingQuery(t *testing.T) {
 		}
 	}
 
-	backward := []string{"Agent", "Blocks", "Quick", "All"}
-	for _, want := range backward {
-		next, cmd := m.handleKey(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'['}})
+	backward := []string{"Agent", "Blocks", "Quick", "All", "Agent", "Blocks", "Quick", "All"}
+	for i, want := range backward {
+		key := tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'['}}
+		if i >= 4 {
+			key = tea.KeyMsg{Type: tea.KeyShiftTab}
+		}
+		next, cmd := m.handleKey(key)
 		m = next.(model)
 		if cmd != nil {
 			t.Fatalf("pressing [ returned unexpected cmd: %v", cmd)

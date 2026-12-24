@@ -29,13 +29,16 @@ func TestTabTogglesSessionAndWindowModes(t *testing.T) {
 
 func TestTabMovesInTransientPickers(t *testing.T) {
 	m := newModel()
-	m.mode = modeSnippetSelect
-	m.items = []string{"one", "two"}
-	m.refilter()
+	// The snippet picker is the exception: there Tab cycles categories
+	// (TestSnippetCategoryBracketKeysCycleWithoutMutatingQuery). Every other transient picker moves down.
+	for _, mode := range []uiMode{modeAgentSelect, modeTag, modeGroup} {
+		m.mode = mode
+		m.items = []string{"one", "two"}
+		m.refilterFromTop()
 
-	next, _ := m.handleKey(tea.KeyMsg{Type: tea.KeyTab})
-	m = next.(model)
-	if m.cursor != 1 || m.src != srcDefault {
-		t.Fatalf("Tab in snippet picker should move cursor, got cursor=%d src=%v", m.cursor, m.src)
+		next, _ := m.handleKey(tea.KeyMsg{Type: tea.KeyTab})
+		if got := next.(model); got.cursor != 1 || got.src != srcDefault || got.mode != mode {
+			t.Fatalf("Tab in picker mode %v should move the cursor, got cursor=%d src=%v mode=%v", mode, got.cursor, got.src, got.mode)
+		}
 	}
 }

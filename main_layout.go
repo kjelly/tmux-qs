@@ -171,7 +171,7 @@ func (m model) fixedHint(key, label string) string {
 func (m model) keyHints() []string {
 	switch m.mode {
 	case modeSnippetSelect:
-		hints := []string{"Enter send/close", "Space send", "Esc back"}
+		hints := []string{"Enter send/close", "Space send", "Esc back", "Tab category"}
 		if m.hasSnippetTargetSwitch() {
 			hints = append(hints, "^s toggle target")
 		}
@@ -197,7 +197,6 @@ func (m model) keyHints() []string {
 		return []string{m.fixedHint("space", "mark"), m.actionHint("kill", "clean"), m.fixedHint("alt+a", "mark visible"), m.fixedHint("f5", "refresh"), "Esc back", search}
 	}
 
-	var hints []string
 	sel, selected := m.selected()
 	paneRows := false
 	enter := "Enter connect"
@@ -210,31 +209,33 @@ func (m model) keyHints() []string {
 		enter = "Enter run"
 	}
 	running := selected && m.isRunningTmuxSelection(sel)
+
+	// A controller sends only Enter, Space, Esc and Tab, so those come first
+	// and survive on a narrow screen; the keyboard-only keys follow.
+	var hints []string
+	if selected {
+		hints = append(hints, enter)
+	}
 	switch {
 	case running && paneRows:
 		// Space and Ctrl-s address the same pane here.
 		hints = append(hints, m.fixedHint("space", "snippets"))
-	case running:
-		hints = append(hints, m.actionHint("snippets", "snippets"))
-	case selected:
-		hints = append(hints, enter)
+	case selected && !paneRows && m.currentSession != "" && (m.src == srcDefault || m.src == srcAll):
+		hints = append(hints, m.fixedHint("space", "current snippets"))
 	}
-	hints = append(hints, search)
 	if len(m.returnStack) > 0 || !m.atHomeSource() {
 		hints = append(hints, "Esc back")
-	}
-	hints = append(hints, m.fixedHint("?", "help"))
-	if running {
-		hints = append(hints, enter)
-	}
-	if selected && !paneRows && m.currentSession != "" && (m.src == srcDefault || m.src == srcAll) {
-		hints = append(hints, m.fixedHint("space", "current snippets"))
 	}
 	if m.src == srcTmux {
 		hints = append(hints, m.fixedHint("tab", "sessions"))
 	} else {
 		hints = append(hints, m.fixedHint("tab", "panes"))
 	}
+	hints = append(hints, m.fixedHint("?", "help"))
+	if running && !paneRows {
+		hints = append(hints, m.actionHint("snippets", "snippets"))
+	}
+	hints = append(hints, search)
 	if running {
 		hints = append(hints, m.actionHint("kill", "kill"))
 	}
