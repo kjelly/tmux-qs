@@ -428,6 +428,7 @@ TUI 內有多個畫面模式，由 `uiMode` 控制：
 |------|------|
 | `Enter` | 連線：tmux session 直接切換；目錄若有 session 則切換、否則新建（必要時跑 layout script） |
 | `Alt-l` / 點選 `Read-only` | 用獨立的唯讀 client 查看所選 tmux session |
+| 點選 `[Actions]` | 開啟目前選取目標的 Actions 選單（顯示作用目標、來源與實際快捷鍵）：依來源提供連線、指定目標 snippets、唯讀、釘選／取消釘選、筆記、AI agent、新建 worktree agent、Git 分支、改名、E-ink 切換；破壞性刪除獨立分區並需確認。支援滑鼠左鍵、滾輪、`↑`/`↓`、`Enter`（手把 A）、`Esc`（手把 B），不改變既有鍵盤與右搖桿滑鼠行為 |
 | `Alt-Enter` | 開啟獨立傳送編輯器，顯示並固定 server、session 與實際目標 pane（若過濾變成 0/N，相容沿用上次選取並預填輸入文字）。編輯器內 `Enter` 送出文字並按 Enter、`Alt-Enter` 只送入文字、`Esc` 取消 |
 | `Space` | Sessions／All 開啟**目前 session** 的 active pane snippets，游標選取其他 session 也一樣。明確的 pane 列則開啟該 pane 的 snippets。Cleanup 與 Loop Sessions 中切換勾選 |
 | `Alt-/` / `Ctrl-/` | 進入多詞搜尋編輯模式（`-- SEARCH --`；vim normal 模式按 `/` 亦可進入）：`Space` 輸入空白做多詞 AND 搜尋、支援直接貼上多詞查詢、`Backspace`／`Ctrl-u` 刪字、`Enter` 確認選取、`Esc` 退出搜尋編輯並保留查詢與游標（`--vim` 時回到 normal）；不影響預設 `Space`（手把 Y）與 `Ctrl-Space` 詳情面板，預設清單輸入 `/`（如 `/continue`）亦維持原字元輸入 |

@@ -356,6 +356,9 @@ func (m model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	if m.mode == modeActionInput {
 		return m.handleActionInputKey(msg)
 	}
+	if m.mode == modeActions {
+		return m.handleActionsKey(msg)
+	}
 	// Snippets send directly from their list: Enter sends and closes, while
 	// Space sends and keeps the list open for repeated inputs.
 	if m.mode == modeSnippetSelect {
@@ -573,17 +576,7 @@ func (m model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 
 	case "alt+e":
 		if m.mode == modeList {
-			if selected, ok := m.selected(); ok {
-				bare, label, _ := tmuxTargetContext(selected, "")
-				_, prefixedSession := m.sessionPaths[selected]
-				_, bareSession := m.sessionPaths[bare]
-				if prefixedSession || bareSession {
-					m.resultEinkTarget = bare
-					m.resultServer = label
-					return m, tea.Quit
-				}
-				m.errText = "e-ink toggle requires a running tmux session"
-			}
+			return m.toggleSelectedEink()
 		}
 		return m, nil
 
@@ -592,35 +585,7 @@ func (m model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 
 	case "alt+v":
 		if m.mode == modeList {
-			if sel, ok := m.selected(); ok {
-				var installed []string
-				for _, cmd := range loadConfig().Waiting.Commands {
-					if isCommandInstalled(cmd) {
-						installed = append(installed, cmd)
-					}
-				}
-				if len(installed) == 0 {
-					m.errText = "no monitored AI agents are installed on the system"
-					return m, nil
-				}
-				selectedDir := entryDir(sel, m.sessionPaths)
-				if repoRoot(selectedDir) != "" {
-					for _, cmd := range append([]string(nil), installed...) {
-						installed = append(installed, cmd+newAgentWorktreeSuffix)
-					}
-				}
-				m.pushReturnFrame()
-				m.savedItems = m.items
-				m.items = installed
-				bare, label, _ := tmuxTargetContext(sessionKeyForItem(sel), "")
-				m.agentSelectTarget = bare
-				m.agentSelectServer = label
-				m.agentSelectPath = selectedDir
-				m.mode = modeAgentSelect
-				m.input.SetValue("")
-				m.refilterFromTop()
-				return m, nil
-			}
+			return m.openAgentSelect(false)
 		}
 		return m, nil
 
@@ -637,20 +602,13 @@ func (m model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 
 	case "ctrl+s":
 		if m.mode == modeList {
-			cmd, err := m.startSnippetPicker(true)
-			if err != nil {
-				m.errText = err.Error()
-				return m, nil
-			}
-			return m, cmd
+			return m.openSelectedSnippets()
 		}
 		return m, nil
 
 	case "ctrl+l":
 		if m.mode == modeList || m.mode == modeSnippetSelect {
-			if !m.openSelectedSessionNote() {
-				m.errText = "notes require a running tmux session"
-			}
+			return m.openSelectedNoteAction()
 		}
 		return m, nil
 
@@ -667,10 +625,7 @@ func (m model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 
 	case "alt+i":
 		if m.mode == modeList {
-			if sel, ok := m.selected(); ok {
-				trimmed := strings.TrimSpace(sel)
-				return m, togglePinCmd(trimmed, m.pinned[trimmed])
-			}
+			return m.toggleSelectedPin()
 		}
 		return m, nil
 
@@ -839,21 +794,11 @@ func (m model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 					m.errText = fmt.Sprintf("press Ctrl-d again to kill %d session(s)", len(m.marked))
 					return m, nil
 				}
-				m.pendingKill = ""
 				var names []string
 				for idx := range m.marked {
 					names = append(names, strings.TrimSpace(m.items[idx]))
 				}
-				if err := m.captureForUndo(names); err != nil {
-					m.errText = err.Error()
-					return m, nil
-				}
-				for _, sel := range names {
-					bare, _, server := tmuxTargetContext(sel, "")
-					_ = tmuxRunOn(server, "kill-session", "-t", bare)
-				}
-				m.marked = nil
-				return m.reload(m.src)
+				return m.executeKillSessions(names, true)
 			}
 			if sel, ok := m.selected(); ok {
 				sel = strings.TrimSpace(sel)
@@ -862,14 +807,7 @@ func (m model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 					m.errText = "press Ctrl-d again to kill " + sel
 					return m, nil
 				}
-				m.pendingKill = ""
-				if err := m.captureForUndo([]string{sel}); err != nil {
-					m.errText = err.Error()
-					return m, nil
-				}
-				bare, _, server := tmuxTargetContext(sel, "")
-				_ = tmuxRunOn(server, "kill-session", "-t", bare)
-				return m.reload(m.src)
+				return m.executeKillSessions([]string{sel}, false)
 			}
 		}
 		return m, nil
@@ -921,14 +859,7 @@ func (m model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 
 	case "ctrl+b":
 		if m.mode == modeList {
-			if sel, ok := m.selected(); ok {
-				if dir := entryDir(sel, m.sessionPaths); dir != "" {
-					m.loadGeneration++
-					m.loading = true
-					return m, branchesCmd(dir, m.loadGeneration)
-				}
-			}
-			m.errText = "no directory for this entry"
+			return m.openBranchPicker()
 		}
 		return m, nil
 
@@ -1009,6 +940,9 @@ func (m model) handleMouse(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 	}
 	if m.mode == modeActionInput || m.mode == modeSessionNote {
 		return m, nil
+	}
+	if m.mode == modeActions {
+		return m.handleActionsMouse(msg)
 	}
 	if m.mode == modeList && m.src == srcLoopSessions {
 		if m.loopCleanup.running {
@@ -1111,8 +1045,13 @@ func (m model) handleMouse(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 			// layout helper accounts for wrapped source tabs, narrow snippet
 			// previews, and inline pane-detail rows.
 			row := msg.Y - m.listStartRow()
-			if m.mode == modeList && !m.searchEdit && row == -1 && msg.X >= 2 && msg.X < 2+len(readOnlyButton) {
-				return m.chooseReadOnly()
+			if m.mode == modeList && !m.searchEdit && m.src != srcLoopSessions && m.src != srcCleanup && row == -1 {
+				if msg.X >= 2 && msg.X < 2+len(readOnlyButton) {
+					return m.chooseReadOnly()
+				}
+				if start, end := actionsButtonSpan(); msg.X >= start && msg.X < end {
+					return m.openActionsMenu()
+				}
 			}
 			if row >= 0 {
 				visualRow := 0
@@ -1215,23 +1154,13 @@ func (m model) handleVimNormal(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 					names = append(names, sel)
 				}
 			}
-			if err := m.captureForUndo(names); err != nil {
-				m.errText = err.Error()
-				return m, nil
-			}
-			killed := 0
-			for _, sel := range names {
-				bare, _, server := tmuxTargetContext(sel, "")
-				if err := tmuxRunOn(server, "kill-session", "-t", bare); err == nil {
-					killed++
-				}
-			}
-			m.marked = nil
-			if killed == 0 {
+			if len(names) == 0 {
+				m.pendingKill = ""
+				m.marked = nil
 				m.errText = "no killable sessions among marked items"
 				return m, nil
 			}
-			return m.reload(srcAll)
+			return m.executeKillSessions(names, true)
 		}
 		if sel, ok := m.selected(); ok {
 			sel = strings.TrimSpace(sel)
@@ -1248,17 +1177,7 @@ func (m model) handleVimNormal(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 				m.errText = "press dd again to kill " + sel
 				return m, nil
 			}
-			m.pendingKill = ""
-			if err := m.captureForUndo([]string{sel}); err != nil {
-				m.errText = err.Error()
-				return m, nil
-			}
-			bare, _, server := tmuxTargetContext(sel, "")
-			if err := tmuxRunOn(server, "kill-session", "-t", bare); err != nil {
-				m.errText = "kill failed"
-				return m, nil
-			}
-			return m.reload(m.src)
+			return m.executeKillSessions([]string{sel}, false)
 		}
 		return m, nil
 	}
@@ -1511,4 +1430,125 @@ func (m model) dispatchAsInsert(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	m = resModel.(model)
 	m.vimMode = savedMode
 	return m, cmd
+}
+
+func (m model) toggleSelectedPin() (tea.Model, tea.Cmd) {
+	if sel, ok := m.selected(); ok {
+		key := strings.TrimSpace(sessionKeyForItem(sel))
+		return m, togglePinCmd(key, m.pinned[key])
+	}
+	return m, nil
+}
+
+func (m model) toggleSelectedEink() (tea.Model, tea.Cmd) {
+	if selected, ok := m.selected(); ok {
+		key := strings.TrimSpace(sessionKeyForItem(selected))
+		fallback := ""
+		if m.src == srcWindows {
+			fallback = m.windowsServerLabel
+		}
+		bare, label, _ := tmuxTargetContext(key, fallback)
+		_, prefixedSession := m.sessionPaths[key]
+		_, bareSession := m.sessionPaths[bare]
+		if prefixedSession || bareSession || hasPaneEnvelope(selected) {
+			m.resultEinkTarget = bare
+			m.resultServer = label
+			return m, tea.Quit
+		}
+		m.errText = "e-ink toggle requires a running tmux session"
+	}
+	return m, nil
+}
+
+func (m model) openAgentSelect(worktreeOnly bool) (tea.Model, tea.Cmd) {
+	sel, ok := m.selected()
+	if !ok {
+		return m, nil
+	}
+	installed := installedAgentCommands()
+	if len(installed) == 0 {
+		m.errText = "no monitored AI agents are installed on the system"
+		return m, nil
+	}
+	selectedDir := entryDir(sel, m.sessionPaths)
+	isGit := repoRoot(selectedDir) != ""
+	var choices []string
+	if worktreeOnly {
+		if !isGit {
+			m.errText = "new agent worktree requires a Git repository"
+			return m, nil
+		}
+		for _, cmd := range installed {
+			choices = append(choices, cmd+newAgentWorktreeSuffix)
+		}
+	} else {
+		choices = installed
+		if isGit {
+			for _, cmd := range installed {
+				choices = append(choices, cmd+newAgentWorktreeSuffix)
+			}
+		}
+	}
+	m.pushReturnFrame()
+	m.savedItems = m.items
+	m.items = choices
+	bare, label, _ := m.tmuxContextForEntry(sessionKeyForItem(sel))
+	m.agentSelectTarget = bare
+	m.agentSelectServer = label
+	m.agentSelectPath = selectedDir
+	m.mode = modeAgentSelect
+	m.input.SetValue("")
+	m.refilterFromTop()
+	return m, nil
+}
+
+func (m model) openBranchPicker() (tea.Model, tea.Cmd) {
+	if sel, ok := m.selected(); ok {
+		if dir := entryDir(sel, m.sessionPaths); dir != "" {
+			m.loadGeneration++
+			m.loading = true
+			return m, branchesCmd(dir, m.loadGeneration)
+		}
+	}
+	m.errText = "no directory for this entry"
+	return m, nil
+}
+
+func (m model) openSelectedSnippets() (tea.Model, tea.Cmd) {
+	cmd, err := m.startSnippetPicker(true)
+	if err != nil {
+		m.errText = err.Error()
+		return m, nil
+	}
+	return m, cmd
+}
+
+func (m model) openSelectedNoteAction() (tea.Model, tea.Cmd) {
+	if !m.openSelectedSessionNote() {
+		m.errText = "notes require a running tmux session"
+	}
+	return m, nil
+}
+
+func (m model) executeKillSessions(names []string, clearMarked bool) (tea.Model, tea.Cmd) {
+	m.pendingKill = ""
+	if err := m.captureForUndo(names); err != nil {
+		m.errText = err.Error()
+		return m, nil
+	}
+	killed := 0
+	for _, sel := range names {
+		bare, _, server := tmuxTargetContext(sel, "")
+		if tmuxRunOn(server, "kill-session", "-t", bare) == nil {
+			killed++
+		}
+	}
+	if killed == 0 {
+		m.errText = "kill failed"
+		return m, nil
+	}
+	if clearMarked {
+		m.marked = nil
+	}
+	return m.reload(m.src)
 }
