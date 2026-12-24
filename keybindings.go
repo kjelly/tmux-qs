@@ -1492,7 +1492,7 @@ func (m model) openAgentSelect(worktreeOnly bool) (tea.Model, tea.Cmd) {
 	m.pushReturnFrame()
 	m.savedItems = m.items
 	m.items = choices
-	bare, label, _ := tmuxTargetContext(sessionKeyForItem(sel), "")
+	bare, label, _ := m.tmuxContextForEntry(sessionKeyForItem(sel))
 	m.agentSelectTarget = bare
 	m.agentSelectServer = label
 	m.agentSelectPath = selectedDir
@@ -1536,9 +1536,16 @@ func (m model) executeKillSessions(names []string, clearMarked bool) (tea.Model,
 		m.errText = err.Error()
 		return m, nil
 	}
+	killed := 0
 	for _, sel := range names {
 		bare, _, server := tmuxTargetContext(sel, "")
-		_ = tmuxRunOn(server, "kill-session", "-t", bare)
+		if tmuxRunOn(server, "kill-session", "-t", bare) == nil {
+			killed++
+		}
+	}
+	if killed == 0 {
+		m.errText = "kill failed"
+		return m, nil
 	}
 	if clearMarked {
 		m.marked = nil

@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
 	tea "github.com/charmbracelet/bubbletea"
@@ -489,7 +490,12 @@ func (m model) handleActionsKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 
 func actionsButtonHit(line, label string, x int) bool {
 	idx := strings.Index(line, label)
-	return idx >= 0 && x >= idx && x < idx+len(label)
+	if idx < 0 {
+		return false
+	}
+	// Mouse X counts terminal columns, not bytes ("·" is 2 bytes, 1 column).
+	col := lipgloss.Width(line[:idx])
+	return x >= col && x < col+len(label)
 }
 
 func (m model) handleActionsMouse(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
@@ -588,17 +594,32 @@ func (m model) triggerActionsMenuItem(idx int) (tea.Model, tea.Cmd) {
 	}
 }
 
-func (m model) confirmActionsKill() (tea.Model, tea.Cmd) {
-	targetEntry := m.actionsMenu.targetEntry
-	isBatch := len(m.marked) > 0
-	var names []string
-	if isBatch {
+// actionsKillTargets returns the server-qualified session names the menu's
+// Kill item acts on: the marked rows, or else the menu target.
+func (m model) actionsKillTargets() []string {
+	entries := []string{m.actionsMenu.targetEntry}
+	if len(m.marked) > 0 {
+		entries = entries[:0]
 		for idx := range m.marked {
-			names = append(names, strings.TrimSpace(m.items[idx]))
+			entries = append(entries, m.items[idx])
 		}
-	} else {
-		names = []string{strings.TrimSpace(sessionKeyForItem(targetEntry))}
 	}
+	var names []string
+	for _, entry := range entries {
+		name := strings.TrimSpace(sessionKeyForItem(entry))
+		// Window rows carry a bare session name; their server is model state.
+		if m.src == srcWindows && m.windowsServerLabel != "" {
+			name = "[" + m.windowsServerLabel + "] " + name
+		}
+		names = append(names, name)
+	}
+	// Several marked panes can belong to one session.
+	slices.Sort(names)
+	return slices.Compact(names)
+}
+
+func (m model) confirmActionsKill() (tea.Model, tea.Cmd) {
+	names := m.actionsKillTargets()
 	m.leaveActionsMenu()
-	return m.executeKillSessions(names, isBatch)
+	return m.executeKillSessions(names, len(m.marked) > 0)
 }

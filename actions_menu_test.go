@@ -4,10 +4,12 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/lipgloss"
 )
 
 func mockAgents(t *testing.T, available bool) {
@@ -517,5 +519,30 @@ func TestActionsMenuSharedKeyboardShortcutsRegression(t *testing.T) {
 	kd, cmd := m.handleKey(tea.KeyMsg{Type: tea.KeyCtrlD})
 	if cmd != nil || kd.(model).pendingKill != "work" {
 		t.Fatalf("Ctrl-d regression: cmd=%v pendingKill=%q", cmd != nil, kd.(model).pendingKill)
+	}
+}
+
+func TestActionsMenuKillTargetsKeepWindowsServer(t *testing.T) {
+	m := model{src: srcWindows, windowsServerLabel: "other", items: []string{
+		"0: a\twork\t%1", "1: b\twork\t%2",
+	}}
+	m.actionsMenu.targetEntry = m.items[0]
+	want := []string{"[other] work"}
+	if got := m.actionsKillTargets(); !slices.Equal(got, want) {
+		t.Fatalf("single target = %q, want %q", got, want)
+	}
+	m.marked = map[int]bool{0: true, 1: true}
+	if got := m.actionsKillTargets(); !slices.Equal(got, want) {
+		t.Fatalf("marked targets = %q, want %q", got, want)
+	}
+}
+
+func TestActionsMenuConfirmButtonsHitByColumn(t *testing.T) {
+	for _, label := range []string{actionsConfirmButton, actionsCancelButton} {
+		before, _, _ := strings.Cut(actionsConfirmHint, label)
+		col := lipgloss.Width(before)
+		if !actionsButtonHit(actionsConfirmHint, label, col) || actionsButtonHit(actionsConfirmHint, label, col+len(label)) {
+			t.Errorf("%s hit zone does not start at column %d", label, col)
+		}
 	}
 }
