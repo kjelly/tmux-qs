@@ -829,8 +829,7 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			cmds = append(cmds, watchTheme())
 		}
 		if applyTheme(msg) {
-			m.applyDisplayMode()
-			cmds = append(cmds, tea.ClearScreen)
+			cmds = append(cmds, m.applyDisplayMode(), tea.ClearScreen)
 		}
 		return m, tea.Batch(cmds...)
 

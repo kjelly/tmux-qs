@@ -187,6 +187,9 @@ func TestThemeChangeSwitchesDisplayMode(t *testing.T) {
 	if einkDisplay() || m.styles.selected.GetReverse() || m.input.Cursor.Mode() != cursor.CursorBlink {
 		t.Fatal("ordinary client did not switch the display mode off")
 	}
+	if m.applyDisplayMode() == nil {
+		t.Fatal("leaving e-ink must restart cursor blinking")
+	}
 }
 
 func TestExplicitLightThemeKeepsStandardDisplay(t *testing.T) {

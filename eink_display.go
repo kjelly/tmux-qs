@@ -56,13 +56,16 @@ func (m *model) clearSendLater() tea.Cmd {
 	return clearLater(sendClearMsg{})
 }
 
-// applyDisplayMode updates what was built for the previous display mode.
-func (m *model) applyDisplayMode() {
+// applyDisplayMode updates what was built for the previous display mode. The
+// returned command restarts cursor blinking after leaving e-ink.
+func (m *model) applyDisplayMode() tea.Cmd {
 	m.styles = newStyleBundle(m.resolvedCfg.Style)
 	mode := inputCursorMode()
-	m.input.Cursor.SetMode(mode)
+	// Every SetMode returns the same start message, which reaches whichever
+	// input has focus, so one command is enough.
 	m.actionInput.Cursor.SetMode(mode)
 	m.noteEditor.Cursor.SetMode(mode)
+	return m.input.Cursor.SetMode(mode)
 }
 
 // renderSelected draws the text of the cursor row. Styles inside the text
