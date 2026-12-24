@@ -1,6 +1,7 @@
 package main
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
@@ -497,4 +498,61 @@ func TestHelpResizeClampsOffset(t *testing.T) {
 	if m.helpOffset != 0 {
 		t.Fatalf("after resizing larger, helpOffset = %d, want 0", m.helpOffset)
 	}
+}
+
+// 非同步結果在 Help 開啟時必須套用到底層畫面，且不得關閉 Help。
+func TestHelpAppliesAsyncMessagesToUnderlyingMode(t *testing.T) {
+	help := tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'?'}}
+	update := func(m model, msg tea.Msg) model {
+		u, _ := m.Update(msg)
+		return u.(model)
+	}
+
+	t.Run("snippet clipboard", func(t *testing.T) {
+		withCleanCacheEnv(t)
+		m := newModel()
+		m.width, m.height = 80, 16
+		m.mode = modeSnippetSelect
+		m.snippetTarget = paneTarget{paneID: "%1", command: "codex"}
+		m.snippetClipboardPending = true
+		m = update(m, help)
+		m = update(m, clipboardResultMsg{Generation: m.snippetGeneration, Target: m.snippetTarget, Text: "pasted"})
+		if m.mode != modeHelp || m.snippetClipboardPending {
+			t.Fatalf("mode=%v pending=%v, want modeHelp/false", m.mode, m.snippetClipboardPending)
+		}
+		m = update(m, help)
+		if m.mode != modeSnippetSelect || len(m.snippetChoices) == 0 {
+			t.Fatalf("mode=%v choices=%d, want snippet list with clipboard", m.mode, len(m.snippetChoices))
+		}
+	})
+
+	t.Run("source enrichment", func(t *testing.T) {
+		withCleanCacheEnv(t)
+		m := newModel()
+		m.width, m.height = 80, 16
+		m.src = srcDefault
+		m.items = []string{"alpha"}
+		m.refilter()
+		m = update(m, help)
+		m = update(m, sourceEnrichmentMsg{generation: m.loadGeneration, items: []string{"/tmp/project"}})
+		m = update(m, help)
+		if m.mode != modeList || !slices.Contains(m.items, "/tmp/project") {
+			t.Fatalf("mode=%v items=%v, want enriched list", m.mode, m.items)
+		}
+	})
+
+	t.Run("branches", func(t *testing.T) {
+		withCleanCacheEnv(t)
+		m := newModel()
+		m.width, m.height = 80, 16
+		m = update(m, help)
+		m = update(m, branchesMsg{generation: m.loadGeneration, repo: "/tmp/repo", branches: []branchEntry{{}}})
+		if m.mode != modeHelp {
+			t.Fatalf("mode=%v, want Help to stay open", m.mode)
+		}
+		m = update(m, help)
+		if m.mode != modeBranch {
+			t.Fatalf("mode=%v, want modeBranch", m.mode)
+		}
+	})
 }
