@@ -199,6 +199,23 @@ func TestHelpSearch(t *testing.T) {
 	}
 }
 
+// The textinput's own clipboard paste answers with a private message, which
+// Update would hand to the screen behind Help. Help search must not start it.
+func TestHelpSearchPasteStaysInHelp(t *testing.T) {
+	m := newHelpModel(t, 80, 16, nil)
+	m = sendKeys(t, m, runeKey("?"), runeKey("/"))
+	_, cmd := m.Update(tea.KeyMsg{Type: tea.KeyCtrlV})
+	if cmd != nil {
+		t.Fatal("Ctrl-v in Help search started a clipboard read")
+	}
+
+	// A terminal paste arrives as keys and still fills the search.
+	m = sendKeys(t, m, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("remote"), Paste: true})
+	if m.helpQuery() != "remote" || m.input.Value() != "" {
+		t.Fatalf("query=%q input=%q", m.helpQuery(), m.input.Value())
+	}
+}
+
 func TestHelpSmallTerminalsFit(t *testing.T) {
 	for _, width := range []int{12, 20, 40} {
 		for height := 1; height <= 8; height++ {

@@ -326,6 +326,9 @@ func (m *model) openHelp() {
 		m.helpSearching = false
 		m.helpInput = textinput.New()
 		m.helpInput.Prompt = ""
+		// Ctrl-v's result would reach the screen behind Help (updateBehindHelp);
+		// a terminal paste still works, because it arrives as keys.
+		m.helpInput.KeyMap.Paste.SetEnabled(false)
 		m.helpInput.Cursor.SetMode(cursor.CursorStatic)
 		m.sizeHelpInput()
 	}
