@@ -81,6 +81,7 @@ func (m model) handleCleanupKey(key string) (tea.Model, tea.Cmd, bool) {
 			m.cleanup.targets = nil
 			m.cleanup.hiddenMarked = 0
 			m.cleanup.hiddenEntries = nil
+			m.cleanup.offset = 0
 		case "ctrl+c":
 			return m, tea.Quit, true
 		case "enter", "ctrl+d":

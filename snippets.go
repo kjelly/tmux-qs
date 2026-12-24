@@ -653,6 +653,7 @@ func (m *model) startSnippetPickerForTarget(targetEntry string) (tea.Cmd, error)
 		agentActions = append(agentActions, SnippetConfig{Name: "Mark agent reviewed", Acknowledge: true, NoHistory: true, Favorite: m.src == srcWaiting})
 		agentActions = append(agentActions, SnippetConfig{Name: "Snooze agent 10m", Snooze: true, NoHistory: true})
 	}
+	m.pushReturnFrame()
 	m.savedItems = m.items
 	m.snippetTarget = target
 	// Capture once when the picker opens. This is intentionally a snapshot:
@@ -689,6 +690,7 @@ func (m *model) startSnippetPickerForTarget(targetEntry string) (tea.Cmd, error)
 
 	if len(choices) == 0 {
 		if clipboardSource != "terminal" {
+			m.dropTopReturnFrame()
 			return nil, fmt.Errorf("no snippets for %s", target.command)
 		}
 		// terminal source: open empty picker with pending status
@@ -874,17 +876,21 @@ func (m model) snippetTargetEntry(selected string) string {
 	return selected
 }
 
-func (m *model) leaveSnippetPicker() {
+func (m *model) leaveSnippetPicker() tea.Cmd {
 	m.snippetGeneration++
 	m.snippetClipboardPending = false
 	m.snippetEmptyUnavailable = false
-	m.items = m.savedItems
-	m.mode = modeList
 	m.snippetTarget = paneTarget{}
 	m.snippetChoices = nil
 	m.allSnippetChoices = nil
 	m.selectedSnippet = SnippetConfig{}
 	m.snippetPreview = ""
+	if cmd, ok := m.restoreReturnFrame(); ok {
+		return cmd
+	}
+	m.items = m.savedItems
+	m.mode = modeList
 	m.input.SetValue("")
 	m.refilter()
+	return nil
 }

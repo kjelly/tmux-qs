@@ -44,6 +44,7 @@ func (m model) handleLoopKey(key string) (tea.Model, tea.Cmd, bool) {
 			m.scrollLoopConfirmation(m.loopConfirmationHeight())
 		case "esc":
 			m.loopCleanup.targets = nil
+			m.loopCleanup.offset = 0
 		case "ctrl+c":
 			return m, tea.Quit, true
 		case "enter", "ctrl+d":
@@ -64,9 +65,6 @@ func (m model) handleLoopKey(key string) (tea.Model, tea.Cmd, bool) {
 	case "f5":
 		m.loopCleanup.result = ""
 		model, reload := m.reload(srcLoopSessions)
-		return model, reload, true
-	case "esc":
-		model, reload := m.reload(srcCommands)
 		return model, reload, true
 	case "d":
 		// Vim's generic dd path can kill any selected or marked session.

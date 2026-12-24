@@ -80,6 +80,18 @@ func TestSessionNoteEditorSavesAndReportsInList(t *testing.T) {
 	}
 
 	msg := cmd()
+	if batch, ok := msg.(tea.BatchMsg); ok {
+		for _, sub := range batch {
+			if sub == nil {
+				continue
+			}
+			subMsg := sub()
+			if savedMsg, ok := subMsg.(sessionNoteSavedMsg); ok {
+				msg = savedMsg
+				break
+			}
+		}
+	}
 	saved, _ := m.Update(msg)
 	m = saved.(model)
 	key := sessionNoteKey("work", tmuxServerSpec{})
