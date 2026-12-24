@@ -1,5 +1,11 @@
 package main
 
+import (
+	"strings"
+
+	"github.com/charmbracelet/lipgloss"
+)
+
 // helpText is the static help overlay shown in modeHelp. It is split
 // into a "list of bindings" the user can scan, plus a hint on how to
 // dismiss. Kept short and aligned so it reads well inside a popup.
@@ -110,11 +116,207 @@ var helpText = []string{
 	"                    Ctrl-d / Clean opens confirmation; Enter confirms, Esc cancels",
 	"  Resurrect: remaps floating geometry; unsupported/legacy layouts fall back to tiled panes",
 	"",
-	"  ?                 toggle this help",
+	"  ?                 toggle this help (↑↓ / PgUp / PgDn / wheel scroll)",
+	"                    ? or Esc closes help and restores the previous screen",
 	"  Waiting: tmux 3.8 monitor + periodic correction; source refresh keeps selection; event_updates=false uses polling",
 	"  Floating backend: modal waits for close before selecting; floating_modal=true opts in (3.8+)",
 	"",
 	"  In normal mode (vim), all insert-mode shortcuts above also work,",
 	"  except j/k/G/gg/dd/yy/S/u/Space/Enter/esc/ctrl+c — those have their",
 	"  own vim meanings. i/a re-enter insert mode; / clears + enters.",
+}
+
+func (m model) helpLines() []string {
+	return wrapHelpLines(helpText, m.width)
+}
+
+func (m model) helpViewportHeight() int {
+	if m.height >= 3 {
+		return m.height - 2
+	}
+	return 1
+}
+
+func (m model) helpMaxOffset() int {
+	return max(0, len(m.helpLines())-m.helpViewportHeight())
+}
+
+func (m *model) clampHelpScroll() {
+	m.helpOffset = min(max(0, m.helpOffset), m.helpMaxOffset())
+}
+
+func (m *model) scrollHelp(delta int) {
+	m.helpOffset += delta
+	m.clampHelpScroll()
+}
+
+func (m *model) openHelp() {
+	if m.mode != modeHelp {
+		m.helpReturnMode = m.mode
+		m.mode = modeHelp
+		m.helpOffset = 0
+	}
+}
+
+func (m *model) closeHelp() {
+	if m.mode != modeHelp {
+		return
+	}
+	ret := m.helpReturnMode
+	if ret == modeHelp {
+		ret = modeList
+	}
+	m.mode = ret
+	m.helpReturnMode = modeList
+	m.helpOffset = 0
+}
+
+func wrapHelpLines(lines []string, width int) []string {
+	if width <= 0 {
+		out := make([]string, len(lines))
+		copy(out, lines)
+		return out
+	}
+	var out []string
+	for _, line := range lines {
+		if line == "" {
+			out = append(out, "")
+			continue
+		}
+		if lipgloss.Width(line) <= width {
+			out = append(out, line)
+			continue
+		}
+		out = append(out, wrapHelpLine(line, width)...)
+	}
+	return out
+}
+
+func helpContinuationIndent(line string, width int) string {
+	lead := 0
+	for lead < len(line) && line[lead] == ' ' {
+		lead++
+	}
+	// Detect two-column binding entries: leading spaces, key label, then 2+ spaces, then description.
+	i := lead
+	for i < len(line) {
+		if line[i] == ' ' && i+1 < len(line) && line[i+1] == ' ' {
+			j := i
+			for j < len(line) && line[j] == ' ' {
+				j++
+			}
+			if j < len(line) {
+				descCol := lipgloss.Width(line[:j])
+				if descCol <= width-12 {
+					return strings.Repeat(" ", descCol)
+				}
+			}
+			break
+		}
+		i++
+	}
+	maxIndent := max(0, width-12)
+	indent := min(lead+2, maxIndent)
+	if lead >= 4 {
+		indent = min(lead, maxIndent)
+	}
+	return strings.Repeat(" ", indent)
+}
+
+func wrapHelpLine(line string, width int) []string {
+	contIndent := helpContinuationIndent(line, width)
+	contIndentWidth := lipgloss.Width(contIndent)
+	lead := 0
+	for lead < len(line) && line[lead] == ' ' {
+		lead++
+	}
+	prefix := line[:lead]
+	if lipgloss.Width(prefix) >= width {
+		prefix = ""
+	}
+	rest := line[lead:]
+
+	// Break rest into alternating runs of non-whitespace tokens, keeping spacing
+	// between tokens so two-column alignment is preserved on the first line.
+	var parts []string
+	start := 0
+	for i := 0; i < len(rest); {
+		if rest[i] == ' ' {
+			start = i
+			for i < len(rest) && rest[i] == ' ' {
+				i++
+			}
+			parts = append(parts, rest[start:i])
+		} else {
+			start = i
+			for i < len(rest) && rest[i] != ' ' {
+				i++
+			}
+			parts = append(parts, rest[start:i])
+		}
+	}
+
+	var out []string
+	cur := prefix
+	curWidth := lipgloss.Width(cur)
+	pendingSpace := ""
+
+	flush := func() {
+		out = append(out, strings.TrimRight(cur, " "))
+		cur = contIndent
+		curWidth = contIndentWidth
+		pendingSpace = ""
+	}
+
+	appendHard := func(word string) {
+		for _, r := range word {
+			rs := string(r)
+			rw := lipgloss.Width(rs)
+			if curWidth+rw > width && strings.TrimSpace(cur) != "" {
+				flush()
+			}
+			if curWidth+rw > width && curWidth > 0 {
+				// Even continuation indent leaves no room for this rune; start flush-left.
+				cur = ""
+				curWidth = 0
+			}
+			cur += rs
+			curWidth += rw
+		}
+	}
+
+	for _, part := range parts {
+		if part[0] == ' ' {
+			pendingSpace = part
+			continue
+		}
+		pw := lipgloss.Width(part)
+		sw := lipgloss.Width(pendingSpace)
+		if curWidth+sw+pw <= width {
+			cur += pendingSpace + part
+			curWidth += sw + pw
+			pendingSpace = ""
+			continue
+		}
+		if strings.TrimSpace(cur) != "" {
+			flush()
+		}
+		pendingSpace = ""
+		if curWidth+pw <= width {
+			cur += part
+			curWidth += pw
+			continue
+		}
+		// Single word exceeds line width; if indent prevents fitting it, try flush-left first.
+		if curWidth > 0 && pw <= width {
+			cur = part
+			curWidth = pw
+			continue
+		}
+		appendHard(part)
+	}
+	if len(out) == 0 || strings.TrimSpace(cur) != "" {
+		out = append(out, strings.TrimRight(cur, " "))
+	}
+	return out
 }

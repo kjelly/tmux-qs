@@ -177,6 +177,8 @@ type model struct {
 	watchEvents             *watchEventHub
 	input                   textinput.Model
 	mode                    uiMode
+	helpReturnMode          uiMode
+	helpOffset              int
 	src                     sourceKind
 	items                   []string          // current entries (raw)
 	annots                  map[string]string // raw entry -> git branch (without dirty mark)
@@ -756,6 +758,9 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.resizeNoteEditor()
 		m.recalcInputPad()
 		m.clampScroll()
+		if m.mode == modeHelp {
+			m.clampHelpScroll()
+		}
 		if m.width < previewColumnMinWidth {
 			m.previewRequest++
 			m.previewEntry = ""
@@ -1458,6 +1463,9 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	// interpreted as vim commands, not as input text. Skip the
 	// input.Update to prevent stray characters from leaking in.
 	if m.vimMode == vimNormal {
+		return m, nil
+	}
+	if m.mode == modeHelp {
 		return m, nil
 	}
 	if m.mode == modeSessionNote {
