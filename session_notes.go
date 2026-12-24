@@ -221,6 +221,7 @@ func (m *model) openSelectedSessionNote() bool {
 }
 
 func (m *model) openSessionNote(session string, server tmuxServerSpec) {
+	m.pushReturnFrame()
 	m.noteSession = strings.TrimSpace(session)
 	m.noteServer = server
 	m.noteReturnMode = m.mode
@@ -235,17 +236,23 @@ func (m *model) openSessionNote(session string, server tmuxServerSpec) {
 	m.mode = modeSessionNote
 }
 
-func (m *model) leaveSessionNote() {
+func (m *model) leaveSessionNote() tea.Cmd {
 	returnMode := m.noteReturnMode
-	m.mode = returnMode
-	m.input.SetValue(m.noteReturnInput)
-	m.historyPos = m.noteReturnHistory
+	returnInput := m.noteReturnInput
+	returnHistory := m.noteReturnHistory
 	m.noteEditor.Blur()
 	m.noteSession = ""
 	m.noteServer = tmuxServerSpec{}
 	m.noteReturnInput = ""
 	m.noteReturnHistory = 0
+	if cmd, ok := m.restoreReturnFrame(); ok {
+		return cmd
+	}
+	m.mode = returnMode
+	m.input.SetValue(returnInput)
+	m.historyPos = returnHistory
 	m.refilter()
+	return nil
 }
 
 func (m *model) saveCurrentSessionNote() (tea.Model, tea.Cmd) {
@@ -263,9 +270,9 @@ func (m *model) saveCurrentSessionNote() (tea.Model, tea.Cmd) {
 	m.noteSaveSequence++
 	sequence := m.noteSaveSequence
 	session := m.noteSession
-	m.leaveSessionNote()
+	previewCmd := m.leaveSessionNote()
 	m.noteConfirm = "saved note for " + session
-	return *m, saveSessionNoteCmd(key, note, previous, sequence)
+	return *m, tea.Batch(previewCmd, saveSessionNoteCmd(key, note, previous, sequence))
 }
 
 func (m model) handleSessionNoteKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
@@ -273,8 +280,7 @@ func (m model) handleSessionNoteKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	case "enter":
 		return m.saveCurrentSessionNote()
 	case "esc":
-		m.leaveSessionNote()
-		return m, nil
+		return m, m.leaveSessionNote()
 	case "ctrl+c":
 		return m, tea.Quit
 	default:

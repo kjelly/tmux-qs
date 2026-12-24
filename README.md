@@ -374,14 +374,14 @@ TUI 內有多個畫面模式，由 `uiMode` 控制：
 | `modeSessionNote` | `Ctrl-l` 或 snippet 首項 | 編輯選定 session 的多行筆記 |
 
 加上 `--vim` 時，清單模式會啟用 vim 雙模態（`vimInsert` / `vimNormal`），由
-`Esc` 切換。預設關閉；此時 `Esc` 會直接離開 TUI。
+`Esc` 切換。預設關閉；此時在最外層按 `Esc` 會直接離開 TUI，在子視圖或 modal 中則逐層返回並恢復上一層的來源、搜尋字串、篩選條件、選取身分、清單與預覽位置。
 
 ### Vim 子模式
 
 以 `--vim` 啟動時，`modeList` 內可在 vim 風格下操作：
 
 - `Esc` / `i` / `a` / `/`：insert ↔ normal 切換
-  - `Esc`：normal 模式按 Esc 離開 TUI；insert 模式按 Esc 進入 normal
+  - `Esc`：insert 模式按 Esc 進入 normal；normal 模式按 Esc 若有上一層則返回並恢復狀態，在最外層才離開 TUI
   - `/`：進入 normal 之後按 `/` 直接 focus 輸入框並切回 insert
 - normal 模式支援：
   - `j` / `k`：下 / 上移動（可加數字 prefix，例如 `5j` 往下 5 行）
@@ -391,7 +391,7 @@ TUI 內有多個畫面模式，由 `uiMode` 控制：
   - `S`：把輸入框文字批次送到所有標記的 sessions（同 Alt-Enter 的多目標版）
   - `u`：清除所有標記
   - `Space`：開啟選定 pane 的 snippet picker
-  - `:q` / `Ctrl-c` / `Esc`：離開 TUI
+  - `:q` / `Ctrl-c`：立即離開 TUI；`Esc`：逐層返回上一層，最外層離開 TUI
 - normal 模式中輸入框游標會被隱藏、輸入框會以「-- NORMAL --」指示取代
   （若已輸入 count prefix，會顯示 `-- NORMAL 5 --`）
 - **normal 模式的快捷鍵 fall-through**：除了上面列的 vim 專屬鍵（`j` / `k` /
@@ -419,8 +419,8 @@ TUI 內有多個畫面模式，由 `uiMode` 控制：
 | `Alt-←` / `Alt-→` | visit stack 上一個 / 下一個 session |
 | `Alt-↑` / `Alt-↓` | 預覽面板上 / 下捲一行 |
 | `PgUp` / `PgDn` | 預覽面板翻頁 |
-| `Esc` | 離開說明 / branch / tag / agent / files 模式；vim normal 模式按 Esc 離開 TUI |
-| `Ctrl-c` | 離開 TUI |
+| `Esc` | 逐層返回（snippets、Agent／Template、Files、Git 分支、標籤、群組、筆記、Actions／Loop Sessions、Windows、Cleanup 確認、說明），恢復上一層的來源、搜尋字串、篩選條件、選取身分、清單與預覽位置；最外層離開 TUI。啟用 `--vim` 時，insert 模式先切到 normal，normal 模式再逐層返回或離開。手把 B 鍵映射不變 |
+| `Ctrl-c` | 立即離開 TUI |
 
 ### 連線 / 編輯 session
 
@@ -916,7 +916,7 @@ session 並以 `ssh <host>` 為啟動命令。
 - `Space`（手把 Y）、`Alt-x` 或 **Mark** 切換目前候選的勾選狀態。`Alt-a` 或 **Mark visible** 選取符合目前搜尋條件的所有候選，包含畫面外的列。
 - `Ctrl-d`、Vim normal 模式的 `dd` 或 **Clean** 開啟確認清單。有勾選時使用勾選項目，否則使用目前一列。
 - 確認清單可用上下方向鍵捲動，按 `Enter` 或再次按 `Ctrl-d` 執行，`Esc` 取消。手把可用左鍵選列及點按操作，再用 A（Enter）確認或 B（Esc）取消。
-- `F5` 或 **Refresh** 重查狀態，`Alt-u` 重建上一次成功刪除的 session 版面。從 Loop Sessions 按 `Esc` 返回 Commands。
+- `F5` 或 **Refresh** 重查狀態，`Alt-u` 重建上一次成功刪除的 session 版面。從 Loop Sessions 按 `Esc` 返回上一層（例如 Commands）並恢復搜尋、游標與預覽位置；在確認頁按 `Esc` 僅取消確認並留在 Loop Sessions。
 
 候選必須沒有連線中的 client、所有 pane 程序皆已退出，且 runner PID 已不存在。
 清理會保留釘選及目前的 session。確認後會以各自的 socket 和 session ID 重新核對狀態，

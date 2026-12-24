@@ -177,6 +177,7 @@ type model struct {
 	watchEvents             *watchEventHub
 	input                   textinput.Model
 	mode                    uiMode
+	returnStack             []returnFrame
 	helpReturnMode          uiMode
 	helpOffset              int
 	src                     sourceKind
@@ -962,6 +963,7 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if m.mode != modeList {
 			m.savedItems = m.recentCache.orderedByFrecency(items)
 			m.zoxideScores = msg.zoxideScores
+			m.syncEnrichedReturnFrames(msg.generation, m.savedItems)
 			return m, m.updateTagsCmd(true)
 		}
 		prev, hasPrev := m.selectedIdentity()
@@ -1097,6 +1099,9 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if msg.generation != m.loadGeneration {
 			return m, nil
 		}
+		if m.mode != modeBranch {
+			m.pushReturnFrame()
+		}
 		m.mode = modeBranch
 		m.repo = msg.repo
 		m.branches = msg.branches
@@ -1109,6 +1114,11 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case windowsMsg:
 		if msg.generation != m.loadGeneration {
 			return m, nil
+		}
+		if m.src != srcWindows {
+			m.pushReturnFrame()
+			m.tagFilter = ""
+			m.groupFilter = ""
 		}
 		m.src = srcWindows
 		m.mode = modeList
@@ -1528,7 +1538,28 @@ func waitingPreviewSignal(info waitingInfo, entry string, sessionPaths map[strin
 	return signal.String()
 }
 
+func isSubSource(src sourceKind) bool {
+	switch src {
+	case srcCommands, srcLoopSessions, srcCleanup, srcFiles, srcWindows:
+		return true
+	default:
+		return false
+	}
+}
+
+func (m *model) enterSubSource(src sourceKind) (tea.Model, tea.Cmd) {
+	if m.mode == modeList && m.src != src {
+		m.pushReturnFrame()
+		m.tagFilter = ""
+		m.groupFilter = ""
+	}
+	return m.reload(src)
+}
+
 func (m *model) reload(src sourceKind) (tea.Model, tea.Cmd) {
+	if !isSubSource(src) {
+		m.returnStack = nil
+	}
 	if src == srcLoopSessions || m.src == srcLoopSessions || src == srcCleanup || m.src == srcCleanup {
 		m.items = nil
 		m.filtered = nil
@@ -1583,11 +1614,19 @@ func (m model) activateSource(src sourceKind) (tea.Model, tea.Cmd) {
 			m.errText = "no directory for files"
 			return m, nil
 		}
+		if m.mode == modeList && m.src != srcFiles {
+			m.pushReturnFrame()
+			m.tagFilter = ""
+			m.groupFilter = ""
+		}
 		m.loadGeneration++
 		m.src = srcFiles
 		m.fileSearchDir = dir
 		m.loading = true
 		return m, loadFilesCmd(dir, m.loadGeneration)
+	}
+	if src == srcCommands {
+		return m.enterSubSource(srcCommands)
 	}
 	return m.reload(src)
 }
@@ -1597,6 +1636,7 @@ func (m model) activateSource(src sourceKind) (tea.Model, tea.Cmd) {
 // built from the in-memory watcher snapshot — no external forks — so it
 // reflects the most recent tick, not live state.
 func (m model) showWaiting() (tea.Model, tea.Cmd) {
+	m.returnStack = nil
 	m.loadGeneration++
 	names := waitingPaneRows(m.waiting)
 	m.src = srcWaiting
@@ -1834,6 +1874,7 @@ func (m model) choose() (tea.Model, tea.Cmd) {
 	}
 	idx := m.filtered[m.cursor]
 	if m.mode == modeTag {
+		m.dropTopReturnFrame()
 		m.tagFilter = strings.TrimSpace(m.items[idx])
 		m.items = m.savedItems
 		m.mode = modeList
@@ -1842,6 +1883,7 @@ func (m model) choose() (tea.Model, tea.Cmd) {
 		return m, nil
 	}
 	if m.mode == modeGroup {
+		m.dropTopReturnFrame()
 		m.groupFilter = strings.TrimSpace(m.items[idx])
 		m.items = m.savedItems
 		m.mode = modeList
@@ -1852,6 +1894,7 @@ func (m model) choose() (tea.Model, tea.Cmd) {
 	if m.mode == modeAgentSelect {
 		selected := strings.TrimSpace(m.items[idx])
 		if m.templateMode {
+			m.dropTopReturnFrame()
 			dir := m.agentSelectPath
 			if dir != "" {
 				applyTemplateByNameOn(selected, m.agentSelectTarget, dir, serverSpecForLabel(m.agentSelectServer))
@@ -1886,7 +1929,7 @@ func (m model) choose() (tea.Model, tea.Cmd) {
 	selected := strings.TrimSpace(m.items[idx])
 	if m.src == srcCommands {
 		if selected == loopSessionsCommand {
-			return m.reload(srcLoopSessions)
+			return m.enterSubSource(srcLoopSessions)
 		}
 		m.resultCommand = selected
 		return m, tea.Quit

@@ -334,61 +334,84 @@ func (m model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return m, tea.Quit
 
 	case "esc":
-		// In modeList, Esc toggles insert↔normal vim mode. The
-		// normal-mode Esc-quits behavior is handled inside
-		// handleVimNormal (it never reaches this switch).
+		// In modeList, Esc toggles insert↔normal vim mode when Vim is enabled.
+		// Normal-mode Esc is handled inside handleVimNormal (it never reaches
+		// this switch). Otherwise Esc unwinds returnStack one layer at a time.
 		if m.mode == modeList {
 			if m.vimMode == vimInsert {
 				if m.vimEnabled {
 					m.vimMode = vimNormal
 					m.vimCount = ""
 					return m, nil
-				} else {
-					return m, tea.Quit
 				}
+				if cmd, ok := m.restoreReturnFrame(); ok {
+					return m, cmd
+				}
+				if m.src == srcLoopSessions {
+					return m.reload(srcCommands)
+				}
+				return m, tea.Quit
 			}
 		}
 		if m.mode == modeSnippetSelect {
-			m.leaveSnippetPicker()
-			return m, nil
+			return m, m.leaveSnippetPicker()
 		}
 		if m.mode == modeAgentSelect {
-			m.items = m.savedItems
-			m.mode = modeList
 			m.agentSelectTarget = ""
 			m.agentSelectServer = ""
 			m.agentSelectPath = ""
+			m.templateMode = false
 			m.errText = ""
+			if cmd, ok := m.restoreReturnFrame(); ok {
+				return m, cmd
+			}
+			m.items = m.savedItems
+			m.mode = modeList
 			m.input.SetValue("")
 			m.refilter()
 			return m, nil
 		}
 		if m.mode == modeTag {
+			m.errText = ""
+			if cmd, ok := m.restoreReturnFrame(); ok {
+				return m, cmd
+			}
 			m.items = m.savedItems
 			m.mode = modeList
 			m.tagFilter = ""
-			m.errText = ""
 			m.input.SetValue("")
 			m.refilterFromTop()
 			return m, nil
 		}
 		if m.mode == modeGroup {
+			m.errText = ""
+			if cmd, ok := m.restoreReturnFrame(); ok {
+				return m, cmd
+			}
+			m.items = m.savedItems
 			m.mode = modeList
 			m.groupFilter = ""
-			m.errText = ""
 			m.input.SetValue("")
 			m.refilterFromTop()
 			return m, nil
 		}
-		if m.src == srcFiles {
-			m.src = srcDefault
-			m.fileSearchDir = ""
+		if m.mode == modeBranch {
+			m.branches = nil
+			m.repo = ""
+			m.errText = ""
+			if cmd, ok := m.restoreReturnFrame(); ok {
+				return m, cmd
+			}
+			m.mode = modeList
 			m.refilter()
 			return m, nil
 		}
-		if m.mode == modeBranch {
-			m.mode = modeList
-			m.errText = ""
+		if cmd, ok := m.restoreReturnFrame(); ok {
+			return m, cmd
+		}
+		if m.src == srcFiles {
+			m.src = srcDefault
+			m.fileSearchDir = ""
 			m.refilter()
 			return m, nil
 		}
@@ -481,6 +504,7 @@ func (m model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 						installed = append(installed, cmd+newAgentWorktreeSuffix)
 					}
 				}
+				m.pushReturnFrame()
 				m.savedItems = m.items
 				m.items = installed
 				bare, label, _ := tmuxTargetContext(sessionKeyForItem(sel), "")
@@ -570,6 +594,7 @@ func (m model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 					m.errText = "no templates defined in config"
 					return m, nil
 				}
+				m.pushReturnFrame()
 				m.savedItems = m.items
 				var names []string
 				for _, t := range cfg.Templates {
@@ -604,7 +629,7 @@ func (m model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 
 	case "alt+c":
 		if m.mode == modeList {
-			return m.reload(srcCleanup)
+			return m.enterSubSource(srcCleanup)
 		}
 		return m, nil
 
@@ -743,7 +768,7 @@ func (m model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	case "ctrl+h":
 		return m.reload(srcSSH)
 	case "ctrl+o":
-		return m.reload(srcCommands)
+		return m.enterSubSource(srcCommands)
 	case "ctrl+f":
 		return m.activateSource(srcFiles)
 
@@ -797,6 +822,7 @@ func (m model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 
 	case "ctrl+,":
 		if m.mode == modeList {
+			frame := m.captureReturnFrame()
 			tags := m.allTags()
 			m.savedItems = m.items
 			m.items = tags
@@ -808,6 +834,7 @@ func (m model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 				m.errText = "no tags available"
 				return m, nil
 			}
+			m.returnStack = append(m.returnStack, frame)
 			m.errText = ""
 			m.input.SetValue("")
 			m.refilterFromTop()
@@ -822,6 +849,7 @@ func (m model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 				m.errText = "no groups defined in config"
 				return m, nil
 			}
+			m.pushReturnFrame()
 			m.savedItems = m.items
 			m.items = groups
 			m.mode = modeGroup
@@ -1083,11 +1111,17 @@ func (m model) handleMouse(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 func (m model) handleVimNormal(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	key := msg.String()
 
-	// Always-allowed: quit keys.
-	if key == "esc" || key == "ctrl+c" {
+	// Always-allowed: quit and back-navigation keys.
+	if key == "ctrl+c" || key == ":q" {
 		return m, tea.Quit
 	}
-	if key == ":q" {
+	if key == "esc" {
+		if cmd, ok := m.restoreReturnFrame(); ok {
+			return m, cmd
+		}
+		if m.src == srcLoopSessions {
+			return m.reload(srcCommands)
+		}
 		return m, tea.Quit
 	}
 
