@@ -153,7 +153,9 @@ func (m model) View() string {
 
 	for row := m.offset; row < end; row++ {
 		idx := m.filtered[row]
-		line := m.renderEntry(idx, row == m.cursor)
+		// A terminal expands a tab to the next stop while the width
+		// calculation counts it as zero, so a tab can wrap the row.
+		line := strings.ReplaceAll(m.renderEntry(idx, row == m.cursor), "\t", " ")
 		if leftWidth > 0 {
 			line = fitLine(line, leftWidth)
 		}
