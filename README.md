@@ -478,7 +478,7 @@ TUI 內有多個畫面模式，由 `uiMode` 控制：
 
 | 按鍵 | 來源 |
 |------|------|
-| `Ctrl-a` | 全部（tmux sessions + config + zoxide），依 recency 排序；fuzzy 同時比對 entry 文字與 git branch（輸入 `main` 會命中所有 main branch 上的 entry） |
+| `Ctrl-a` | All：與啟動時的 Sessions 相同的清單（tmux sessions + config + zoxide）；fuzzy 同時比對 entry 文字與 git branch（輸入 `main` 會命中所有 main branch 上的 entry） |
 | `Ctrl-t` | tmux 全部 session 內的 **每個 window / pane** 一行（顯示該 pane 的 cwd 與 term title），先依 session 最後活動時間、同一 session 內再依 win / pane index 排序；Enter 直接跳到該 pane |
 | `Tab` | 在預設 session mode 與 `Ctrl-t` 的 window mode 間切換 |
 | `[`／`]` | 在畫面上的來源 tabs 間循環切換；`←`／`→` 不切換來源，保留給輸入框／目標程式 |
@@ -492,6 +492,29 @@ TUI 內有多個畫面模式，由 `uiMode` 控制：
 | `Ctrl-e` | active panes 視圖：跨所有 session 列出所有 pane |
 | `Ctrl-h` | SSH 主機視圖：解析自 `~/.ssh/config` 的 `Host` 項目 |
 | `Ctrl-o` | Command Palette（管理指令） |
+
+#### Sessions 與 All 的關係
+
+`Sessions` 是啟動時的預設視圖，`All`（`Ctrl-a`）是它的相容別名，兩者內容永遠相同。
+在 All 時，頁首會顯示 `same list as Sessions`。
+
+| 項目 | Sessions 與 All 的共同行為 |
+|------|------|
+| 執行中 session | 每個 tmux session 一列（隱藏的 `-eink` 配對除外） |
+| Config | 列出路徑存在的 `[[session]]`，與執行中 session 同名時只列一次 |
+| zoxide | 列出全部目錄，僅隱藏名稱與根路徑都符合現有 session 的目錄 |
+| 分支搜尋 | 都會比對 git branch |
+| `--all-servers` | 都合併所有 server 的 session，以 `[server] name` 顯示；此模式不使用 zoxide 分數排序目錄 |
+| 排序 | 釘選、等待中、其他工作區與目錄，目前工作區最後 |
+
+使用時機：
+
+- 找工作區或目錄：直接使用啟動時的 Sessions，不需要再切到 All。
+- 從其他來源回到完整清單：按 `Ctrl-a`，或點選 `Sessions`／`All` 分頁。
+- 只看執行中的 session 用 `Ctrl-t`（每個 pane 一列），只看設定檔用 `Ctrl-g`，只看 zoxide 用 `Ctrl-x`。
+
+保留別名而不把 Sessions 縮成只有執行中 session，是因為啟動後直接開啟 config 與目錄是既有流程，
+而只看執行中 session 已有 Tmux 視圖。
 
 所有含 zoxide 的清單都只在同一個 session 的名稱等於目錄最後一段、且根路徑與完整目錄路徑相同時，才隱藏該目錄。
 例如，`tmux-ai-pr-160` 使用 `~/nfs/github/hufu2` 時仍會列出該目錄，直到有名為 `hufu2` 的 session 使用這個根路徑。
@@ -789,7 +812,7 @@ escape sequence（`ESC ] 52 ; c ; <base64-encoded-text> BEL`）直接寫到 term
 - **來源分頁列**：可點擊，並顯示各來源的快捷鍵；放不下時整個分頁換行。
 - **頁首列**：`[Read-only]` 只在可能列出執行中 session 的來源出現（Sessions、All、Waiting、
   Tmux、Panes、Windows），`[Actions]` 在一般來源都可用。後面接目前工作區、Waiting 監看範圍，
-  或沒有分頁的來源名稱。太長的名稱以 `…` 截斷。
+  或沒有分頁的來源名稱；All 會另外註明 `same list as Sessions`。太長的名稱以 `…` 截斷。
 - **狀態列**：先顯示狀態，再顯示 `3/14 · 20 total`（游標在第 3 列、14 筆匹配、共 20 筆），
   最後是目前來源與模式可用的按鍵。提示不會只顯示一半，放不下的會省略；完整清單按 `?`。
   狀態圖示統一為 `✓` 成功、`⚠` 警告、`✗` 錯誤、`…` 載入中。
@@ -797,6 +820,7 @@ escape sequence（`ESC ] 52 ; c ; <base64-encoded-text> BEL`）直接寫到 term
   window／pane 數，下方是預覽。搜尋命中分支時，該分支仍會顯示在左側列中。
 - **窄畫面**：單欄顯示。狀態與時間固定在右緣，名稱先截斷，分支等細節只用剩餘空間。
 - **沒有結果**：清單會提示用 `Ctrl-u` 清除搜尋，並在工作區來源提示用 `Alt-m` 建立工作區。
+  Sessions 與 All 沒有任何項目時顯示相同的 `No sessions, Config entries or directories`。
 
 ---
 
