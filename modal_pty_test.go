@@ -30,6 +30,7 @@ enabled = false
 name = "Modal test"
 text = ":"
 submit = true
+favorite = true
 `
 	if err := os.WriteFile(filepath.Join(cfgDir, "tmux-qs", "config.toml"), []byte(cfg), 0600); err != nil {
 		t.Fatal(err)
@@ -78,7 +79,7 @@ submit = true
 	}
 	id := launch()
 	waitScreen(id, "Modal test")
-	if err := tmuxRun("send-keys", "-t", id, "Down", "Space"); err != nil {
+	if err := tmuxRun("send-keys", "-t", id, "Down", "Up", "Space"); err != nil {
 		t.Fatal(err)
 	}
 	waitScreen(id, "sent Modal test")
@@ -96,7 +97,7 @@ submit = true
 		t.Fatal(err)
 	}
 	waitScreen(id, "Modal test")
-	if err := tmuxRun("send-keys", "-t", id, "Down", "Enter"); err != nil {
+	if err := tmuxRun("send-keys", "-t", id, "Down", "Up", "Enter"); err != nil {
 		t.Fatal(err)
 	}
 	deadline := time.Now().Add(5 * time.Second)
