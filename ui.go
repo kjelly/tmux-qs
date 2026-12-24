@@ -2538,7 +2538,10 @@ func (m *model) updatePreviewCmd() tea.Cmd {
 	}
 	// A new entry opens at its latest pane output, if it has one.
 	// Refreshing the same entry keeps a manually selected scroll position.
-	if m.previewEntry != sel {
+	// A pane row relabels as its state or age changes; it is the same entry.
+	prev, _ := m.selectionIdentityFor(m.previewEntry)
+	cur, _ := m.selectionIdentityFor(sel)
+	if m.previewEntry != sel && !(cur.hasPane && cur.matches(prev)) {
 		m.previewOffset = 0
 		m.previewContent = ""
 		m.previewPaneEnd = 0

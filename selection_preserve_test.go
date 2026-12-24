@@ -536,3 +536,29 @@ func TestBackgroundItemsRemovalSelectsAdjacentAndClearsConfirm(t *testing.T) {
 	}
 	assertSingleVisibleCursorRow(t, m, "gamma")
 }
+
+func TestWatchWaitingPaneRelabelKeepsPreviewScroll(t *testing.T) {
+	info := waitingInfo{panes: []waitingPane{
+		{session: "alpha", window: "0", paneID: "%1", cmd: "codex", state: "turn complete", ttyIdle: 2 * time.Minute},
+	}}
+	rows := waitingPaneRows(info)
+	m := newPreserveTestModel(100, 12, srcWaiting, "", rows)
+	m.waiting = info
+	m.previewEntry = rows[0]
+	m.previewContent = "scrolled output"
+	m.previewOffset = 3
+	m.previewFollowTail = false
+
+	// The same pane only ages, which changes its row label.
+	aged := waitingInfo{panes: []waitingPane{info.panes[0]}}
+	aged.panes[0].ttyIdle = 3 * time.Minute
+	updated, cmd := m.Update(watchMsg{info: aged})
+	m = updated.(model)
+
+	if want := waitingPaneRows(aged)[0]; m.previewEntry != want {
+		t.Fatalf("previewEntry=%q, want %q", m.previewEntry, want)
+	}
+	if cmd == nil || m.previewContent != "scrolled output" || m.previewOffset != 3 || m.previewFollowTail {
+		t.Fatalf("relabel reset preview: content=%q offset=%d followTail=%v", m.previewContent, m.previewOffset, m.previewFollowTail)
+	}
+}
