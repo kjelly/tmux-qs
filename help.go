@@ -59,6 +59,7 @@ var helpText = []string{
 	"  Send editor       Enter send + Enter · Alt-Enter send text only · Esc cancel",
 	"  Space             snippets for current session or explicit pane row",
 	"  Ctrl-s            snippets for the selected target",
+	"  Snippets: Target  click Current / Selected (or Ctrl-s) to switch target",
 	"  Alt-/ / Ctrl-/    search-edit mode: Space inserts space for multi-word AND",
 	"                    paste multi-word queries directly; Esc exits search and keeps query",
 	"  Loop / Cleanup    Space marks the selected candidate",

@@ -1,9 +1,14 @@
 package main
 
 import (
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
 )
@@ -801,5 +806,602 @@ func TestListModeBracketKeysStillCycleSourceTabs(t *testing.T) {
 	m = next.(model)
 	if m.src != srcDefault || m.input.Value() != "abc][" {
 		t.Fatalf("modeList [ with non-empty input: src=%v input=%q, want srcDefault and 'abc]['", m.src, m.input.Value())
+	}
+}
+
+func startSecondTestTmuxServer(t *testing.T, suffix string) (string, tmuxServerSpec) {
+	t.Helper()
+	socket := fmt.Sprintf("tmux-qs-test-%s-%d", suffix, os.Getpid())
+	_ = run("tmux", "-L", socket, "kill-server")
+	if err := run("tmux", "-L", socket, "-f", os.DevNull, "new-session", "-d", "-s", "qs-test-root-2"); err != nil {
+		t.Fatalf("cannot start second private tmux server: %v", err)
+	}
+	t.Cleanup(func() {
+		_ = run("tmux", "-L", socket, "kill-server")
+		for _, dir := range tmuxSocketCandidateDirs() {
+			_ = os.Remove(filepath.Join(dir, socket))
+		}
+	})
+	return socket, tmuxServerSpec{flag: "-L", value: socket}
+}
+
+func waitPaneContains(t *testing.T, server tmuxServerSpec, target, want string) {
+	t.Helper()
+	deadline := time.Now().Add(3 * time.Second)
+	var last string
+	for time.Now().Before(deadline) {
+		out, err := tmuxRunOutOn(server, "capture-pane", "-p", "-t", target, "-S", "-50")
+		if err == nil {
+			last = out
+			if strings.Contains(out, want) {
+				return
+			}
+		}
+		time.Sleep(25 * time.Millisecond)
+	}
+	t.Fatalf("pane %s did not contain %q; last output:\n%s", target, want, last)
+}
+
+func findSnippetIndex(m model, name string) int {
+	for i, idx := range m.filtered {
+		if idx >= 0 && idx < len(m.snippetChoices) && m.snippetChoices[idx].Name == name {
+			return i
+		}
+	}
+	return -1
+}
+
+func selectItemByName(t *testing.T, m *model, name string) {
+	t.Helper()
+	for i, idx := range m.filtered {
+		if idx >= 0 && idx < len(m.items) && m.items[idx] == name {
+			m.cursor = i
+			return
+		}
+	}
+	t.Fatalf("item %q not found in filtered list (items=%v, filtered=%v)", name, m.items, m.filtered)
+}
+
+func clickSnippetTarget(t *testing.T, m model, kind snippetTargetKind) (model, tea.Cmd) {
+	t.Helper()
+	catRows := snippetCategoryRowCount(m.activeSnippetCategory(), m.width)
+	targetStartY := m.inputPad + 1 + catRows
+	for _, item := range snippetTargetLayout(m.snippetCurrentOpt, m.snippetSelectedOpt, m.snippetTargetKind, m.width) {
+		if item.kind == kind {
+			next, cmd := m.Update(tea.MouseMsg{
+				Action: tea.MouseActionPress,
+				Button: tea.MouseButtonLeft,
+				X:      item.x,
+				Y:      targetStartY + item.row,
+			})
+			return next.(model), cmd
+		}
+	}
+	t.Fatalf("target kind %v not found in layout", kind)
+	return m, nil
+}
+
+func TestSnippetTargetSwitchDifferentSessionsAndNarrowScreen(t *testing.T) {
+	withTestTmuxServer(t)
+	dirCur := t.TempDir()
+	dirSel := t.TempDir()
+
+	if err := tmuxRun("new-session", "-d", "-s", "cur", "-c", dirCur, "sh", "-c", "printf 'CUR-PREVIEW\\n'; sleep 30"); err != nil {
+		t.Fatalf("new cur session: %v", err)
+	}
+	if err := tmuxRun("new-session", "-d", "-s", "sel", "-c", dirSel, "sh", "-c", "printf 'SEL-PREVIEW\\n'; exec cat"); err != nil {
+		t.Fatalf("new sel session: %v", err)
+	}
+	waitPaneContains(t, getTmuxServer(), "cur", "CUR-PREVIEW")
+	waitPaneContains(t, getTmuxServer(), "sel", "SEL-PREVIEW")
+
+	m := newModel(false, false, false, true)
+	m.width = 100
+	m.height = 24
+	m.src = srcDefault
+	m.currentSession = "cur"
+	m.items = []string{"cur", "sel"}
+	m.refilter()
+	selectItemByName(t, &m, "sel")
+	cfg := m.cfg()
+	cfg.Clipboard.Source = "off"
+	cfg.Snippets = []SnippetConfig{
+		{Name: "CurOnly", Commands: []string{"sh"}, Paths: []string{dirCur}, Text: "cur-cmd"},
+		{Name: "SelOnly", Commands: []string{"cat"}, Paths: []string{dirSel}, Text: "sel-cmd"},
+	}
+	m.resolvedCfg = cfg
+
+	// Space opens Current ("cur") with switcher pointing to Selected ("sel").
+	next, _ := m.handleKey(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{' '}})
+	m = next.(model)
+	if m.mode != modeSnippetSelect {
+		t.Fatalf("Space did not open snippet picker; err=%q", m.errText)
+	}
+	if m.snippetTargetKind != snippetTargetCurrent || m.snippetTarget.session != "cur" || m.snippetTarget.command != "sh" {
+		t.Fatalf("Space target = kind:%v %+v, want current/cur/sh", m.snippetTargetKind, m.snippetTarget)
+	}
+	if !strings.Contains(m.snippetPreview, "CUR-PREVIEW") {
+		t.Fatalf("expected CUR-PREVIEW, got %q", m.snippetPreview)
+	}
+	if findSnippetIndex(m, "CurOnly") < 0 || findSnippetIndex(m, "SelOnly") >= 0 {
+		t.Fatalf("initial cur choices = %v, want CurOnly only", m.items)
+	}
+	if !strings.Contains(m.View(), "[Current: cur]") || !strings.Contains(m.View(), "Selected: sel") {
+		t.Fatalf("view missing target switcher buttons:\n%s", m.View())
+	}
+
+	// Click Selected -> async load updates target, command, preview, and applicable snippets.
+	var cmd tea.Cmd
+	m, cmd = clickSnippetTarget(t, m, snippetTargetSelected)
+	if cmd == nil {
+		t.Fatalf("clicking Selected returned nil cmd")
+	}
+	if !m.snippetTargetLoading {
+		t.Fatalf("expected snippetTargetLoading=true while switching")
+	}
+	next, _ = m.Update(cmd())
+	m = next.(model)
+	if m.snippetTargetLoading {
+		t.Fatalf("expected snippetTargetLoading=false after load")
+	}
+	if m.snippetTargetKind != snippetTargetSelected || m.snippetTarget.session != "sel" || m.snippetTarget.command != "cat" {
+		t.Fatalf("switched target = kind:%v %+v, want selected/sel/cat", m.snippetTargetKind, m.snippetTarget)
+	}
+	if !strings.Contains(m.snippetPreview, "SEL-PREVIEW") {
+		t.Fatalf("expected SEL-PREVIEW after switch, got %q", m.snippetPreview)
+	}
+	if findSnippetIndex(m, "SelOnly") < 0 || findSnippetIndex(m, "CurOnly") >= 0 {
+		t.Fatalf("switched sel choices = %v, want SelOnly only", m.items)
+	}
+
+	// Narrow screen: target bar wraps cleanly, stays clickable, and shows real target & command.
+	m.width = 36
+	m.height = 24
+	if rows := m.snippetTargetRowCount(); rows < 2 {
+		t.Fatalf("expected target bar to wrap on width=36, got %d row(s)", rows)
+	}
+	narrowView := m.View()
+	if !strings.Contains(narrowView, "sel:") || !strings.Contains(narrowView, "cat") {
+		t.Fatalf("narrow view missing real target label or command:\n%s", narrowView)
+	}
+	if gotStart := m.listStartRow(); gotStart < m.inputPad+2+snippetCategoryRowCount(m.activeSnippetCategory(), m.width)+m.snippetTargetRowCount() {
+		t.Fatalf("listStartRow=%d does not account for target bar and inline preview", gotStart)
+	}
+	m, cmd = clickSnippetTarget(t, m, snippetTargetCurrent)
+	if cmd == nil {
+		t.Fatalf("clicking wrapped Current returned nil cmd")
+	}
+	next, _ = m.Update(cmd())
+	m = next.(model)
+	if m.snippetTargetKind != snippetTargetCurrent || m.snippetTarget.session != "cur" || m.snippetTarget.command != "sh" {
+		t.Fatalf("switch back to Current failed: kind:%v %+v", m.snippetTargetKind, m.snippetTarget)
+	}
+
+	// Leave and open via Ctrl-s: opens directly on Selected ("sel").
+	m.leaveSnippetPicker()
+	next, _ = m.handleKey(tea.KeyMsg{Type: tea.KeyCtrlS})
+	m = next.(model)
+	if m.mode != modeSnippetSelect || m.snippetTargetKind != snippetTargetSelected || m.snippetTarget.session != "sel" {
+		t.Fatalf("Ctrl-s did not open Selected: mode=%v kind=%v target=%+v err=%q", m.mode, m.snippetTargetKind, m.snippetTarget, m.errText)
+	}
+	if !strings.Contains(m.View(), "Current: cur") || !strings.Contains(m.View(), "[Selected: sel]") {
+		t.Fatalf("Ctrl-s view missing active Selected button:\n%s", m.View())
+	}
+
+	// Ctrl-s inside snippet picker toggles back to Current.
+	next, cmd = m.handleKey(tea.KeyMsg{Type: tea.KeyCtrlS})
+	m = next.(model)
+	if cmd == nil {
+		t.Fatalf("Ctrl-s toggle inside snippet picker returned nil cmd")
+	}
+	next, _ = m.Update(cmd())
+	m = next.(model)
+	if m.snippetTargetKind != snippetTargetCurrent || m.snippetTarget.session != "cur" {
+		t.Fatalf("Ctrl-s toggle failed: kind=%v target=%+v", m.snippetTargetKind, m.snippetTarget)
+	}
+}
+
+func TestSnippetExplicitPaneRowDisablesTargetSwitch(t *testing.T) {
+	withTestTmuxServer(t)
+	if err := tmuxRun("new-session", "-d", "-s", "cur", "sleep", "30"); err != nil {
+		t.Fatalf("new cur: %v", err)
+	}
+	if err := tmuxRun("new-session", "-d", "-s", "other", "sleep", "30"); err != nil {
+		t.Fatalf("new other: %v", err)
+	}
+	paneID, err := tmuxRunOut("display-message", "-p", "-t", "other", "#{pane_id}")
+	if err != nil {
+		t.Fatalf("get pane id: %v", err)
+	}
+
+	m := newModel(false, false, false, true)
+	m.width = 100
+	m.height = 24
+	m.src = srcPanes
+	m.currentSession = "cur"
+	m.items = []string{fmt.Sprintf("other:0.0\tother\t%s\tsleep", paneID)}
+	m.refilter()
+	cfg := m.cfg()
+	cfg.Clipboard.Source = "off"
+	cfg.Snippets = []SnippetConfig{{Name: "Ping", Text: "ping"}}
+	m.resolvedCfg = cfg
+
+	for _, key := range []tea.KeyMsg{
+		{Type: tea.KeyRunes, Runes: []rune{' '}},
+		{Type: tea.KeyCtrlS},
+	} {
+		next, _ := m.handleKey(key)
+		m = next.(model)
+		if m.mode != modeSnippetSelect {
+			t.Fatalf("key %q failed to open snippet picker: %q", key.String(), m.errText)
+		}
+		if m.snippetTarget.paneID != paneID {
+			t.Fatalf("key %q target paneID=%q, want %q", key.String(), m.snippetTarget.paneID, paneID)
+		}
+		if m.hasSnippetTargetSwitch() {
+			t.Fatalf("explicit pane row must not show Current/Selected switcher")
+		}
+		m.leaveSnippetPicker()
+	}
+}
+
+func TestSnippetTargetSwitchSameSessionAcrossServers(t *testing.T) {
+	withTestTmuxServer(t)
+	srv1 := getTmuxServer()
+	_, srv2 := startSecondTestTmuxServer(t, "srv2")
+
+	oldAll := allServersMode
+	allServersMode = true
+	t.Cleanup(func() {
+		allServersMode = oldAll
+		setAllServerEndpoints(nil)
+	})
+	setAllServerEndpoints([]tmuxServerEndpoint{
+		{label: "srv1", spec: srv1},
+		{label: "srv2", spec: srv2},
+	})
+
+	if err := tmuxRunOn(srv1, "new-session", "-d", "-s", "shared", "sh", "-c", "printf 'ON-SRV1\\n'; exec cat"); err != nil {
+		t.Fatalf("srv1 shared session: %v", err)
+	}
+	if err := tmuxRunOn(srv2, "new-session", "-d", "-s", "shared", "sh", "-c", "printf 'ON-SRV2\\n'; exec cat"); err != nil {
+		t.Fatalf("srv2 shared session: %v", err)
+	}
+	waitPaneContains(t, srv1, "shared", "ON-SRV1")
+	waitPaneContains(t, srv2, "shared", "ON-SRV2")
+
+	m := newModel(false, false, false, true)
+	m.width = 100
+	m.height = 24
+	m.src = srcAll
+	m.currentSession = "shared"
+	m.items = []string{"[srv1] shared", "[srv2] shared"}
+	m.refilter()
+	selectItemByName(t, &m, "[srv2] shared")
+	cfg := m.cfg()
+	cfg.Clipboard.Source = "off"
+	cfg.Snippets = []SnippetConfig{{Name: "Hello", Text: "HELLO_SRV2", Submit: true}}
+	m.resolvedCfg = cfg
+
+	next, _ := m.handleKey(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{' '}})
+	m = next.(model)
+	if !m.hasSnippetTargetSwitch() {
+		t.Fatalf("same session name on different servers must enable target switcher")
+	}
+	if m.snippetTarget.server.cacheKey() != srv1.cacheKey() || !strings.Contains(m.snippetTarget.label(), "[srv1]") {
+		t.Fatalf("initial target = %+v, want srv1", m.snippetTarget)
+	}
+	if !strings.Contains(m.snippetPreview, "ON-SRV1") {
+		t.Fatalf("initial preview = %q, want ON-SRV1", m.snippetPreview)
+	}
+
+	var cmd tea.Cmd
+	m, cmd = clickSnippetTarget(t, m, snippetTargetSelected)
+	if cmd == nil {
+		t.Fatalf("click Selected returned nil cmd")
+	}
+	next, _ = m.Update(cmd())
+	m = next.(model)
+	if m.snippetTarget.server.cacheKey() != srv2.cacheKey() || !strings.Contains(m.snippetTarget.label(), "[srv2]") {
+		t.Fatalf("switched target = %+v, want srv2", m.snippetTarget)
+	}
+	if !strings.Contains(m.snippetPreview, "ON-SRV2") {
+		t.Fatalf("switched preview = %q, want ON-SRV2", m.snippetPreview)
+	}
+
+	// Send Hello and confirm it lands only on srv2's "shared" pane.
+	idx := findSnippetIndex(m, "Hello")
+	if idx < 0 {
+		t.Fatalf("Hello snippet not found in %v", m.items)
+	}
+	m.cursor = idx
+	next, cmd = m.handleKey(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{' '}})
+	m = next.(model)
+	if cmd == nil {
+		t.Fatalf("send returned nil cmd")
+	}
+	next, _ = m.Update(cmd())
+	m = next.(model)
+	waitPaneContains(t, srv2, "shared", "HELLO_SRV2")
+	out1, _ := tmuxRunOutOn(srv1, "capture-pane", "-p", "-t", "shared", "-S", "-50")
+	if strings.Contains(out1, "HELLO_SRV2") {
+		t.Fatalf("snippet leaked to srv1:\n%s", out1)
+	}
+}
+
+func TestSnippetTargetSwitchDiscardsStaleResults(t *testing.T) {
+	withTestTmuxServer(t)
+	if err := tmuxRun("new-session", "-d", "-s", "cur", "sh", "-c", "printf 'CUR-STALE\\n'; sleep 30"); err != nil {
+		t.Fatalf("new cur: %v", err)
+	}
+	if err := tmuxRun("new-session", "-d", "-s", "sel", "sh", "-c", "printf 'SEL-STALE\\n'; sleep 30"); err != nil {
+		t.Fatalf("new sel: %v", err)
+	}
+	waitPaneContains(t, getTmuxServer(), "cur", "CUR-STALE")
+	waitPaneContains(t, getTmuxServer(), "sel", "SEL-STALE")
+
+	m := newModel(false, false, false, true)
+	m.width = 100
+	m.height = 24
+	m.src = srcDefault
+	m.currentSession = "cur"
+	m.items = []string{"cur", "sel"}
+	m.refilter()
+	selectItemByName(t, &m, "sel")
+	cfg := m.cfg()
+	cfg.Clipboard.Source = "off"
+	cfg.Snippets = []SnippetConfig{{Name: "Ping", Text: "ping"}}
+	m.resolvedCfg = cfg
+
+	next, _ := m.handleKey(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{' '}})
+	m = next.(model)
+
+	// Trigger switch to Selected (gen N), then immediately switch back to Current (gen N+1).
+	var staleCmd, freshCmd tea.Cmd
+	m, staleCmd = clickSnippetTarget(t, m, snippetTargetSelected)
+	staleGen := m.snippetGeneration
+	m, freshCmd = clickSnippetTarget(t, m, snippetTargetCurrent)
+	freshGen := m.snippetGeneration
+	if freshGen <= staleGen {
+		t.Fatalf("expected generation increment: stale=%d fresh=%d", staleGen, freshGen)
+	}
+
+	// Apply fresh result first, then delayed stale load + delayed stale clipboard result.
+	next, _ = m.Update(freshCmd())
+	m = next.(model)
+	next, _ = m.Update(staleCmd())
+	m = next.(model)
+	if m.snippetTarget.session != "cur" || !strings.Contains(m.snippetPreview, "CUR-STALE") {
+		t.Fatalf("stale target load overwrote current state: target=%+v preview=%q", m.snippetTarget, m.snippetPreview)
+	}
+
+	next, _ = m.Update(clipboardResultMsg{
+		Generation: staleGen,
+		Target:     paneTarget{session: "sel", paneID: "%999", server: getTmuxServer()},
+		Text:       "STALE_CLIP",
+	})
+	m = next.(model)
+	if findSnippetIndex(m, "Paste Clipboard: STALE_CLIP") >= 0 {
+		t.Fatalf("stale clipboard result leaked into choices: %v", m.items)
+	}
+}
+
+func TestSnippetTargetSwitchDisappearedTarget(t *testing.T) {
+	withTestTmuxServer(t)
+	if err := tmuxRun("new-session", "-d", "-s", "cur", "sleep", "30"); err != nil {
+		t.Fatalf("new cur: %v", err)
+	}
+	if err := tmuxRun("new-session", "-d", "-s", "gone", "sleep", "30"); err != nil {
+		t.Fatalf("new gone: %v", err)
+	}
+
+	m := newModel(false, false, false, true)
+	m.width = 100
+	m.height = 24
+	m.src = srcDefault
+	m.currentSession = "cur"
+	m.items = []string{"cur", "gone"}
+	m.refilter()
+	selectItemByName(t, &m, "gone")
+	cfg := m.cfg()
+	cfg.Clipboard.Source = "off"
+	cfg.Snippets = []SnippetConfig{{Name: "Ping", Text: "ping"}}
+	m.resolvedCfg = cfg
+
+	next, _ := m.handleKey(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{' '}})
+	m = next.(model)
+
+	// Kill "gone" before switching to it.
+	if err := tmuxRun("kill-session", "-t", "gone"); err != nil {
+		t.Fatalf("kill gone: %v", err)
+	}
+	var cmd tea.Cmd
+	m, cmd = clickSnippetTarget(t, m, snippetTargetSelected)
+	next, _ = m.Update(cmd())
+	m = next.(model)
+	if m.errText == "" {
+		t.Fatalf("expected error when switching to disappeared target")
+	}
+	if m.snippetTarget.session != "cur" || m.snippetTargetKind != snippetTargetCurrent {
+		t.Fatalf("failed switch must keep previous target: kind=%v target=%+v", m.snippetTargetKind, m.snippetTarget)
+	}
+
+	// Kill active target "cur" before sending.
+	if err := tmuxRun("kill-session", "-t", "cur"); err != nil {
+		t.Fatalf("kill cur: %v", err)
+	}
+	m.cursor = findSnippetIndex(m, "Ping")
+	next, cmd = m.handleKey(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{' '}})
+	m = next.(model)
+	next, _ = m.Update(cmd())
+	m = next.(model)
+	if m.mode != modeSnippetSelect || !strings.Contains(m.errText, "send failed") {
+		t.Fatalf("send to disappeared target should stay in picker with error, mode=%v err=%q", m.mode, m.errText)
+	}
+}
+
+func TestSnippetTargetSwitchConsecutiveSendsSpaceKeepsEnterCloses(t *testing.T) {
+	withTestTmuxServer(t)
+	if err := tmuxRun("new-session", "-d", "-s", "cur", "sleep", "30"); err != nil {
+		t.Fatalf("new cur: %v", err)
+	}
+	if err := tmuxRun("new-session", "-d", "-s", "sel", "cat"); err != nil {
+		t.Fatalf("new sel: %v", err)
+	}
+
+	m := newModel(false, false, false, true)
+	m.width = 100
+	m.height = 24
+	m.src = srcDefault
+	m.currentSession = "cur"
+	m.items = []string{"cur", "sel"}
+	m.refilter()
+	selectItemByName(t, &m, "sel")
+	cfg := m.cfg()
+	cfg.Clipboard.Source = "off"
+	cfg.Snippets = []SnippetConfig{
+		{Name: "One", Text: "FIRST_MSG", Submit: true},
+		{Name: "Two", Text: "SECOND_MSG", Submit: true},
+		{Name: "Three", Text: "THIRD_MSG", Submit: true},
+	}
+	m.resolvedCfg = cfg
+
+	next, _ := m.handleKey(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{' '}})
+	m = next.(model)
+	var cmd tea.Cmd
+	m, cmd = clickSnippetTarget(t, m, snippetTargetSelected)
+	next, _ = m.Update(cmd())
+	m = next.(model)
+
+	// Space sends FIRST_MSG and keeps picker open.
+	m.cursor = findSnippetIndex(m, "One")
+	next, cmd = m.handleKey(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{' '}})
+	m = next.(model)
+	msg1 := cmd().(snippetSendMsg)
+	if msg1.closeAfter {
+		t.Fatalf("Space must keep snippet picker open")
+	}
+	next, _ = m.Update(msg1)
+	m = next.(model)
+	if m.mode != modeSnippetSelect {
+		t.Fatalf("mode after Space send = %v, want modeSnippetSelect", m.mode)
+	}
+	waitPaneContains(t, getTmuxServer(), "sel", "FIRST_MSG")
+
+	// Consecutive Space sends SECOND_MSG and still keeps picker open.
+	m.cursor = findSnippetIndex(m, "Two")
+	next, cmd = m.handleKey(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{' '}})
+	m = next.(model)
+	msg2 := cmd().(snippetSendMsg)
+	next, _ = m.Update(msg2)
+	m = next.(model)
+	if m.mode != modeSnippetSelect {
+		t.Fatalf("mode after second Space send = %v, want modeSnippetSelect", m.mode)
+	}
+	waitPaneContains(t, getTmuxServer(), "sel", "SECOND_MSG")
+
+	// Enter sends THIRD_MSG and returns tea.Quit.
+	m.cursor = findSnippetIndex(m, "Three")
+	next, cmd = m.handleKey(tea.KeyMsg{Type: tea.KeyEnter})
+	m = next.(model)
+	msg3 := cmd().(snippetSendMsg)
+	if !msg3.closeAfter {
+		t.Fatalf("Enter must close snippet picker after send")
+	}
+	_, quitCmd := m.Update(msg3)
+	if quitCmd == nil {
+		t.Fatalf("expected tea.Quit cmd after Enter send")
+	}
+	if _, ok := quitCmd().(tea.QuitMsg); !ok {
+		t.Fatalf("expected tea.QuitMsg after Enter send")
+	}
+	waitPaneContains(t, getTmuxServer(), "sel", "THIRD_MSG")
+}
+
+func TestSnippetTargetSwitchPreservedAcrossNoteReturnFrame(t *testing.T) {
+	withTestTmuxServer(t)
+	if err := tmuxRun("new-session", "-d", "-s", "cur", "sleep", "30"); err != nil {
+		t.Fatalf("new cur: %v", err)
+	}
+	if err := tmuxRun("new-session", "-d", "-s", "sel", "sleep", "30"); err != nil {
+		t.Fatalf("new sel: %v", err)
+	}
+
+	m := newModel(false, false, false, true)
+	m.width = 100
+	m.height = 24
+	m.src = srcDefault
+	m.currentSession = "cur"
+	m.items = []string{"cur", "sel"}
+	m.refilter()
+	selectItemByName(t, &m, "sel")
+	cfg := m.cfg()
+	cfg.Clipboard.Source = "off"
+	cfg.Snippets = []SnippetConfig{{Name: "Ping", Text: "ping"}}
+	m.resolvedCfg = cfg
+
+	next, _ := m.handleKey(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{' '}})
+	m = next.(model)
+	var cmd tea.Cmd
+	m, cmd = clickSnippetTarget(t, m, snippetTargetSelected)
+	next, _ = m.Update(cmd())
+	m = next.(model)
+
+	next, _ = m.handleKey(tea.KeyMsg{Type: tea.KeyCtrlL})
+	m = next.(model)
+	if m.mode != modeSessionNote {
+		t.Fatalf("expected modeSessionNote, got %v", m.mode)
+	}
+	next, _ = m.handleKey(tea.KeyMsg{Type: tea.KeyEsc})
+	m = next.(model)
+	if m.mode != modeSnippetSelect {
+		t.Fatalf("expected return to modeSnippetSelect, got %v", m.mode)
+	}
+	if m.snippetTargetKind != snippetTargetSelected || m.snippetTarget.session != "sel" || !m.hasSnippetTargetSwitch() {
+		t.Fatalf("return frame lost target switch state: kind=%v target=%+v cur=%+v sel=%+v", m.snippetTargetKind, m.snippetTarget, m.snippetCurrentOpt, m.snippetSelectedOpt)
+	}
+}
+
+func TestSnippetSendAfterLeavingPickerIsStillReported(t *testing.T) {
+	t.Setenv("XDG_CACHE_HOME", t.TempDir())
+	m := newModel(false, false, false, true)
+	m.mode = modeList
+	m.snippetGeneration = 2
+	m.loading = true
+
+	next, cmd := m.Update(snippetSendMsg{
+		generation: 1,
+		target:     paneTarget{session: "old", paneID: "%1"},
+		snippet:    SnippetConfig{Name: "Ping", Text: "ping-after-leave"},
+		closeAfter: true,
+	})
+	got := next.(model)
+	if got.loading || got.sendConfirm != "sent Ping to old" || !slices.Contains(got.inputHistory, "ping-after-leave") {
+		t.Fatalf("late send lost: loading=%v confirm=%q history=%v", got.loading, got.sendConfirm, got.inputHistory)
+	}
+	if cmd == nil {
+		t.Fatal("expected confirmation clear tick")
+	}
+	if _, ok := cmd().(tea.QuitMsg); ok {
+		t.Fatal("late send must not quit after the picker was left")
+	}
+
+	next, _ = got.Update(snippetSendMsg{generation: 1, err: errors.New("pane gone")})
+	if errText := next.(model).errText; !strings.Contains(errText, "pane gone") {
+		t.Fatalf("late send failure hidden: %q", errText)
+	}
+}
+
+func TestSnippetTargetSwitchFailureResumesClipboardRead(t *testing.T) {
+	m := newModel(false, false, false, true)
+	m.mode = modeSnippetSelect
+	m.snippetGeneration = 3
+	m.snippetTargetLoading = true
+	m.snippetClipboardPending = true
+	m.snippetTarget = paneTarget{session: "cur", paneID: "%1"}
+
+	next, cmd := m.Update(snippetTargetLoadedMsg{generation: 3, err: errors.New("gone")})
+	if got := next.(model); got.snippetTargetLoading || got.errText != "gone" || cmd == nil {
+		t.Fatalf("failed switch must re-read the clipboard: loading=%v err=%q cmd=%v", got.snippetTargetLoading, got.errText, cmd != nil)
 	}
 }

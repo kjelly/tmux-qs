@@ -383,6 +383,15 @@ func (m model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		case "]":
 			m.cycleSnippetCategory(1)
 			return m, nil
+		case "ctrl+s":
+			if m.hasSnippetTargetSwitch() {
+				nextKind := snippetTargetSelected
+				if m.snippetTargetKind == snippetTargetSelected {
+					nextKind = snippetTargetCurrent
+				}
+				return m.switchSnippetTarget(nextKind)
+			}
+			return m, nil
 		case "ctrl+c":
 			return m, tea.Quit
 		}
@@ -1039,6 +1048,16 @@ func (m model) handleMouse(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 						m.setSnippetCategory(cat)
 					}
 					return m, nil
+				}
+				if m.hasSnippetTargetSwitch() {
+					targetStartY := m.inputPad + 1 + catRows
+					targetRows := m.snippetTargetRowCount()
+					if msg.Y >= targetStartY && msg.Y < targetStartY+targetRows {
+						if kind, ok := snippetTargetAtPosition(msg.X, msg.Y-targetStartY, m.snippetCurrentOpt, m.snippetSelectedOpt, m.snippetTargetKind, m.width); ok {
+							return m.switchSnippetTarget(kind)
+						}
+						return m, nil
+					}
 				}
 			}
 			// Translate the click Y into a visual list row. The shared

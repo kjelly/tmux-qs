@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -18,23 +19,61 @@ import (
 // rather than a session/window target avoids tmux's active-pane fallback
 // changing between selection and confirmation.
 type paneTarget struct {
-	session string
-	window  string
-	index   string
-	paneID  string
-	command string
-	path    string
-	server  tmuxServerSpec
+	session     string
+	window      string
+	index       string
+	paneID      string
+	command     string
+	path        string
+	server      tmuxServerSpec
+	serverLabel string
 }
 
 func (p paneTarget) label() string {
+	var base string
 	if p.session == "" {
-		return p.paneID
+		base = p.paneID
+	} else if p.window == "" {
+		base = p.session
+	} else {
+		base = fmt.Sprintf("%s:%s.%s", p.session, p.window, p.index)
 	}
-	if p.window == "" {
-		return p.session
+	if p.serverLabel != "" && base != "" {
+		return fmt.Sprintf("[%s] %s", p.serverLabel, base)
 	}
-	return fmt.Sprintf("%s:%s.%s", p.session, p.window, p.index)
+	return base
+}
+
+type snippetTargetKind int
+
+const (
+	snippetTargetCurrent snippetTargetKind = iota
+	snippetTargetSelected
+)
+
+type snippetTargetOption struct {
+	bare        string
+	serverLabel string
+	server      tmuxServerSpec
+}
+
+func (o snippetTargetOption) valid() bool {
+	return strings.TrimSpace(o.bare) != ""
+}
+
+func (o snippetTargetOption) sameTarget(other snippetTargetOption) bool {
+	return o.bare == other.bare && o.server.cacheKey() == other.server.cacheKey()
+}
+
+func (o snippetTargetOption) displayName() string {
+	if o.serverLabel != "" {
+		return fmt.Sprintf("[%s] %s", o.serverLabel, o.bare)
+	}
+	return o.bare
+}
+
+func (m model) hasSnippetTargetSwitch() bool {
+	return m.snippetCurrentOpt.valid() && m.snippetSelectedOpt.valid() && !m.snippetCurrentOpt.sameTarget(m.snippetSelectedOpt)
 }
 
 // resolvePaneTarget turns a list row into the current concrete target pane.
@@ -571,26 +610,157 @@ func sendSnippetToTarget(target paneTarget, snippet SnippetConfig) error {
 }
 
 type snippetSendMsg struct {
+	generation uint64
+	target     paneTarget
+	snippet    SnippetConfig
 	err        error
 	closeAfter bool
 }
 
-func snippetSendCmd(target paneTarget, snippet SnippetConfig, closeAfter bool) tea.Cmd {
+func snippetSendCmd(generation uint64, target paneTarget, snippet SnippetConfig, closeAfter bool) tea.Cmd {
 	return func() tea.Msg {
+		msg := snippetSendMsg{
+			generation: generation,
+			target:     target,
+			snippet:    snippet,
+			closeAfter: closeAfter,
+		}
 		if snippet.Acknowledge {
-			return snippetSendMsg{err: acknowledgePaneAgent(target), closeAfter: closeAfter}
+			msg.err = acknowledgePaneAgent(target)
+			return msg
 		}
 		if snippet.Snooze {
-			return snippetSendMsg{err: snoozePaneAgent(target, 10*time.Minute), closeAfter: closeAfter}
+			msg.err = snoozePaneAgent(target, 10*time.Minute)
+			return msg
 		}
-		return snippetSendMsg{err: sendSnippetToTarget(target, snippet), closeAfter: closeAfter}
+		msg.err = sendSnippetToTarget(target, snippet)
+		return msg
 	}
+}
+
+type snippetTargetLoadData struct {
+	target           paneTarget
+	preview          string
+	choices          []SnippetConfig
+	clipboardPending bool
+}
+
+type snippetTargetLoadedMsg struct {
+	generation       uint64
+	kind             snippetTargetKind
+	target           paneTarget
+	preview          string
+	choices          []SnippetConfig
+	clipboardPending bool
+	err              error
+}
+
+func inspectSnippetTarget(opt snippetTargetOption, src sourceKind, cfg Config, watchOpt WatchingConfig, inputHistory []string) (snippetTargetLoadData, error) {
+	target, err := resolvePaneTargetOn(opt.bare, opt.server)
+	if err != nil {
+		return snippetTargetLoadData{}, fmt.Errorf("cannot inspect target pane: %w", err)
+	}
+	target.serverLabel = opt.serverLabel
+
+	// Capture once when the picker opens or switches. This is intentionally a
+	// snapshot: it makes the target visible without adding a polling fork while
+	// the user browses snippets, and the pane ID remains pinned through confirm.
+	previewText := "(pane preview unavailable)"
+	if preview, err := tmuxRunOutOn(target.server, "capture-pane", "-p", "-t", target.paneID, "-S", "-20"); err == nil {
+		previewText = sanitizePanePreview(preview)
+	}
+
+	history := inputHistory
+	if isAgentCommand(target.command, watchOpt) {
+		history = scopedPromptHistory(target.path, target.command)
+	}
+	configured := matchingSnippetsForTarget(cfg.Snippets, target.command, target.path, cfg.SnippetCommandSets)
+	recent := recentSnippetChoices(history, 6)
+	paneEvent := readPaneAgentEvent(target.server, target.paneID)
+	resumes := resumeSnippetChoices(target, paneEvent)
+	var agentActions []SnippetConfig
+	if src == srcWaiting || paneEvent.Agent != "" {
+		agentActions = append(agentActions, SnippetConfig{Name: "Mark agent reviewed", Acknowledge: true, NoHistory: true, Favorite: src == srcWaiting})
+		agentActions = append(agentActions, SnippetConfig{Name: "Snooze agent 10m", Snooze: true, NoHistory: true})
+	}
+	ctxSnippets := extractContextSnippets(previewText, "", target.command, cfg.DynamicSnippets, cfg.SnippetCommandSets)
+
+	clipboardSource := cfg.Clipboard.ParsedSource()
+	if clipboardSource == "tmux-buffer" {
+		caps := getTmuxCapabilities(target.server)
+		reader := getActiveClipboardReader(cfg.Clipboard, caps)
+		ctx, cancel := context.WithTimeout(context.Background(), cfg.Clipboard.ParsedTimeout())
+		rawClip, _ := reader.Read(ctx, ClipboardReadRequest{Server: target.server, Client: currentPopupClient()})
+		cancel()
+		sanitized := sanitizeClipboardText(rawClip, cfg.Clipboard.ValidatedMaxBytes())
+		if sanitized != "" {
+			clipSnippet := SnippetConfig{
+				Name:      "Paste Clipboard: " + runeSafePreview(sanitized, 30),
+				Text:      sanitized,
+				Submit:    false,
+				NoHistory: true,
+			}
+			ctxSnippets = append(ctxSnippets, clipSnippet)
+		}
+	}
+
+	choices := assembleSnippetChoices(append(agentActions, append(configured, resumes...)...), recent, ctxSnippets, history)
+	if len(choices) == 0 {
+		if clipboardSource != "terminal" {
+			return snippetTargetLoadData{}, fmt.Errorf("no snippets for %s", target.command)
+		}
+		return snippetTargetLoadData{
+			target:           target,
+			preview:          previewText,
+			choices:          nil,
+			clipboardPending: true,
+		}, nil
+	}
+	choices = prependSessionNoteChoice(choices)
+	return snippetTargetLoadData{
+		target:           target,
+		preview:          previewText,
+		choices:          choices,
+		clipboardPending: clipboardSource == "terminal",
+	}, nil
+}
+
+func loadSnippetTargetCmd(generation uint64, kind snippetTargetKind, opt snippetTargetOption, src sourceKind, cfg Config, watchOpt WatchingConfig, inputHistory []string) tea.Cmd {
+	return func() tea.Msg {
+		data, err := inspectSnippetTarget(opt, src, cfg, watchOpt, inputHistory)
+		return snippetTargetLoadedMsg{
+			generation:       generation,
+			kind:             kind,
+			target:           data.target,
+			preview:          data.preview,
+			choices:          data.choices,
+			clipboardPending: data.clipboardPending,
+			err:              err,
+		}
+	}
+}
+
+func (m *model) switchSnippetTarget(kind snippetTargetKind) (tea.Model, tea.Cmd) {
+	if !m.hasSnippetTargetSwitch() || m.loading {
+		return *m, nil
+	}
+	if kind == m.snippetTargetKind && !m.snippetTargetLoading {
+		return *m, nil
+	}
+	opt := m.snippetCurrentOpt
+	if kind == snippetTargetSelected {
+		opt = m.snippetSelectedOpt
+	}
+	m.snippetGeneration++
+	m.snippetTargetLoading = true
+	m.errText = ""
+	return *m, loadSnippetTargetCmd(m.snippetGeneration, kind, opt, m.src, m.cfg(), m.watchOpt, slices.Clone(m.inputHistory))
 }
 
 // sendSelectedSnippet starts delivery from the snippet list. Enter closes the
 // picker after a successful send; Space keeps it open for repeated sends.
 func (m model) sendSelectedSnippet(idx int, closeAfter bool) (tea.Model, tea.Cmd) {
-	if m.loading || idx < 0 || idx >= len(m.snippetChoices) {
+	if m.loading || m.snippetTargetLoading || idx < 0 || idx >= len(m.snippetChoices) {
 		return m, nil
 	}
 	m.selectedSnippet = m.snippetChoices[idx]
@@ -602,7 +772,7 @@ func (m model) sendSelectedSnippet(idx int, closeAfter bool) (tea.Model, tea.Cmd
 	}
 	m.loading = true
 	m.errText = ""
-	return m, snippetSendCmd(m.snippetTarget, m.selectedSnippet, closeAfter)
+	return m, snippetSendCmd(m.snippetGeneration, m.snippetTarget, m.selectedSnippet, closeAfter)
 }
 
 // startSnippetPicker opens snippets for either the current workspace (Space)
@@ -612,11 +782,43 @@ func (m *model) startSnippetPicker(useSelectedTarget bool) (tea.Cmd, error) {
 	if !ok {
 		return nil, fmt.Errorf("select a session or pane first")
 	}
-	targetEntry := selected
-	if !useSelectedTarget {
-		targetEntry = m.snippetTargetEntry(selected)
+	if hasPaneEnvelope(selected) {
+		bare, label, server := m.tmuxContextForEntry(selected)
+		return m.startSnippetPickerWithOptions(
+			snippetTargetOption{bare: bare, serverLabel: label, server: server},
+			snippetTargetSelected,
+			snippetTargetOption{},
+			snippetTargetOption{},
+		)
 	}
-	return m.startSnippetPickerForTarget(targetEntry)
+	bare, label, server := m.tmuxContextForEntry(selected)
+	selectedOpt := snippetTargetOption{bare: bare, serverLabel: label, server: server}
+	var currentOpt snippetTargetOption
+	if m.currentSession != "" {
+		currentOpt = snippetTargetOption{bare: m.currentSession, server: getTmuxServer()}
+	}
+	if currentOpt.valid() && selectedOpt.valid() {
+		if currentOpt.server.cacheKey() != selectedOpt.server.cacheKey() || selectedOpt.serverLabel != "" {
+			if currentOpt.serverLabel == "" {
+				currentOpt.serverLabel = serverLabelForSpec(currentOpt.server)
+			}
+			if selectedOpt.serverLabel == "" {
+				selectedOpt.serverLabel = serverLabelForSpec(selectedOpt.server)
+			}
+		}
+	}
+	initialOpt := selectedOpt
+	initialKind := snippetTargetSelected
+	if !useSelectedTarget && currentOpt.valid() {
+		initialOpt = currentOpt
+		initialKind = snippetTargetCurrent
+	}
+	var switchCurrent, switchSelected snippetTargetOption
+	if currentOpt.valid() && selectedOpt.valid() && !currentOpt.sameTarget(selectedOpt) && (m.src == srcDefault || m.src == srcAll || useSelectedTarget) {
+		switchCurrent = currentOpt
+		switchSelected = selectedOpt
+	}
+	return m.startSnippetPickerWithOptions(initialOpt, initialKind, switchCurrent, switchSelected)
 }
 
 // startCurrentSnippetPicker opens snippets for the current session's active
@@ -632,94 +834,50 @@ func (m *model) startCurrentSnippetPicker() (tea.Cmd, error) {
 }
 
 func (m *model) startSnippetPickerForTarget(targetEntry string) (tea.Cmd, error) {
-	bare, _, server := m.tmuxContextForEntry(targetEntry)
-	target, err := resolvePaneTargetOn(bare, server)
+	bare, label, server := m.tmuxContextForEntry(targetEntry)
+	return m.startSnippetPickerWithOptions(
+		snippetTargetOption{bare: bare, serverLabel: label, server: server},
+		snippetTargetCurrent,
+		snippetTargetOption{},
+		snippetTargetOption{},
+	)
+}
+
+func (m *model) startSnippetPickerWithOptions(initial snippetTargetOption, kind snippetTargetKind, currentOpt, selectedOpt snippetTargetOption) (tea.Cmd, error) {
+	data, err := inspectSnippetTarget(initial, m.src, m.cfg(), m.watchOpt, m.inputHistory)
 	if err != nil {
-		return nil, fmt.Errorf("cannot inspect target pane: %w", err)
+		return nil, err
 	}
 	m.snippetGeneration++
-	m.snippetClipboardPending = false
+	m.snippetClipboardPending = data.clipboardPending
 	m.snippetEmptyUnavailable = false
-	configured := matchingSnippetsForTarget(m.cfg().Snippets, target.command, target.path, m.cfg().SnippetCommandSets)
-	history := m.inputHistory
-	if isAgentCommand(target.command, m.watchOpt) {
-		history = scopedPromptHistory(target.path, target.command)
-	}
-	recent := recentSnippetChoices(history, 6)
-	paneEvent := readPaneAgentEvent(target.server, target.paneID)
-	resumes := resumeSnippetChoices(target, paneEvent)
-	var agentActions []SnippetConfig
-	if m.src == srcWaiting || paneEvent.Agent != "" {
-		agentActions = append(agentActions, SnippetConfig{Name: "Mark agent reviewed", Acknowledge: true, NoHistory: true, Favorite: m.src == srcWaiting})
-		agentActions = append(agentActions, SnippetConfig{Name: "Snooze agent 10m", Snooze: true, NoHistory: true})
-	}
+	m.snippetTargetLoading = false
+	m.snippetTargetKind = kind
+	m.snippetCurrentOpt = currentOpt
+	m.snippetSelectedOpt = selectedOpt
 	m.pushReturnFrame()
 	m.savedItems = m.items
-	m.snippetTarget = target
-	// Capture once when the picker opens. This is intentionally a snapshot:
-	// it makes the target visible without adding a polling fork while the user
-	// browses snippets, and the pane ID remains pinned through confirmation.
-	if preview, err := tmuxRunOutOn(target.server, "capture-pane", "-p", "-t", target.paneID, "-S", "-20"); err == nil {
-		m.snippetPreview = sanitizePanePreview(preview)
-	} else {
-		m.snippetPreview = "(pane preview unavailable)"
-	}
-
-	ctxSnippets := extractContextSnippets(m.snippetPreview, "", target.command, m.cfg().DynamicSnippets, m.cfg().SnippetCommandSets)
-
-	clipboardSource := m.cfg().Clipboard.ParsedSource()
-	if clipboardSource == "tmux-buffer" {
-		caps := getTmuxCapabilities(target.server)
-		reader := getActiveClipboardReader(m.cfg().Clipboard, caps)
-		ctx, cancel := context.WithTimeout(context.Background(), m.cfg().Clipboard.ParsedTimeout())
-		rawClip, _ := reader.Read(ctx, ClipboardReadRequest{Server: target.server, Client: currentPopupClient()})
-		cancel()
-		sanitized := sanitizeClipboardText(rawClip, m.cfg().Clipboard.ValidatedMaxBytes())
-		if sanitized != "" {
-			clipSnippet := SnippetConfig{
-				Name:      "Paste Clipboard: " + runeSafePreview(sanitized, 30),
-				Text:      sanitized,
-				Submit:    false,
-				NoHistory: true,
-			}
-			ctxSnippets = append(ctxSnippets, clipSnippet)
-		}
-	}
-
-	choices := assembleSnippetChoices(append(agentActions, append(configured, resumes...)...), recent, ctxSnippets, history)
-
-	if len(choices) == 0 {
-		if clipboardSource != "terminal" {
-			m.dropTopReturnFrame()
-			return nil, fmt.Errorf("no snippets for %s", target.command)
-		}
-		// terminal source: open empty picker with pending status
-		m.allSnippetChoices = nil
+	m.snippetTarget = data.target
+	m.snippetPreview = data.preview
+	m.allSnippetChoices = data.choices
+	m.snippetCategory = "All"
+	if len(data.choices) == 0 {
 		m.snippetChoices = nil
 		m.items = nil
-		m.snippetCategory = "All"
-		m.snippetClipboardPending = true
 		m.mode = modeSnippetSelect
 		m.input.SetValue("")
 		m.errText = ""
 		m.refilter()
-		return asyncClipboardCmd(m.snippetGeneration, target, m.cfg().Clipboard), nil
+		return asyncClipboardCmd(m.snippetGeneration, data.target, m.cfg().Clipboard), nil
 	}
-	choices = prependSessionNoteChoice(choices)
-
-	m.allSnippetChoices = choices
-	m.snippetCategory = "All"
 	m.applySnippetCategory()
 	m.mode = modeSnippetSelect
 	m.input.SetValue("")
 	m.errText = ""
 	m.refilter()
-
-	if clipboardSource == "terminal" {
-		m.snippetClipboardPending = true
-		return asyncClipboardCmd(m.snippetGeneration, target, m.cfg().Clipboard), nil
+	if data.clipboardPending {
+		return asyncClipboardCmd(m.snippetGeneration, data.target, m.cfg().Clipboard), nil
 	}
-
 	return nil, nil
 }
 
@@ -862,6 +1020,152 @@ func (m model) snippetCategoriesLine() string {
 	return strings.Join(lines, "\n")
 }
 
+type positionedSnippetTarget struct {
+	kind snippetTargetKind
+	text string
+	x    int
+	row  int
+}
+
+func truncateDisplayName(name string, maxWidth int) string {
+	if maxWidth <= 0 || lipgloss.Width(name) <= maxWidth {
+		return name
+	}
+	if maxWidth == 1 {
+		return "…"
+	}
+	var b strings.Builder
+	w := 0
+	for _, r := range name {
+		rw := lipgloss.Width(string(r))
+		if w+rw > maxWidth-1 {
+			break
+		}
+		b.WriteRune(r)
+		w += rw
+	}
+	return b.String() + "…"
+}
+
+func snippetTargetButtonText(kind snippetTargetKind, opt snippetTargetOption, active snippetTargetKind, maxWidth int) string {
+	label := "Current: "
+	if kind == snippetTargetSelected {
+		label = "Selected: "
+	}
+	openBracket, closeBracket := "", ""
+	if kind == active {
+		openBracket, closeBracket = "[", "]"
+	}
+	fixedWidth := lipgloss.Width(openBracket) + lipgloss.Width(label) + lipgloss.Width(closeBracket)
+	avail := maxWidth - fixedWidth
+	if avail < 1 {
+		avail = 1
+	}
+	name := truncateDisplayName(opt.displayName(), avail)
+	return openBracket + label + name + closeBracket
+}
+
+func snippetTargetLayout(current, selected snippetTargetOption, active snippetTargetKind, width int) []positionedSnippetTarget {
+	if !current.valid() || !selected.valid() || current.sameTarget(selected) {
+		return nil
+	}
+	if width < 1 {
+		width = 80
+	}
+	const firstPrefix = "  Target: "
+	const contPrefix = "  "
+	const sep = " · "
+	prefixWidth := lipgloss.Width(firstPrefix)
+	contWidth := lipgloss.Width(contPrefix)
+	sepWidth := lipgloss.Width(sep)
+
+	items := []struct {
+		kind snippetTargetKind
+		opt  snippetTargetOption
+	}{
+		{kind: snippetTargetCurrent, opt: current},
+		{kind: snippetTargetSelected, opt: selected},
+	}
+
+	pos, row := prefixWidth, 0
+	onRow := 0
+	layout := make([]positionedSnippetTarget, 0, len(items))
+	for _, item := range items {
+		linePrefix := contWidth
+		if row == 0 && onRow == 0 {
+			linePrefix = prefixWidth
+		}
+		maxBtnWidth := max(12, width-linePrefix)
+		text := snippetTargetButtonText(item.kind, item.opt, active, maxBtnWidth)
+		textWidth := lipgloss.Width(text)
+		nextPos := pos
+		if onRow > 0 {
+			nextPos += sepWidth
+		}
+		if onRow > 0 && nextPos+textWidth > width {
+			row++
+			pos = contWidth
+			nextPos = pos
+			onRow = 0
+			maxBtnWidth = max(12, width-contWidth)
+			text = snippetTargetButtonText(item.kind, item.opt, active, maxBtnWidth)
+			textWidth = lipgloss.Width(text)
+		}
+		layout = append(layout, positionedSnippetTarget{kind: item.kind, text: text, x: nextPos, row: row})
+		pos = nextPos + textWidth
+		onRow++
+	}
+	return layout
+}
+
+func (m model) snippetTargetRowCount() int {
+	if !m.hasSnippetTargetSwitch() {
+		return 0
+	}
+	layout := snippetTargetLayout(m.snippetCurrentOpt, m.snippetSelectedOpt, m.snippetTargetKind, m.width)
+	if len(layout) == 0 {
+		return 0
+	}
+	return layout[len(layout)-1].row + 1
+}
+
+func snippetTargetAtPosition(x, row int, current, selected snippetTargetOption, active snippetTargetKind, width int) (snippetTargetKind, bool) {
+	for _, item := range snippetTargetLayout(current, selected, active, width) {
+		if item.row == row && x >= item.x && x < item.x+lipgloss.Width(item.text) {
+			return item.kind, true
+		}
+	}
+	return snippetTargetCurrent, false
+}
+
+func (m model) snippetTargetBarLine() string {
+	layout := snippetTargetLayout(m.snippetCurrentOpt, m.snippetSelectedOpt, m.snippetTargetKind, m.width)
+	if len(layout) == 0 {
+		return ""
+	}
+	rowCount := layout[len(layout)-1].row + 1
+	rows := make([][]string, rowCount)
+	for _, item := range layout {
+		text := item.text
+		if item.kind == m.snippetTargetKind {
+			text = m.styles.selected.Render(text)
+		} else {
+			text = m.styles.dim.Render(text)
+		}
+		rows[item.row] = append(rows[item.row], text)
+	}
+	sep := m.styles.dim.Render(" · ")
+	lines := make([]string, 0, len(rows))
+	for i, row := range rows {
+		prefix := "  "
+		if i == 0 {
+			prefix = m.styles.dim.Render("  Target: ")
+		}
+		lines = append(lines, prefix+strings.Join(row, sep))
+	}
+	return strings.Join(lines, "\n")
+}
+
 // snippetTargetEntry separates navigation from delivery. In ordinary session
 // lists the cursor is a prospective switch destination, while snippets should
 // continue to reach the workspace the user is currently working in. Pane rows
@@ -880,7 +1184,11 @@ func (m *model) leaveSnippetPicker() tea.Cmd {
 	m.snippetGeneration++
 	m.snippetClipboardPending = false
 	m.snippetEmptyUnavailable = false
+	m.snippetTargetLoading = false
 	m.snippetTarget = paneTarget{}
+	m.snippetTargetKind = snippetTargetCurrent
+	m.snippetCurrentOpt = snippetTargetOption{}
+	m.snippetSelectedOpt = snippetTargetOption{}
 	m.snippetChoices = nil
 	m.allSnippetChoices = nil
 	m.selectedSnippet = SnippetConfig{}
