@@ -272,3 +272,23 @@ func TestReviewActionsOnlyInWaiting(t *testing.T) {
 		t.Fatal("session row offers a pane review action")
 	}
 }
+
+// Server resolution reads the "[server] " prefix from the start of the row, so
+// an all-servers Waiting row must keep it ahead of the state.
+func TestWaitingRowKeepsServerPrefixFirst(t *testing.T) {
+	rows := waitingPaneRows(waitingInfo{panes: []waitingPane{{
+		session: "[work] api", paneID: "%3", cmd: "claude", state: "approval needed",
+	}}})
+	if len(rows) != 1 {
+		t.Fatalf("rows = %q", rows)
+	}
+	if _, label, _ := tmuxTargetContext(rows[0], ""); label != "work" {
+		t.Errorf("server label = %q, want work (row %q)", label, rows[0])
+	}
+	if got := sessionKeyForItem(rows[0]); got != "[work] api" {
+		t.Errorf("session key = %q", got)
+	}
+	if strings.Count(rows[0], "[work]") != 2 {
+		t.Errorf("row should show the server once before the envelope: %q", rows[0])
+	}
+}

@@ -617,6 +617,7 @@ snippet 清單中的「Mark agent reviewed」可清除這次待處理提示；pa
 背景更新會保留目前選取的 pane。
 方向鍵、滑鼠左鍵與滾輪仍使用原有操作方式。狀態排序以需要批准／回答優先，
 其次是回合完成／錯誤，再來是疑似停滯與安靜；同狀態依等待時間排序。
+all-servers 模式下，每列在狀態之前保留 `[server]` 前綴。
 
 ```
 >  work            3m   ⚠ ⏳ waiting  · claude[prompt] ×2 · opencode[stuck]

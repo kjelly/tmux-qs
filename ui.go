@@ -1799,8 +1799,14 @@ func waitingPaneRows(info waitingInfo) []string {
 	})
 	rows := make([]string, 0, len(panes))
 	for _, p := range panes {
-		// State first: narrow terminals clip the end of the row.
-		label := fmt.Sprintf("%s %s · %s · %s · %s.%d", p.state, formatAge(p.ttyIdle), p.session, p.cmd, p.window, p.index)
+		// State first: narrow terminals clip the end of the row. Only the
+		// all-servers "[server] " prefix precedes it, because target lookup
+		// reads the server from the start of the row.
+		server, session := sessionServer(p.session)
+		label := fmt.Sprintf("%s %s · %s · %s · %s.%d", p.state, formatAge(p.ttyIdle), session, p.cmd, p.window, p.index)
+		if server != "" {
+			label = "[" + server + "] " + label
+		}
 		if digest := p.digest(); digest != "" {
 			label += " · " + briefText(digest, 80)
 		}
