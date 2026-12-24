@@ -459,16 +459,12 @@ func (m model) renderEntry(idx int, isCursor bool) string {
 	if si, ok := m.sessionInfo[trimmed]; ok && si.windows > 0 && !m.wideLayout() {
 		details = append(details, m.styles.dim.Render(fmt.Sprintf("%dw %dp", si.windows, si.panes)))
 	}
-	// Disambiguate when this row's directory basename appears in
-	// more than one session on the server. Only rendered for
-	// collisions — non-colliding sessions keep their clean
-	// single-line layout. Honored only when the user hasn't
-	// disabled the behavior via [naming] show_path_when_duplicate.
-	if showPathWhenDuplicate(m.cfg()) {
-		if si, ok := m.sessionInfo[trimmed]; ok && si.path != "" {
-			if m.dupBasenames[filepath.Base(si.path)] {
-				details = append(details, m.styles.dim.Render(shortDisambiguator(si.path)))
-			}
+	if si, ok := m.sessionInfo[trimmed]; ok && si.path != "" && showPathWhenDuplicate(m.cfg()) {
+		path := filepath.Clean(si.path)
+		base := filepath.Base(path)
+		_, session := sessionServer(trimmed)
+		if session != base && m.dupBasenames[base] {
+			details = append(details, m.styles.dim.Render(shortDisambiguator(path)))
 		}
 	}
 	// Tags for entries that have them (config-defined, or auto-detected

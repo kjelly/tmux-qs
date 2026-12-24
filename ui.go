@@ -344,13 +344,7 @@ type model struct {
 	// itemsMsg. Used by renderEntry for window/pane count display.
 	sessionInfo map[string]sessionInfo
 
-	// dupBasenames is the set of directory basenames that appear as
-	// the cwd of more than one tmux session on this server. Computed
-	// from sessionInfo on each itemsMsg; renderEntry consults it to
-	// decide which rows need a path disambiguator appended, and
-	// itemsMsg uses it to decide which m.items rows should carry
-	// an internal hint path so connect() can pick the right session
-	// when the user hits Enter.
+	// dupBasenames tracks distinct roots with the same basename for display.
 	dupBasenames map[string]bool
 	// entryHintPath is the cwd hint for m.items[i] when the row
 	// is a tmux session whose directory basename collides with
@@ -908,7 +902,12 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.sessionPaths = make(map[string]string, len(info))
 		m.sessionMeta = make(map[string]sessionMeta, len(info))
 		m.sessionInfo = make(map[string]sessionInfo, len(info))
+		// Connection hints also cover multiple sessions sharing one root.
+		sessionsByBase := make(map[string]int)
 		for name, si := range info {
+			if si.path != "" {
+				sessionsByBase[filepath.Base(filepath.Clean(si.path))]++
+			}
 			m.sessionPaths[name] = si.path
 			m.sessionMeta[name] = si.meta
 			m.sessionInfo[name] = si
@@ -925,7 +924,7 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			if !ok || si.path == "" {
 				continue
 			}
-			if !m.dupBasenames[filepath.Base(si.path)] {
+			if sessionsByBase[filepath.Base(filepath.Clean(si.path))] < 2 {
 				continue
 			}
 			m.entryHintPath[i] = si.path

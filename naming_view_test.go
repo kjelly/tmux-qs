@@ -5,45 +5,40 @@ import (
 	"testing"
 )
 
-// TestViewDisambiguatesCollidingSessions verifies that the picker
-// appends a path fragment to rows whose directory basename appears
-// in more than one tmux session, so the user can tell them apart.
-// Non-colliding sessions must keep their clean single-line layout.
 func TestViewDisambiguatesCollidingSessions(t *testing.T) {
 	m := newModel()
-	m.items = []string{"foo", "work-foo", "bar"}
-	m.filtered = []int{0, 1, 2}
+	m.width = 120
+	m.items = []string{"foo", "work-foo", "other", "[local] foo", "[remote] demo"}
 	m.sessionInfo = map[string]sessionInfo{
-		"foo":      {path: "/home/u/work/foo", windows: 1, panes: 1},
-		"work-foo": {path: "/home/u/personal/foo", windows: 1, panes: 1},
-		"bar":      {path: "/home/u/work/bar", windows: 1, panes: 1},
-	}
-	m.sessionPaths = map[string]string{
-		"foo":      "/home/u/work/foo",
-		"work-foo": "/home/u/personal/foo",
-		"bar":      "/home/u/work/bar",
+		"foo":           {path: "/home/u/work/foo"},
+		"work-foo":      {path: "/home/u/personal/foo"},
+		"other":         {path: "/home/u/work/bar"},
+		"[local] foo":   {path: "/home/u/local/foo"},
+		"[remote] demo": {path: "/home/u/remote/foo"},
 	}
 	m.dupBasenames = findDuplicateBasenames(m.sessionInfo)
 	show := true
 	m.resolvedCfg.Naming.ShowPathWhenDuplicate = &show
-
-	view := m.View()
-
-	// The "foo" row should carry its parent path fragment.
-	if !strings.Contains(view, "work/foo") {
-		t.Errorf("foo row should be disambiguated; view missing 'work/foo' fragment:\n%s", view)
+	for i, want := range []string{"", "personal/foo", "", "", "remote/foo"} {
+		row := m.renderEntry(i, false)
+		if strings.Contains(row, "/") != (want != "") || !strings.Contains(row, want) {
+			t.Errorf("row %q: want path label %q", row, want)
+		}
 	}
-	// The "work-foo" row (cwd /home/u/personal/foo) should carry "personal/foo".
-	if !strings.Contains(view, "personal/foo") {
-		t.Errorf("work-foo row should be disambiguated with 'personal/foo'; view missing it:\n%s", view)
-	}
-	// The "bar" row is non-colliding; it must NOT carry a path fragment.
-	// Find the line containing "bar" and verify it has no "work/bar" suffix.
-	for _, line := range strings.Split(view, "\n") {
-		if strings.Contains(line, "bar") && !strings.Contains(line, "foobar") {
-			if strings.Contains(line, "work/bar") {
-				t.Errorf("non-colliding 'bar' row should NOT carry a path fragment; line=%q", line)
-			}
+}
+
+func TestSharedRootKeepsConnectionHintsWithoutPathLabels(t *testing.T) {
+	m := newModel()
+	const root = "/projects/shared"
+	info := map[string]sessionInfo{"shared": {path: root}, "agent": {path: root}, "review": {path: root + "/./"}}
+	next, _ := m.Update(itemsMsg{generation: m.loadGeneration, src: srcDefault, items: []string{"shared", "agent", "review"}, info: info})
+	m = next.(model)
+	for i, name := range m.items {
+		if row := m.renderEntry(i, false); strings.Contains(row, "/") {
+			t.Errorf("unexpected path in %q", row)
+		}
+		if got := m.entryHintPath[i]; got != info[name].path {
+			t.Errorf("%s connection hint = %q, want %q", name, got, info[name].path)
 		}
 	}
 }
@@ -66,7 +61,7 @@ func TestViewDoesNotDisambiguateWhenDisabled(t *testing.T) {
 
 	// The preview column still names the selected path; the rows must not.
 	view := m.renderEntry(0, true) + "\n" + m.renderEntry(1, false)
-	if strings.Contains(view, "work/foo") {
+	if strings.Contains(view, "work/foo") || strings.Contains(view, "personal/foo") {
 		t.Errorf("show_path_when_duplicate = false should suppress path fragments; view:\n%s", view)
 	}
 }

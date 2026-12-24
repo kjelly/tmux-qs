@@ -144,6 +144,7 @@ var helpCategories = []helpCategory{
 	}},
 	helpAdvanced: {"Advanced", []helpEntry{
 		{label: "[keybindings]", text: "config table that changes keys; this help shows the resulting keys\ntoggle-close = [\"alt+q\", \"ctrl+q\"] binds two keys; list the default key to keep it\n" + helpNoKey + " means another action took the key"},
+		{label: "Path labels", text: "For distinct roots with the same folder name, only sessions named differently from that folder show parent/folder"},
 		{label: "Wide layout", text: "Rows show Git branches (* = uncommitted changes). At 80+ columns the right pane also shows path, branch, window counts and preview"},
 		{label: "Session preview", text: "follows the normal/e-ink target's active pane\nopens at latest output; scroll up for older lines"},
 		{label: "Fuzzy ranking", text: "exact directory name first, then shortest path"},

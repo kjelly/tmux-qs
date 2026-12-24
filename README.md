@@ -871,6 +871,9 @@ escape sequence（`ESC ] 52 ; c ; <base64-encoded-text> BEL`）直接寫到 term
   [電子紙顯示](#電子紙顯示)改用 `[OK]`、`[!]`、`[ERROR]`。
 - **工作區清單**會在名稱旁顯示 Git 分支，即使沒有搜尋也看得到。分支後的 `*` 代表有未提交的變更。
   名稱或分支過長時以 `…` 截斷，等待狀態與時間固定在右緣。
+- **路徑提示**只在不同路徑的資料夾同名，且 session 名稱與資料夾名稱不同時顯示。
+  例如 `foo` 使用 `~/work/foo`、`demo` 使用 `~/personal/foo`，只有 `demo` 會標示 `personal/foo`。
+  多個 session 共用同一路徑不會觸發提示。可在 `[naming]` 設定 `show_path_when_duplicate = false` 關閉。
 - **寬畫面（≥ 80 欄）**右側另顯示選取項目的路徑、Git 分支與 window／pane 數，下方是預覽。
 - **窄畫面**採單欄顯示，空間足夠時在分支後列出 window／pane 數。
 - **沒有結果**：清單會提示用 `Ctrl-u` 清除搜尋，並在工作區來源提示用 `Alt-m` 建立工作區。

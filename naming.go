@@ -18,9 +18,8 @@ type NamingConfig struct {
 	//   "hash6":                     append a 6-char path hash
 	Strategy string `toml:"strategy"`
 
-	// ShowPathWhenDuplicate controls whether the picker appends the
-	// session's cwd to its display name when more than one session
-	// shares the same basename. Default true.
+	// ShowPathWhenDuplicate enables short path labels for aliases of
+	// distinct directories with the same basename. Default true.
 	ShowPathWhenDuplicate *bool `toml:"show_path_when_duplicate"`
 }
 
@@ -30,10 +29,6 @@ type NamingConfig struct {
 // in when the basename alone would collide.
 const defaultNamingStrategy = "parent-basename"
 
-// defaultShowPathWhenDuplicate is the out-of-the-box default for
-// NamingConfig.ShowPathWhenDuplicate. When true, the picker suffixes
-// disambiguating path fragments to sessions whose basename appears
-// more than once, so the user can tell them apart at a glance.
 var defaultShowPathWhenDuplicate = true
 
 // deriveSessionName returns a tmux session name for the given path.
@@ -124,31 +119,24 @@ func itoa(i int) string {
 	return string(buf[n:])
 }
 
-// findDuplicateBasenames returns the set of directory basenames
-// that appear as the cwd of more than one tmux session. The picker
-// uses this to decide which rows need a path disambiguator suffix
-// appended to their display name, so the user can tell sessions
-// rooted in different directories apart when their session names
-// collide (the classic "foo" vs "foo-1" situation).
-//
-// Returned keys are the *cwd* basenames (e.g. "foo"), not the
-// session names. This matches the user's mental model: "I have two
-// `foo` directories open in different places."
+// findDuplicateBasenames flags names shared by distinct workspace roots.
+// Several sessions in one directory only need a single path for comparison.
 func findDuplicateBasenames(info map[string]sessionInfo) map[string]bool {
-	counts := make(map[string]int)
+	first := make(map[string]string)
+	duplicates := make(map[string]bool)
 	for _, si := range info {
 		if si.path == "" {
 			continue
 		}
-		counts[filepath.Base(si.path)]++
-	}
-	out := make(map[string]bool)
-	for b, c := range counts {
-		if c > 1 {
-			out[b] = true
+		path := filepath.Clean(si.path)
+		base := filepath.Base(path)
+		if previous, ok := first[base]; !ok {
+			first[base] = path
+		} else if previous != path {
+			duplicates[base] = true
 		}
 	}
-	return out
+	return duplicates
 }
 
 // entryDisplayName strips any "\t<path>" hint suffix from an entry
@@ -175,10 +163,6 @@ func splitEntryWithPath(entry string) (name, hintPath string) {
 	return entry, ""
 }
 
-// showPathWhenDuplicate reports whether the picker should append a
-// path disambiguator to rows whose directory basename appears in
-// more than one tmux session. Honors the [naming]
-// show_path_when_duplicate knob; defaults to true.
 func showPathWhenDuplicate(cfg Config) bool {
 	if cfg.Naming.ShowPathWhenDuplicate == nil {
 		return defaultShowPathWhenDuplicate
@@ -186,20 +170,12 @@ func showPathWhenDuplicate(cfg Config) bool {
 	return *cfg.Naming.ShowPathWhenDuplicate
 }
 
-// shortDisambiguator renders a session cwd as a short, picker-
-// friendly string suitable for appending to a row whose basename
-// collides with another session's basename. It shortens the user's
-// home prefix to "~" and is deliberately compact (the trailing
-// basename is already shown as the row's primary text, so we just
-// show the parent context).
+// shortDisambiguator shows the parent and basename of a workspace root.
 func shortDisambiguator(path string) string {
 	home, err := os.UserHomeDir()
 	if err == nil && home != "" && strings.HasPrefix(path, home) {
 		path = "~" + strings.TrimPrefix(path, home)
 	}
-	// Show the last two path segments — the basename is already
-	// visible as the row's primary text, so the disambiguator only
-	// needs to convey "which parent" to be useful.
 	dir := filepath.Dir(path)
 	if dir == "" || dir == "." || dir == "/" {
 		return path
