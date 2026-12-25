@@ -30,7 +30,7 @@ Terminal 需支援 OSC 52（主流 terminal 都支援）以使用剪貼簿功能
 
 需求：
 
-- Go 1.21+（僅 build 時需要）
+- Go 1.24+（僅 build 時需要）
 - `tmux`（執行時唯一硬依賴）
 - `zoxide`（可選；`Ctrl-x` 與 `Alt-r` 來源會用到）
 - 支援 OSC 52 的 terminal（iTerm2、Alacritty、kitty、WezTerm、xterm…），用於剪貼簿
