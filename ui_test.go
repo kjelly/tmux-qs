@@ -188,7 +188,7 @@ func TestNewModelPopulatesWatchOpt(t *testing.T) {
 	t.Cleanup(resetConfigCache)
 
 	m := newModel()
-	if m.watchOpt.Commands == nil || len(m.watchOpt.Commands) == 0 {
+	if len(m.watchOpt.Commands) == 0 {
 		t.Errorf("watchOpt.Commands should be populated, got %v", m.watchOpt.Commands)
 	}
 	if !reflect.DeepEqual(m.watchOpt.Commands, defaultConfig.Waiting.Commands) {
@@ -221,7 +221,7 @@ func TestInitDoesNotStartWatcher(t *testing.T) {
 		t.Fatalf("Init should return a tea.BatchMsg, got %T", msg)
 	}
 	// Run each sub-cmd in isolation; none of them should produce a
-	// watchMsg. loadCmd → itemsMsg/uiErrMsg; selfPaneCmd → selfPaneMsg.
+	// watchMsg. loadCmd → itemsMsg/uiErrMsg; selfPaneValueCmd → selfPaneMsg.
 	for i, sub := range batch {
 		if sub == nil {
 			continue

@@ -596,7 +596,7 @@ func isBinaryFile(path string) bool {
 	if err != nil {
 		return false
 	}
-	defer file.Close()
+	defer func() { _ = file.Close() }()
 
 	buf := make([]byte, 512)
 	n, err := io.ReadFull(file, buf)
@@ -615,10 +615,10 @@ func isBinaryFile(path string) bool {
 	// application/xml) and the empty / unknown fallback are kept
 	// editable â surfacing them is better than silently
 	// hiding a real file the user might want to read.
-	switch {
-	case ctype == "application/octet-stream":
+	switch ctype {
+	case "application/octet-stream":
 		return true
-	case ctype == "": // very short input
+	case "": // very short input
 		return false
 	}
 	// Any "image/", "audio/", "video/" MIME type.

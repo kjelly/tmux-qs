@@ -77,7 +77,7 @@ func probeLoopRunner(pid int) error {
 	if err != nil {
 		return err
 	}
-	defer process.Release()
+	defer func() { _ = process.Release() }()
 	return process.Signal(syscall.Signal(0))
 }
 

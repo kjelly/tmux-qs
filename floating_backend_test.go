@@ -405,11 +405,7 @@ func TestResurrectSnapshotExcludesInternalPane(t *testing.T) {
 	for _, s := range state.Sessions {
 		if s.Name == session {
 			for _, w := range s.Windows {
-				for _, p := range w.Panes {
-					if strings.Contains(p.Command, "sleep 30") && len(w.Panes) > 1 {
-						// There should be only the 1 normal pane, not the internal floating pane
-					}
-				}
+				// Only the normal pane remains; the internal floating pane is excluded.
 				if len(w.Panes) > 1 {
 					t.Fatalf("window in session %s has %d panes, expected internal pane to be excluded", session, len(w.Panes))
 				}

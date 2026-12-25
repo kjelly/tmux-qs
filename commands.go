@@ -128,7 +128,8 @@ type ResurrectPane struct {
 func stateFilePath() string {
 	home, _ := os.UserHomeDir()
 	dir := filepath.Join(home, ".local", "state", "tmux-qs")
-	os.MkdirAll(dir, 0755)
+	// A failure here surfaces when the caller reads or writes the file.
+	_ = os.MkdirAll(dir, 0755)
 	return filepath.Join(dir, "resurrect.json")
 }
 
@@ -216,10 +217,8 @@ func buildResurrectSessions(lines []string) []ResurrectSession {
 		paneCmd := p[7]
 		panePath := p[6]
 
-		s, ok := sessions[sName]
-		if !ok {
-			s = &ResurrectSession{Name: sName, Path: sPath}
-			sessions[sName] = s
+		if _, ok := sessions[sName]; !ok {
+			sessions[sName] = &ResurrectSession{Name: sName, Path: sPath}
 			sessionOrder = append(sessionOrder, sName)
 		}
 		wk := winKey{sName, wIdx}
@@ -361,17 +360,6 @@ func restoreProgramSet() map[string]bool {
 		}
 	}
 	return set
-}
-
-// restoreSession recreates one saved session: its windows (name + layout),
-// panes (cwd), and any allowed running programs. Returns true if the
-// session was created.
-func restoreSession(s ResurrectSession, allowed map[string]bool) bool {
-	return restoreSessionOn(s, allowed, getTmuxServer())
-}
-
-func restoreSessionOn(s ResurrectSession, allowed map[string]bool, server tmuxServerSpec) bool {
-	return restoreSessionDetailedOn(s, allowed, server) == nil
 }
 
 // Detailed restore degrades unsupported geometry to tiled panes and rolls
@@ -573,10 +561,7 @@ func createEinkSession(targetSession string) error {
 		return fmt.Errorf("invalid target session")
 	}
 
-	baseSession := targetSession
-	if strings.HasSuffix(baseSession, "-eink") {
-		baseSession = strings.TrimSuffix(baseSession, "-eink")
-	}
+	baseSession := strings.TrimSuffix(targetSession, "-eink")
 
 	einkSessionName := baseSession + "-eink"
 

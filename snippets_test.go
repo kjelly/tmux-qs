@@ -1479,11 +1479,11 @@ func TestBuildSnippetChoicesShellOrderingAndPreservesFavorites(t *testing.T) {
 	if favTwo != 0 || favOne != 1 {
 		t.Fatalf("user favorites should be first ordered by usage, got: %v", snippetNames(choices[:min(8, len(choices))]))
 	}
-	if !(favOne < resumeThis && resumeThis < resumeCodex && resumeCodex < resumeClaude && resumeClaude < fixIdx && fixIdx < noteIdx && noteIdx < ctrlC) {
+	if favOne >= resumeThis || resumeThis >= resumeCodex || resumeCodex >= resumeClaude || resumeClaude >= fixIdx || fixIdx >= noteIdx || noteIdx >= ctrlC {
 		t.Fatalf("unexpected shell order: fav1=%d resumeThis=%d resumeCodex=%d resumeClaude=%d fix=%d note=%d ctrlC=%d\nall=%v",
 			favOne, resumeThis, resumeCodex, resumeClaude, fixIdx, noteIdx, ctrlC, snippetNames(choices))
 	}
-	if !(checkIdx < buildIdx && buildIdx < lintIdx) {
+	if checkIdx >= buildIdx || buildIdx >= lintIdx {
 		t.Fatalf("expected non-favorite usage + original tie order (Check < Build < Lint), got check=%d build=%d lint=%d", checkIdx, buildIdx, lintIdx)
 	}
 }
@@ -1613,7 +1613,7 @@ func TestApprovalGuardDefaultInspectionAndDemotesHighRisk(t *testing.T) {
 	ctrlDIdx := snippetIndexByName(choices, "Ctrl-D")
 	ctrlZIdx := snippetIndexByName(choices, "Ctrl-Z")
 
-	if !(reviewIdx > 0 && explainIdx > 0 && quickNIdx > 0 && noteIdx > quickNIdx) {
+	if reviewIdx <= 0 || explainIdx <= 0 || quickNIdx <= 0 || noteIdx <= quickNIdx {
 		t.Fatalf("safe approval order unexpected: review=%d explain=%d quickN=%d note=%d", reviewIdx, explainIdx, quickNIdx, noteIdx)
 	}
 	for _, risk := range []struct {
@@ -1768,8 +1768,7 @@ func TestSnippetSendAndActionSendRecordScopedHistoryForShell(t *testing.T) {
 
 	next, _ := m.Update(actionSendDoneMsg{target: target, text: "echo from-action", submit: true})
 	m = next.(model)
-	next, _ = m.Update(snippetSendMsg{target: target, snippet: SnippetConfig{Name: "S", Text: "echo from-snippet"}})
-	m = next.(model)
+	_, _ = m.Update(snippetSendMsg{target: target, snippet: SnippetConfig{Name: "S", Text: "echo from-snippet"}})
 
 	got := scopedPromptHistory(target.path, target.command)
 	if !slices.Equal(got, []string{"echo from-action", "echo from-snippet"}) {

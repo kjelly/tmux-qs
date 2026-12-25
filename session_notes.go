@@ -45,7 +45,7 @@ func newSessionNoteEditor() sessionNoteEditor {
 
 func (e *sessionNoteEditor) update(msg tea.Msg) tea.Cmd {
 	var cmd tea.Cmd
-	e.Model, cmd = e.Model.Update(msg)
+	e.Model, cmd = e.Update(msg)
 	return cmd
 }
 
@@ -324,11 +324,4 @@ func (m model) hasSessionNote(entry string) bool {
 
 func sessionNoteSnippetChoice() SnippetConfig {
 	return SnippetConfig{Name: sessionNoteSnippet, Favorite: true, Note: true}
-}
-
-func prependSessionNoteChoice(choices []SnippetConfig) []SnippetConfig {
-	out := make([]SnippetConfig, 0, len(choices)+1)
-	out = append(out, sessionNoteSnippetChoice())
-	out = append(out, choices...)
-	return out
 }

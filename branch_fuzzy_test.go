@@ -197,7 +197,8 @@ func TestCompositeEntryTextMemo_CachesResult(t *testing.T) {
 	m.items = []string{"~/a"}
 	m.annots = map[string]string{"~/a": "main"}
 	et := m.compositeEntryTextMemo()
-	if et(0) != et(0) {
+	first, second := et(0), et(0)
+	if first != second {
 		t.Errorf("memo wrapper should be stable for the same index")
 	}
 	if got, want := et(0), "~/a  main"; got != want {

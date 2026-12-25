@@ -55,9 +55,10 @@ func (m model) renderView() string {
 	}
 
 	prompt := m.src.prompt()
-	if m.mode == modeBranch {
+	switch m.mode {
+	case modeBranch:
 		prompt = "🌿  "
-	} else if m.mode == modeAgentSelect || m.mode == modeSnippetSelect {
+	case modeAgentSelect, modeSnippetSelect:
 		prompt = "🤖  "
 	}
 	prompt = glyph(prompt, "Search: ")

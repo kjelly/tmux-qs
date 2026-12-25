@@ -1180,8 +1180,6 @@ func (m model) handleVimNormal(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 					m.pendingKill = sel
 					m.errText = "press dd again to kill " + sel
 				}
-			} else {
-				// No selection and no marks: just wait.
 			}
 		}
 		m.vimLastKey = key

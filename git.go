@@ -122,18 +122,11 @@ func entryDir(entry string, sessions map[string]string) string {
 	return sessions[entry]
 }
 
-// resolveDirty returns the set of entries whose working tree is
+// resolveDirtyByDir returns the set of entries whose working tree is
 // dirty. Used by the TUI as a follow-up pass to annotateCmd so the
 // initial render is not blocked on `git status`. Only entries that
 // are actually dirty are included in the result map (clean ones are
 // simply absent).
-func resolveDirty(entries []string, sessionPaths map[string]string) map[string]bool {
-	if sessionPaths == nil {
-		sessionPaths = tmuxSessionPaths()
-	}
-	return resolveDirtyByDir(entriesByDir(entries, sessionPaths))
-}
-
 func resolveDirtyByDir(byDir map[string][]string) map[string]bool {
 	out := make(map[string]bool)
 	var mu sync.Mutex
