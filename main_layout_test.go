@@ -109,7 +109,7 @@ func TestMainLayoutFitsAndClicksMatchText(t *testing.T) {
 		for _, height := range []int{12, 30} {
 			m := newLayoutTestModel(t, width, height)
 			view := requireViewFits(t, m)
-			for _, want := range []string{"[Read-only] [Actions]  Current: 一個", "1/4 · 4 total", "⚠ 1 waiting", "Enter connect", "[current] 一"} {
+			for _, want := range []string{"[Read-only] [Actions]  Current: 一個", "1/4 · 4 total", "Enter connect", "[current] 一"} {
 				if !strings.Contains(view, want) {
 					t.Fatalf("%dx%d missing %q:\n%s", width, height, want, view)
 				}

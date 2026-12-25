@@ -2,8 +2,7 @@
 
 TUI 開啟期間，背景會以 `poll_interval`（預設 5 秒）對所有 tmux pane 做一次掃
 描，偵測「agent 正在等待使用者回應」的 pane。等待狀態只列在 Waiting 清單；
-Sessions／All 清單的列不標示等待狀態，也不因此改變排序，僅在底部狀態列顯示
-`⚠ N waiting` 的 session 數量。
+Sessions／All 清單的列與底部狀態列都不標示等待狀態，也不因此改變排序。
 
 `Ctrl-w` 或滑鼠點選 Waiting tab 會列出每個待處理 pane。每列依序顯示狀態、等待
 時間、session、Agent、window/pane，以及需要回答的內容摘要（從畫面擷取；沒有時

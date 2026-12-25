@@ -73,12 +73,12 @@ func TestEinkViewIsMonochromeText(t *testing.T) {
 		t.Errorf("view uses color %q", sgr)
 	}
 	plain := ansi.Strip(view)
-	for _, want := range []string{"Search: work", "> ", "[pin] work-01", "[x] ", "[!] 1 waiting"} {
+	for _, want := range []string{"Search: work", "> ", "[pin] work-01", "[x] "} {
 		if !strings.Contains(plain, want) {
 			t.Errorf("missing %q in:\n%s", want, plain)
 		}
 	}
-	if strings.Contains(plain, "[!] waiting") {
+	if strings.Contains(plain, "waiting") {
 		t.Errorf("session row shows waiting state in:\n%s", plain)
 	}
 	if found := regexp.MustCompile(`[\x{1F000}-\x{1FAFF}\x{2600}-\x{27BF}]`).FindString(plain); found != "" {

@@ -153,6 +153,12 @@ func TestSessionsAndAllSameList(t *testing.T) {
 	m.pinned = map[string]bool{"web": true}
 	m.waiting = waitingInfo{bySession: map[string][]procCount{"wait": {{name: "claude", count: 1}}}}
 	want := []string{"web", "api", "wait", gitDir, plainDir, "docs", "qs-test-root"}
+	// Distinct visit times, so that ties do not decide the order: the
+	// waiting session must not float above the more recently visited one.
+	m.recentCache = recentFile{entries: map[string]recentEntry{
+		"api":  {Last: now().Unix(), Count: 1},
+		"wait": {Last: now().Unix() - 60, Count: 1},
+	}}
 	requireSameThroughEveryEntry(t, m, want, gitDir)
 }
 

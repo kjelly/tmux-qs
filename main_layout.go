@@ -303,8 +303,6 @@ func (m model) statusState() (string, lipgloss.Style) {
 			text += hintSeparator + undo
 		}
 		return text, m.styles.success
-	case m.mode == modeList && m.src != srcWaiting && m.waiting.totalWaiting > 0:
-		return fmt.Sprintf("%s %d waiting", glyph("⚠", "[!]"), m.waiting.totalWaiting), m.styles.warn
 	}
 	return "", m.styles.dim
 }
