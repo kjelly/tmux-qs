@@ -587,7 +587,7 @@ func newModel(opts ...bool) model {
 		historyPos:     len(hist),
 		recentCache:    loadRecent(),
 		visitStack:     loadVisitStack().entries,
-		floatWaiting:   cfg.Waiting.FloatToTop,
+		floatWaiting:   cfg.Waiting.floatToTop(),
 		fuzzy:          newFuzzyEngine(),
 		vimEnabled:     vimEnabled,
 		openSnippets:   openSnippets,
@@ -1535,7 +1535,7 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.resolvedCfg = msg.cfg
 			m.watchOpt = msg.cfg.toWatchingConfig().compilePatterns()
 			m.keymap = buildKeymap(msg.cfg)
-			m.floatWaiting = msg.cfg.Waiting.FloatToTop
+			m.floatWaiting = msg.cfg.Waiting.floatToTop()
 			// Pick up auto-save interval changes. If it was disabled and
 			// is now enabled, start the ticker; if disabled, the tick
 			// handler stops rescheduling on its own.
