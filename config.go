@@ -240,7 +240,7 @@ type WaitingConfig struct {
 	PinnedOnly *bool `toml:"pinned_only"`
 	// Notify lists the channels a waiting notification may use: "bell",
 	// "osc", "status" and "desktop" (see notifyChannels). Unset means
-	// all of them; an empty list turns notifications off.
+	// bell and status; an empty list turns notifications off.
 	Notify []string `toml:"notify"`
 }
 
@@ -301,7 +301,7 @@ var defaultConfig = Config{
 		ProgressStaleAfter: "5m",
 		FloatToTop:         true,
 		PinnedOnly:         &defaultPinnedOnly,
-		Notify:             []string{"bell", "osc", "status", "desktop"},
+		Notify:             []string{"bell", "status"},
 	},
 	Clipboard: ClipboardConfig{
 		Source:   "tmux-buffer",
@@ -806,15 +806,24 @@ prompt_regex = [
 idle_threshold = "30s"
 poll_interval  = "5s"
 
+# Float sessions that currently have a waiting agent to the top of the
+# default/all list (just under pinned entries). Default: true.
+# float_to_top = true
+
+# Channels a waiting notification may use. Default: bell and status.
+#   bell    - terminal bell
+#   status  - tmux status-line message (agent-event hook)
+#   osc     - OSC 9 / 99 / 777 terminal notifications (picker; needs
+#             allow-passthrough inside tmux)
+#   desktop - notify-send / osascript
+# Use an empty list to turn notifications off.
+# notify = ["bell", "status"]
+
 # Automatically detected project tags (for example [go, make, ci]) are
 # hidden in session rows by default. Set true to show them. Ctrl-, tag
 # filtering still includes these tags when they are hidden here.
 [tags]
 # show_auto_detected = true
-
-# Float sessions that currently have a waiting agent to the top of the
-# default/all list (just under pinned entries). Default: true.
-# float_to_top = true
 
 # Optional: workspace save/restore (Command Palette "Resurrect: …").
 [resurrect]

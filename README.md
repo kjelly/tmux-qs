@@ -789,20 +789,21 @@ terminal 顯示在 row 下方，寬 terminal 顯示在右側預覽）：
 通知以 **pane 與狀態**為單位，有兩個來源：
 
 - **Agent hook**（`tmux-qs agent-event`）：Codex／Claude 回報事件時立即通知，
-  popup 關著也會送出。每個 attached client 會在 tmux 狀態列看到訊息並收到終端
-  bell，另外嘗試 `notify-send`（Linux/Wayland）或 `osascript`（macOS）桌面通知。
+  popup 關著也會送出。預設每個 attached client 會在 tmux 狀態列看到訊息並收到終端
+  bell；啟用 `desktop` 管道時另外嘗試 `notify-send`（Linux/Wayland）或
+  `osascript`（macOS）桌面通知。
   你正在看的 pane（attached session 目前 window 的 active pane）不會通知；
   `waiting.pinned_only` 啟用時，未 pin 的 session 也不會通知。
 - **picker 開啟期間**：某個 pane 新進入 waiting，或狀態變得更緊急（例如從
-  `quiet` 變成 `approval needed`）時，送出終端 bell、OSC 通知與桌面通知。同一個
+  `quiet` 變成 `approval needed`）時，預設送出終端 bell（可另外啟用 OSC 與桌面通知）。同一個
   session 的第二個 pane 開始等待也會通知。你正在看的 pane 同樣不通知。
 
-通知管道由 `[waiting] notify` 決定，預設全部啟用；只列出想要的管道即可，
-空清單代表關閉通知：
+通知管道由 `[waiting] notify` 決定，預設只用 `bell` 與 `status`，一次事件不會
+同時在終端與桌面各跳一則；需要 OSC 或桌面通知時自行加入，空清單代表關閉通知：
 
 ```toml
 [waiting]
-notify = ["status", "bell"]   # 預設 ["bell", "osc", "status", "desktop"]
+notify = ["bell", "status", "desktop"]   # 預設 ["bell", "status"]
 ```
 
 | 管道 | 內容 | Agent hook | picker |

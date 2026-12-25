@@ -149,7 +149,7 @@ func TestNotifyChannelsFromConfig(t *testing.T) {
 		}
 		return mergeConfig(file, defaultConfig).toWatchingConfig().Notify
 	}
-	if got, want := channels(""), (notifyChannels{bell: true, osc: true, status: true, desktop: true}); got != want {
+	if got, want := channels(""), (notifyChannels{bell: true, status: true}); got != want {
 		t.Errorf("default channels = %+v, want %+v", got, want)
 	}
 	if got, want := channels("[waiting]\nnotify = [\"status\", \"Desktop\", \"pager\"]\n"), (notifyChannels{status: true, desktop: true}); got != want {
