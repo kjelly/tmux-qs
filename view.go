@@ -490,11 +490,7 @@ func (m model) renderEntry(idx int, isCursor bool) string {
 	if g := entryGroup(trimmed); g != "" {
 		details = append(details, m.styles.dim.Render("≡ "+g))
 	}
-	procs := m.waiting.lookup(rawItem)
-	if suffix, _ := formatProcs(procs, m.layoutWidth()); suffix != "" {
-		details = append(details, m.styles.dim.Render(suffix))
-	}
-	return layoutRow(b.String(), branch, dirtyMark, details, m.rowTail(trimmed, len(procs) > 0), m.listWidth())
+	return layoutRow(b.String(), branch, dirtyMark, details, m.rowTail(trimmed), m.listWidth())
 }
 
 // highlightMatches returns s with the characters at the given byte

@@ -151,9 +151,8 @@ func TestSessionsAndAllSameList(t *testing.T) {
 	gitDir, plainDir := aliasFixture(t)
 	m := newAliasTestModel()
 	m.pinned = map[string]bool{"web": true}
-	m.floatWaiting = true
 	m.waiting = waitingInfo{bySession: map[string][]procCount{"wait": {{name: "claude", count: 1}}}}
-	want := []string{"web", "wait", "api", gitDir, plainDir, "docs", "qs-test-root"}
+	want := []string{"web", "api", "wait", gitDir, plainDir, "docs", "qs-test-root"}
 	requireSameThroughEveryEntry(t, m, want, gitDir)
 }
 

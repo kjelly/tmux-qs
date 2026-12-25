@@ -1,8 +1,9 @@
 # 等待中的 Agent 偵測
 
 TUI 開啟期間，背景會以 `poll_interval`（預設 5 秒）對所有 tmux pane 做一次掃
-描，偵測「agent 正在等待使用者回應」的 session / pane，並在對應 entry 右側
-inline 顯示提示：
+描，偵測「agent 正在等待使用者回應」的 pane。等待狀態只列在 Waiting 清單；
+Sessions／All 清單的列不標示等待狀態，也不因此改變排序，僅在底部狀態列顯示
+`⚠ N waiting` 的 session 數量。
 
 `Ctrl-w` 或滑鼠點選 Waiting tab 會列出每個待處理 pane。每列依序顯示狀態、等待
 時間、session、Agent、window/pane，以及需要回答的內容摘要（從畫面擷取；沒有時
@@ -30,17 +31,6 @@ snippet 清單中的「Mark agent reviewed」可清除這次待處理提示；pa
 方向鍵、滑鼠左鍵與滾輪仍使用原有操作方式。狀態排序以需要批准／回答優先，
 其次是回合完成／錯誤，再來是疑似停滯與安靜；同狀態依等待時間排序。
 all-servers 模式下，每列在狀態之前保留 `[server]` 前綴。
-
-```
->  work            3m   ⚠ ⏳ waiting  · claude[prompt] ×2 · opencode[stuck]
-   blog            1d   ⚠ ⏳ waiting  · claude[idle]
-   scratch               · claude
-   notes
-```
-
-每個 process 後面用 `[signal]` 標示觸發原因。session 旁邊的 `3m` / `1d` 是
-上次活動的時間（從 `tmux session_activity` 取得，沒有的話 fallback
-`session_created`）。
 
 tmux 3.8 提供原生輸出狀態時，watcher 優先使用 `pane_last_output_time`
 計算安靜時間，以 `pane_output_generation` 判斷是否需要重新擷取畫面。
@@ -114,11 +104,11 @@ Claude Code 會從 stdin 傳入。`tmux-qs agent-event` 只接收已知事件，
 
 ## 詳情面板（`Ctrl-Space`）
 
-把 cursor 移到某個 waiting row，按 `Ctrl-Space` 展開 per-pane 詳情（窄
-terminal 顯示在 row 下方，寬 terminal 顯示在右側預覽）：
+在 Sessions／All 清單把 cursor 移到有等待中 Agent 的 session，按 `Ctrl-Space`
+展開 per-pane 詳情（窄 terminal 顯示在 row 下方，寬 terminal 顯示在右側預覽）：
 
 ```
-> work · claude ×2                  ⚠ waiting   3m
+> work                                        3m
     └ claude @ @1.0 · prompt · 3m
     └ claude @ @1.1 · stuck · 5m
 ```

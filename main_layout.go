@@ -440,7 +440,7 @@ func layoutRow(name, branch, dirtyMark string, details []string, tail string, wi
 }
 
 // rowTail is the state and age column of a workspace row.
-func (m model) rowTail(session string, waiting bool) string {
+func (m model) rowTail(session string) string {
 	age := ""
 	if meta, ok := m.sessionMeta[session]; ok {
 		ref := meta.lastActive
@@ -451,14 +451,7 @@ func (m model) rowTail(session string, waiting bool) string {
 			age = formatAge(time.Since(ref))
 		}
 	}
-	if !waiting {
-		return m.styles.dim.Render(age)
-	}
-	state := m.styles.warn.Render(glyph("⚠", "[!]") + " waiting")
-	if age == "" {
-		return state
-	}
-	return state + m.styles.dim.Render(fmt.Sprintf(" %4s", age))
+	return m.styles.dim.Render(age)
 }
 
 // previewFacts is the fixed block above the scrolling preview: path, then

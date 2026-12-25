@@ -226,12 +226,6 @@ type WaitingConfig struct {
 	IdleThreshold      string   `toml:"idle_threshold"`
 	PollInterval       string   `toml:"poll_interval"`
 	ProgressStaleAfter string   `toml:"progress_stale_after"`
-	// FloatToTop, when true, bubbles sessions that currently have a
-	// waiting agent to the top of the default/all list (just under
-	// pinned entries) so they're easy to jump back to. A pointer so
-	// a config file that omits the key keeps the default (true)
-	// instead of decoding to false.
-	FloatToTop *bool `toml:"float_to_top"`
 	// PinnedOnly, when true (default), restricts waiting detection
 	// to panes whose session is in the user's pinned list. Pin
 	// (Alt-I) is the way the user signals "I care about this
@@ -283,15 +277,6 @@ var defaultPreviewGitLog = true
 // sessions" — see WaitingConfig.PinnedOnly for the rationale.
 var defaultPinnedOnly = true
 
-// defaultFloatToTop is the out-of-the-box default for [waiting]
-// float_to_top.
-var defaultFloatToTop = true
-
-// floatToTop resolves [waiting] float_to_top, defaulting to true.
-func (w WaitingConfig) floatToTop() bool {
-	return w.FloatToTop == nil || *w.FloatToTop
-}
-
 var defaultConfig = Config{
 	Preview: PreviewConfig{
 		GitStatus: &defaultPreviewGitStatus,
@@ -310,7 +295,6 @@ var defaultConfig = Config{
 		IdleThreshold:      "30s",
 		PollInterval:       "5s",
 		ProgressStaleAfter: "5m",
-		FloatToTop:         &defaultFloatToTop,
 		PinnedOnly:         &defaultPinnedOnly,
 		Notify:             []string{"bell", "status"},
 	},
@@ -704,9 +688,6 @@ func mergeConfig(file, def Config) Config {
 	if out.Waiting.PinnedOnly == nil {
 		out.Waiting.PinnedOnly = def.Waiting.PinnedOnly
 	}
-	if out.Waiting.FloatToTop == nil {
-		out.Waiting.FloatToTop = def.Waiting.FloatToTop
-	}
 	if out.Waiting.Notify == nil {
 		out.Waiting.Notify = def.Waiting.Notify
 	}
@@ -819,10 +800,6 @@ prompt_regex = [
 
 idle_threshold = "30s"
 poll_interval  = "5s"
-
-# Float sessions that currently have a waiting agent to the top of the
-# default/all list (just under pinned entries). Default: true.
-# float_to_top = true
 
 # Channels a waiting notification may use. Default: bell and status.
 #   bell    - terminal bell

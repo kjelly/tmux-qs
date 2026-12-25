@@ -2,61 +2,11 @@ package main
 
 import (
 	"slices"
+	"strings"
 	"testing"
 
 	tea "github.com/charmbracelet/bubbletea"
 )
-
-func gammaWaitingMsg() watchMsg {
-	return watchMsg{
-		info: waitingInfo{
-			bySession: map[string][]procCount{"gamma": {{name: "codex", count: 1}}},
-			panes: []waitingPane{
-				{session: "gamma", window: "0", index: 0, paneID: "%9", cmd: "codex", state: "turn complete"},
-			},
-		},
-	}
-}
-
-func TestWatchReorderHeldAfterKeyInteraction(t *testing.T) {
-	m := newPreserveTestModel(100, 12, srcDefault, "current", []string{"alpha", "beta", "gamma", "current"})
-	m.floatWaiting = true
-
-	updated, _ := m.Update(tea.KeyMsg{Type: tea.KeyDown})
-	m = updated.(model)
-	updated, _ = m.Update(gammaWaitingMsg())
-	m = updated.(model)
-
-	if got := filteredEntries(m); !slices.Equal(got, []string{"alpha", "beta", "gamma", "current"}) {
-		t.Fatalf("order after waiting update = %v, want unchanged", got)
-	}
-	if sel, _ := m.selected(); sel != "beta" || m.cursor != 1 {
-		t.Fatalf("sel=%q cursor=%d, want beta at 1", sel, m.cursor)
-	}
-	if !m.isWaitingEntry("gamma") {
-		t.Fatal("gamma should still be marked waiting")
-	}
-
-	// A query change is a user action and sorts normally again.
-	m.refilter()
-	if got := filteredEntries(m); !slices.Equal(got, []string{"gamma", "alpha", "beta", "current"}) {
-		t.Fatalf("order after user refilter = %v, want gamma floated", got)
-	}
-}
-
-func TestWatchReorderHeldAfterMouseMotion(t *testing.T) {
-	m := newPreserveTestModel(100, 12, srcDefault, "current", []string{"alpha", "beta", "gamma", "current"})
-	m.floatWaiting = true
-
-	updated, _ := m.Update(tea.MouseMsg{X: 2, Y: 5, Action: tea.MouseActionMotion})
-	m = updated.(model)
-	updated, _ = m.Update(gammaWaitingMsg())
-	m = updated.(model)
-
-	if got := filteredEntries(m); !slices.Equal(got, []string{"alpha", "beta", "gamma", "current"}) {
-		t.Fatalf("order after waiting update = %v, want unchanged", got)
-	}
-}
 
 func TestHeldOrderAppendsNewRowsAndClosesRemovedGap(t *testing.T) {
 	m := newPreserveTestModel(100, 12, srcDefault, "current", []string{"alpha", "beta", "gamma", "current"})
@@ -84,23 +34,25 @@ func TestHeldOrderAppendsNewRowsAndClosesRemovedGap(t *testing.T) {
 	}
 }
 
-func TestFreshListReleasesHeldOrder(t *testing.T) {
+// The session list does not react to waiting state: a watcher update neither
+// reorders rows nor marks them. Waiting agents are listed in the Waiting tab.
+func TestWaitingUpdateLeavesSessionListUntouched(t *testing.T) {
 	m := newPreserveTestModel(100, 12, srcDefault, "current", []string{"alpha", "beta", "gamma", "current"})
-	m.floatWaiting = true
-	updated, _ := m.Update(tea.KeyMsg{Type: tea.KeyDown})
-	m = updated.(model)
-
-	updated, _ = m.Update(itemsMsg{
-		src:        srcDefault,
-		generation: m.loadGeneration,
-		items:      []string{"alpha", "beta", "gamma", "current"},
-		info:       m.sessionInfo,
+	updated, _ := m.Update(watchMsg{
+		info: waitingInfo{
+			bySession: map[string][]procCount{"gamma": {{name: "codex", count: 1, signal: "idle"}}},
+			panes: []waitingPane{
+				{session: "gamma", window: "0", index: 0, paneID: "%9", cmd: "codex", state: "turn complete"},
+			},
+		},
 	})
 	m = updated.(model)
-	updated, _ = m.Update(gammaWaitingMsg())
-	m = updated.(model)
 
-	if got := filteredEntries(m); !slices.Equal(got, []string{"gamma", "alpha", "beta", "current"}) {
-		t.Fatalf("order after reload + waiting update = %v, want gamma floated", got)
+	if got := filteredEntries(m); !slices.Equal(got, []string{"alpha", "beta", "gamma", "current"}) {
+		t.Fatalf("order after waiting update = %v, want unchanged", got)
+	}
+	row := m.renderEntry(m.filtered[2], false)
+	if !strings.Contains(row, "gamma") || strings.Contains(row, "waiting") || strings.Contains(row, "codex") {
+		t.Fatalf("session row shows waiting state: %q", row)
 	}
 }

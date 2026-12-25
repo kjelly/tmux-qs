@@ -141,7 +141,7 @@ func TestResizeToWideLoadsPreview(t *testing.T) {
 	}
 }
 
-func TestLongNamesKeepStateAndAge(t *testing.T) {
+func TestLongNamesKeepAgeWithoutWaitingState(t *testing.T) {
 	for _, width := range layoutWidths {
 		m := newLayoutTestModel(t, width, 12)
 		for _, idx := range m.filtered {
@@ -149,7 +149,7 @@ func TestLongNamesKeepStateAndAge(t *testing.T) {
 			if lipgloss.Width(row) != m.listWidth() || !strings.HasSuffix(row, " 3h") {
 				t.Fatalf("width %d: row = %q (%d columns)", width, row, lipgloss.Width(row))
 			}
-			if waiting := m.items[idx] == longCJKName; waiting != strings.Contains(row, "⚠ waiting") {
+			if strings.Contains(row, "waiting") {
 				t.Fatalf("width %d: waiting state in %q", width, row)
 			}
 		}

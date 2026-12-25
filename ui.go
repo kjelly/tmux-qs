@@ -460,11 +460,6 @@ type model struct {
 	// main.go), so this never goes stale mid-run.
 	visitStack []string
 
-	// floatWaiting mirrors [waiting] float_to_top: when set, sessions
-	// with a waiting agent sort just under pinned entries in the
-	// default/all list.
-	floatWaiting bool
-
 	// orderHeld is set by the first key or mouse event after a list is
 	// built. While set, background updates (watch ticks, enrichment,
 	// git annotations, topology refreshes) keep the rows already on
@@ -592,7 +587,6 @@ func newModel(opts ...bool) model {
 		historyPos:     len(hist),
 		recentCache:    loadRecent(),
 		visitStack:     loadVisitStack().entries,
-		floatWaiting:   cfg.Waiting.floatToTop(),
 		fuzzy:          newFuzzyEngine(),
 		vimEnabled:     vimEnabled,
 		openSnippets:   openSnippets,
@@ -1946,7 +1940,7 @@ func (m *model) currentWorkspaceRow(entry string) bool {
 }
 
 // sortTier returns the ordering tier for an entry: 0 pinned (top),
-// 1 waiting agent, 2 normal, 3 current workspace when browsing without a query.
+// 2 normal, 3 current workspace when browsing without a query.
 // Lower tiers sort earlier.
 func (m *model) sortTier(name string, hasQuery bool) int {
 	switch {
@@ -1962,8 +1956,6 @@ func (m *model) sortTier(name string, hasQuery bool) int {
 		return 1
 	case m.pinned[name]:
 		return 0
-	case m.floatWaiting && (m.src == srcDefault || m.src == srcAll) && m.isWaitingEntry(name):
-		return 1
 	default:
 		return 2
 	}
@@ -1974,12 +1966,6 @@ func (m *model) sortTier(name string, hasQuery bool) int {
 // loader-defined order and must not be reordered as workspace entries.
 func (m *model) sourceUsesSessionOrdering() bool {
 	return m.src != srcFiles && m.src != srcCommands && m.src != srcWaiting
-}
-
-// isWaitingEntry reports whether the entry currently has a waiting agent
-// according to the latest watcher snapshot.
-func (m *model) isWaitingEntry(name string) bool {
-	return len(m.waiting.lookup(strings.TrimSpace(name))) > 0
 }
 
 // entryGroupKind classifies a list entry into one of the two

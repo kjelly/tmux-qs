@@ -1,7 +1,6 @@
 package main
 
 import (
-	"strings"
 	"testing"
 	"time"
 
@@ -86,38 +85,6 @@ func TestWaitingRowsTargetExactPane(t *testing.T) {
 	result := chosen.(model)
 	if result.result != "work" || result.resultPaneID != "%21" {
 		t.Fatalf("waiting Enter target = %q / %q", result.result, result.resultPaneID)
-	}
-}
-
-// TestFormatProcsIncludesSignalHint verifies the per-process signal tag
-// (e.g. "· claude[prompt]") is included when present.
-func TestFormatProcsIncludesSignalHint(t *testing.T) {
-	parts := []procCount{
-		{name: "claude", count: 1, signal: "prompt"},
-		{name: "opencode", count: 2, signal: "stuck"},
-	}
-	s, more := formatProcs(parts, 200)
-	if more != 0 {
-		t.Errorf("more = %d, want 0", more)
-	}
-	if !strings.Contains(s, "· claude[prompt]") {
-		t.Errorf("missing [prompt] tag: %q", s)
-	}
-	if !strings.Contains(s, "· opencode ×2[stuck]") {
-		t.Errorf("missing [stuck] tag: %q", s)
-	}
-}
-
-// TestFormatProcsOmitsEmptySignalTag verifies no extra brackets when
-// signal is empty (e.g. for older aggregation results on disk).
-func TestFormatProcsOmitsEmptySignalTag(t *testing.T) {
-	parts := []procCount{{name: "claude", count: 1}}
-	s, _ := formatProcs(parts, 200)
-	if strings.Contains(s, "[]") {
-		t.Errorf("empty signal should not render, got %q", s)
-	}
-	if !strings.Contains(s, "· claude ") && !strings.HasSuffix(strings.TrimSpace(s), "claude") {
-		t.Errorf("missing claude: %q", s)
 	}
 }
 

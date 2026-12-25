@@ -243,15 +243,6 @@ toggle-close = ["alt+q", "ctrl+q"]  # picker 內兩個鍵都可切回上一個�
 `preview-down`、`undo`。核心導航（上 / 下 / Enter / Esc / 說明 / 離開）刻意不可
 重綁，避免設錯讓 picker 無法操作。未知 action 名稱會印警告並忽略。
 
-## `[waiting] float_to_top`
-
-設為 `true` 時，目前「有等待中 agent」的 session 會在預設 / 全部列表中自動
-排到釘選項目下方。無搜尋時目前工作區仍排最後。預設 `true`。
-
-清單建立後一旦開始操作（按鍵或移動滑鼠），已顯示的列就不再因等待狀態改變而
-移動，避免選取時位置跳動；等待標記仍會即時更新，下次重新排序（輸入搜尋、
-切換來源、重新載入或重新開啟 picker）時才置頂。
-
 ## `[waiting] notify`
 
 等待通知可使用的管道，預設 `["bell", "status"]`；可另外加入 `osc`、`desktop`，

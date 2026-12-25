@@ -3,7 +3,6 @@ package main
 import (
 	"os"
 	"reflect"
-	"strings"
 	"testing"
 	"time"
 )
@@ -319,62 +318,6 @@ func writeTtyMtime(t *testing.T, path string, mtime time.Time) {
 	}
 }
 
-func TestFormatProcsNoTruncate(t *testing.T) {
-	parts := []procCount{{name: "claude", count: 1}, {name: "opencode", count: 1}}
-	s, more := formatProcs(parts, 200)
-	if more != 0 {
-		t.Errorf("more = %d, want 0", more)
-	}
-	if !strings.Contains(s, "· claude") || !strings.Contains(s, "· opencode") {
-		t.Errorf("missing process names in %q", s)
-	}
-}
-
-func TestFormatProcsTruncate(t *testing.T) {
-	parts := []procCount{{name: "claude", count: 2}, {name: "opencode", count: 1}, {name: "aider", count: 1}}
-	// Width 14: fits "· claude ×2" (width 11) but not "· opencode" (next 10)
-	s, more := formatProcs(parts, 14)
-	if !strings.HasPrefix(s, "· claude") {
-		t.Errorf("expected first segment visible, got %q", s)
-	}
-	if more != 2 {
-		t.Errorf("more = %d, want 2", more)
-	}
-	if !strings.Contains(s, "+2") {
-		t.Errorf("expected +2 tail in %q", s)
-	}
-}
-
-func TestFormatProcsTooNarrow(t *testing.T) {
-	parts := []procCount{{name: "claude", count: 2}, {name: "opencode", count: 1}}
-	// Width 3: not even one segment fits, but the "+N" tail still renders.
-	s, more := formatProcs(parts, 3)
-	if more != 2 {
-		t.Errorf("more = %d, want 2", more)
-	}
-	if !strings.Contains(s, "+2") {
-		t.Errorf("expected +2 tail in %q", s)
-	}
-}
-
-func TestFormatProcsCountSuffix(t *testing.T) {
-	parts := []procCount{{name: "claude", count: 3}}
-	s, more := formatProcs(parts, 80)
-	if more != 0 {
-		t.Errorf("more = %d, want 0", more)
-	}
-	if !strings.Contains(s, "×3") {
-		t.Errorf("expected ×3 suffix in %q", s)
-	}
-}
-
-func TestFormatProcsEmpty(t *testing.T) {
-	s, more := formatProcs(nil, 100)
-	if s != "" || more != 0 {
-		t.Errorf("empty input should yield empty output, got %q more=%d", s, more)
-	}
-}
-
 // TestWatchRespectsConfigCommands verifies that the user-configured commands
 // list filters waiting detection: panes whose command isn't in the config's
 // command list are not reported as waiting, even when their tty is idle.
@@ -403,96 +346,6 @@ func TestWatchRespectsConfigCommands(t *testing.T) {
 	}
 	if _, ok := info.bySession["B"]; ok {
 		t.Errorf("B (bash) should NOT be reported when not in config, got %+v", info.bySession["B"])
-	}
-}
-
-// TestWaitingInfoLookupUsesSnapshot verifies that waitingInfo.lookup
-// resolves entries without calling `tmux list-sessions`. Both
-// session-name and path-typed entries work.
-func TestWaitingInfoLookupUsesSnapshot(t *testing.T) {
-	home, err := os.UserHomeDir()
-	if err != nil {
-		t.Skip("no home dir")
-	}
-	workPath := home + "/work"
-	info := waitingInfo{
-		bySession: map[string][]procCount{"work": {{name: "claude", count: 1}}},
-		byPath:    map[string][]procCount{workPath: {{name: "claude", count: 1}}},
-		paths:     map[string]string{"work": workPath},
-		version:   1,
-	}
-
-	if got := info.lookup("work"); len(got) != 1 || got[0].name != "claude" {
-		t.Errorf("session-name lookup failed: %+v", got)
-	}
-
-	if got := info.lookup("~/work"); len(got) != 1 || got[0].name != "claude" {
-		t.Errorf("path entry with ~ expansion failed: %+v", got)
-	}
-
-	// Unrelated entry: not in bySession, not a path → nil.
-	if got := info.lookup("never-existed"); got != nil {
-		t.Errorf("unknown entry should return nil, got %+v", got)
-	}
-
-	// Empty entry → nil.
-	if got := info.lookup("   "); got != nil {
-		t.Errorf("blank entry should return nil, got %+v", got)
-	}
-
-	// Zero-value waitingInfo: lookup must be a no-op.
-	var zero waitingInfo
-	if got := zero.lookup("anything"); got != nil {
-		t.Errorf("zero waitingInfo.lookup should return nil, got %+v", got)
-	}
-}
-
-// TestLookupDoesNotCrossNamespaces is the regression test for the
-// bug where qs-* sessions (cwd = /home/kjelly/github/tmux-qs) all
-// inherited the opencode agent running inside the tmux-qs session
-// (also cwd = /home/kjelly/github/tmux-qs). The fix: session-name
-// entries are looked up in bySession ONLY; path entries are looked
-// up in byPath ONLY. No cross-fallthrough via the paths snapshot.
-func TestLookupDoesNotCrossNamespaces(t *testing.T) {
-	home, err := os.UserHomeDir()
-	if err != nil {
-		t.Skip("no home dir")
-	}
-	sharedCwd := home + "/github/tmux-qs"
-	info := waitingInfo{
-		// tmux-qs session has an opencode pane (this is the
-		// "real" signal — correct, should show).
-		bySession: map[string][]procCount{
-			"tmux-qs":       {{name: "opencode", count: 1, signal: "prompt"}},
-			"qs-1781252723": {}, // present in bySession but empty (no waiting)
-		},
-		// Both tmux-qs and the qs-* sessions share this cwd; the
-		// aggregation put the opencode pane here too.
-		byPath: map[string][]procCount{
-			sharedCwd: {{name: "opencode", count: 1, signal: "prompt"}},
-		},
-		// The paths snapshot: qs-* sessions map to the shared cwd.
-		paths: map[string]string{
-			"tmux-qs":       sharedCwd,
-			"qs-1781252723": sharedCwd,
-		},
-	}
-
-	// tmux-qs lookup should find opencode (it's in bySession).
-	if got := info.lookup("tmux-qs"); len(got) != 1 || got[0].name != "opencode" {
-		t.Errorf("tmux-qs should report opencode via bySession, got %+v", got)
-	}
-
-	// qs-1781252723 lookup: entry is in bySession (empty list), so
-	// the empty list is returned. Crucially, the opencode entry
-	// from byPath[/home/.../tmux-qs] must NOT bleed through.
-	if got := info.lookup("qs-1781252723"); len(got) != 0 {
-		t.Errorf("qs-1781252723 should be empty (no waiting panes in this session), got %+v — this is the cross-namespace bug", got)
-	}
-
-	// Path lookup still works: ~/github/tmux-qs returns the byPath entry.
-	if got := info.lookup(sharedCwd); len(got) != 1 || got[0].name != "opencode" {
-		t.Errorf("path lookup should return byPath entry, got %+v", got)
 	}
 }
 

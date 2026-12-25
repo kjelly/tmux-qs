@@ -15,7 +15,6 @@
 - **可設定的 keybindings**（`[keybindings]`）、**輸入框歷史**（`Ctrl-↑/↓` 叫回）
 - **window 層級導航**（`Ctrl-v` 列出選定 session 的 window 直接跳）
 - **砍掉 session 可復原**（`Alt-u` 重建剛砍掉的 session，含 layout）
-- **可選把「有等待 agent」的 session 自動置頂**（`[waiting] float_to_top`）
 - Waiting 清單逐 pane 顯示 Agent 狀態；可直接進入目標 pane，並恢復 Codex / Claude 對話
 - 進階 **Resurrect**：保存 window/pane layout、cwd 與執行中程式，並可週期自動存檔
 - 離開時不開 TUI 的 CLI 捷徑（`--last` / `--back` / `--forward`）
@@ -167,12 +166,12 @@ TUI 啟動時是一個由輸入框、提示列、列表組成的畫面。鍵盤�
 ### 模糊比對與排序
 
 - **無輸入時**，Sessions 與 All（`Ctrl-a`）在標題列顯示 `Current: 名稱`。
-  清單依序列出釘選、等待回應（啟用 `float_to_top` 時）、其他工作區及目錄。
-  目前工作區即使已釘選或正在等待，也會標上 `[current]` 並排在最後。
+  清單依序列出釘選、其他工作區及目錄；等待狀態不影響排序，也不標示在列上。
+  目前工作區即使已釘選，也會標上 `[current]` 並排在最後。
   只有這一列時仍可選取。開始搜尋後取消這項降權，其他視圖維持各自的排序。
   `Ctrl-w` 依 Agent 狀態與等待時間排序；`Files` 與 `Commands` 保留其來源原始順序
 - **開始操作後順序固定**：清單建立後，第一次按鍵或移動滑鼠起，背景更新
-  （等待狀態、zoxide／git 補充資料、tmux 變動）不再移動畫面上已有的列；
+  （zoxide／git 補充資料、tmux 變動）不再移動畫面上已有的列；
   新出現的列加在最後，消失的列直接移除。輸入搜尋、切換來源或重新載入時
   才會重新排序
 - **有輸入時**：依 fuzzy 分數排序，使用 fzf 的 `FuzzyMatchV2`（`path`

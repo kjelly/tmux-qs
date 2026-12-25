@@ -408,26 +408,3 @@ text = "continue"
 	}
 	logs.requireContains(t, `unknown snippet command set "missing"`)
 }
-
-// TestFloatToTopDefaultsToTrueWhenOmitted: a config file that does not
-// mention float_to_top keeps the documented default instead of turning
-// the feature off; an explicit false still wins.
-func TestFloatToTopDefaultsToTrueWhenOmitted(t *testing.T) {
-	for src, want := range map[string]bool{
-		"":                                      true,
-		"[waiting]\nidle_threshold = \"30s\"\n": true,
-		"[waiting]\nfloat_to_top = true\n":      true,
-		"[waiting]\nfloat_to_top = false\n":     false,
-	} {
-		cfg, err := parseConfigBytes([]byte(src))
-		if err != nil {
-			t.Fatalf("parse %q: %v", src, err)
-		}
-		if got := cfg.Waiting.floatToTop(); got != want {
-			t.Errorf("float_to_top for %q = %v, want %v", src, got, want)
-		}
-	}
-	if !(WaitingConfig{}).floatToTop() {
-		t.Error("unmerged config should also default to true")
-	}
-}

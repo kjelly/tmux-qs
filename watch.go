@@ -12,10 +12,7 @@ import (
 	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
 )
-
-func lipglossWidth(s string) int { return lipgloss.Width(s) }
 
 const (
 	watchCaptureLines    = 50
@@ -791,49 +788,10 @@ func appendCountWithSignal(m map[string][]procCount, key, name, signal string) {
 	m[key] = append(list, procCount{name: name, count: 1, signal: signal})
 }
 
-// lookup returns the deduped waiting-process list for a list entry, using
-// the paths snapshot captured at aggregation time. It does NOT call
-// `tmux list-sessions`, so it is safe to invoke inside a UI render hot
-// path.
-//
-// Resolution rules (strict — no fallthrough between the two namespaces):
-//
-//   - entry is a path ("/foo" or "~/foo")             -> byPath[expandPath(entry)]
-//   - otherwise (session names, config names, …)     -> bySession[entry]
-//
-// The "session-name entries should not fall through to byPath" rule is
-// important: tmux-qs itself runs an `opencode` agent in cwd
-// /home/kjelly/github/tmux-qs, and every qs-* test session also
-// happens to have that same cwd. Without the strict rule, every
-// qs-* row would falsely inherit tmux-qs's opencode via the
-// paths[qs-*] -> byPath[/home/.../tmux-qs] chain.
-func (w waitingInfo) lookup(entry string) []procCount {
-	if w.bySession == nil && w.byPath == nil {
-		return nil
-	}
-	entry = strings.TrimSpace(entry)
-	if entry == "" {
-		return nil
-	}
-	if looksLikePath(entry) {
-		if w.byPath == nil {
-			return nil
-		}
-		return w.byPath[expandPath(entry)]
-	}
-	if w.bySession == nil {
-		return nil
-	}
-	if sessions, ok := w.bySession[entry]; ok {
-		return sessions
-	}
-	return nil
-}
-
 // panesFor returns the individual waiting panes (not deduped) for an
-// entry. Resolution mirrors lookup(): path entries are matched by
-// expanded path; everything else must match a session name exactly.
-// No cross-namespace fallthrough (see lookup for the rationale).
+// entry. Path entries never match; everything else must match a session
+// name exactly, so a session row cannot inherit panes from another session
+// that merely shares its working directory.
 func (w waitingInfo) panesFor(entry string) []waitingPane {
 	entry = strings.TrimSpace(entry)
 	if entry == "" || len(w.panes) == 0 {
@@ -1166,52 +1124,6 @@ func (c Config) toWatchingConfig() WatchingConfig {
 		PinnedOnly:         pinnedOnly,
 		Notify:             parseNotifyChannels(w.Notify),
 	}
-}
-
-// formatProcs renders the deduped waiting-process list for an entry,
-// truncated to fit the remaining column width. Returns the rendered string
-// plus the number of (process, count) pairs that were omitted.
-//
-// Each segment is followed by a tiny signal tag in parentheses that hints
-// at WHY the pane was flagged (dead / prompt / stuck / idle). This is
-// the cheap "V" deliverable — debugging the watcher without a debugger.
-func formatProcs(parts []procCount, maxWidth int) (string, int) {
-	if len(parts) == 0 || maxWidth <= 0 {
-		return "", 0
-	}
-	var b strings.Builder
-	used := 0
-	shown := 0
-	for _, p := range parts {
-		seg := "· " + p.name
-		if p.count > 1 {
-			seg += " ×" + strconv.Itoa(p.count)
-		}
-		if p.signal != "" {
-			seg += "[" + p.signal + "]"
-		}
-		w := lipglossWidth(seg)
-		if used+w+1 > maxWidth {
-			break
-		}
-		if shown > 0 {
-			b.WriteByte(' ')
-			used++
-		}
-		b.WriteString(seg)
-		used += w
-		shown++
-	}
-	more := len(parts) - shown
-	if more > 0 {
-		tail := " +" + strconv.Itoa(more)
-		if used+lipglossWidth(tail) <= maxWidth {
-			b.WriteString(tail)
-		} else {
-			b.WriteString("…")
-		}
-	}
-	return b.String(), more
 }
 
 func watchPaneMetadataFormat() string {
