@@ -68,6 +68,8 @@ favorite = true
 
 - 修改操作行為時，同時更新 `help.go`、`README.md` 或 `docs/` 下對應的文件（按鍵在 `docs/keybindings.md`、設定在 `docs/configuration.md`）與相關測試。
 - 測試環境使用 tmux 3.8（PATH 上的 `tmux -V` 必須是 3.8 以上）；需要真實 tmux 的測試在缺少 tmux 或版本較舊時直接失敗，CI 也從官方 release 建置 3.8。
+- 工具鏈由 mise 管理：`mise.toml` 釘選 Go 與 golangci-lint 版本，先執行 `mise install`；升級 Go 時同時更新 `mise.toml` 與 `go.mod` 的 `go` 版本。
 - 格式化：`rtk gofmt -w <修改的 Go 檔案>`。
+- 靜態檢查：`rtk make lint`（golangci-lint v2，設定在 `.golangci.yml`；CI 會擋下未使用的程式碼與未處理的錯誤）。
 - 單元測試：`rtk go test ./... -skip 'PTY|Teatest|VimNormalTabMovesCursor'`。
 - 修改前後不要重設或覆蓋工作區中其他未提交變更。

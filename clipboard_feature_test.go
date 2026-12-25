@@ -53,7 +53,7 @@ func TestTmuxBufferClipboardSnippetAppears(t *testing.T) {
 	if err := tmuxRun("new-session", "-d", "-s", session, "sleep", "30"); err != nil {
 		t.Skipf("cannot create test session: %v", err)
 	}
-	defer tmuxRun("kill-session", "-t", session)
+	defer tmuxRunQuiet("kill-session", "-t", session)
 
 	if err := tmuxRun("set-buffer", "echo hello_from_buffer"); err != nil {
 		t.Fatalf("set-buffer failed: %v", err)
@@ -121,7 +121,7 @@ func TestTerminalClipboardTimeoutDoesNotBlockPicker(t *testing.T) {
 	if err := tmuxRun("new-session", "-d", "-s", session, "sleep", "30"); err != nil {
 		t.Skipf("cannot create test session: %v", err)
 	}
-	defer tmuxRun("kill-session", "-t", session)
+	defer tmuxRunQuiet("kill-session", "-t", session)
 
 	blocker := &blockingReader{started: make(chan struct{})}
 	setClipboardReaderForTest(blocker)
@@ -190,7 +190,7 @@ func TestTerminalClipboardOnlyCanOpenEmptyPicker(t *testing.T) {
 	if err := tmuxRun("new-session", "-d", "-s", session, "sleep", "30"); err != nil {
 		t.Skipf("cannot create test session: %v", err)
 	}
-	defer tmuxRun("kill-session", "-t", session)
+	defer tmuxRunQuiet("kill-session", "-t", session)
 
 	m := newModel(false, false, false, true)
 	m.currentSession = session
@@ -253,8 +253,8 @@ func TestTerminalClipboardAmbiguousNewBuffersIgnored(t *testing.T) {
 	// Pre-create two automatic buffers
 	_ = tmuxRun("set-buffer", "-b", "buffer101", "first")
 	_ = tmuxRun("set-buffer", "-b", "buffer102", "second")
-	defer tmuxRun("delete-buffer", "-b", "buffer101")
-	defer tmuxRun("delete-buffer", "-b", "buffer102")
+	defer tmuxRunQuiet("delete-buffer", "-b", "buffer101")
+	defer tmuxRunQuiet("delete-buffer", "-b", "buffer102")
 
 	reader := terminalClipboardReader{}
 	ctx, cancel := context.WithTimeout(context.Background(), 150*time.Millisecond)
@@ -289,7 +289,7 @@ func TestTerminalClipboardWaitsForStableSingleNewBuffer(t *testing.T) {
 	withTestTmuxServer(t)
 	// Create an automatic buffer
 	_ = tmuxRun("set-buffer", "-b", "buffer99", "stable payload")
-	defer tmuxRun("delete-buffer", "-b", "buffer99")
+	defer tmuxRunQuiet("delete-buffer", "-b", "buffer99")
 
 	lines, err := tmuxRunLines("list-buffers", "-F", "#{buffer_name}")
 	if err != nil {

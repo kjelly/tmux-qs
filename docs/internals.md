@@ -60,7 +60,7 @@ TUI 會在 XDG 目錄下維護多份小型 cache / state：
 1. `main` 決定要 `--last` / `--back` / tmux 外直接 attach 最近活動 client 的 session / 開 popup / 直接開 TUI
 2. TUI 啟動時 `newModel()` 會：
    - 載入 recency / pinned / config
-   - 抓 `attached session` 的 self-pane id（`selfPaneCmd`）
+   - 抓 `attached session` 的 self-pane id（`selfPaneValueCmd`）
    - 啟動第一個 `watchCmd` ticker
    - 觸發初始 source 載入（`loadSource(srcDefault)`）
 3. 預設 source 先在背景取得 tmux/config sessions，再漸進合併 zoxide 目錄；

@@ -23,7 +23,7 @@ func loadPinned() map[string]bool {
 	if err != nil {
 		return pinned
 	}
-	defer file.Close()
+	defer func() { _ = file.Close() }()
 
 	scanner := bufio.NewScanner(file)
 	for scanner.Scan() {
@@ -47,17 +47,20 @@ func savePinned(pinned map[string]bool) error {
 	if err != nil {
 		return err
 	}
-	defer file.Close()
-
 	writer := bufio.NewWriter(file)
 	for k, v := range pinned {
 		if v {
 			if _, err := writer.WriteString(k + "\n"); err != nil {
+				_ = file.Close()
 				return err
 			}
 		}
 	}
-	return writer.Flush()
+	if err := writer.Flush(); err != nil {
+		_ = file.Close()
+		return err
+	}
+	return file.Close()
 }
 
 func togglePinCmd(entry string, currentlyPinned bool) tea.Cmd {

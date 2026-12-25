@@ -99,18 +99,6 @@ func (f recentFile) recordTouch(name string) recentFile {
 	return f
 }
 
-// frecencyOf returns the frecency score for name and whether name is
-// known. The score follows zoxide's aging buckets: the base weight is
-// the access count, multiplied by a recency factor that decays as the
-// last touch grows older. Higher scores rank earlier.
-func (f recentFile) frecencyOf(name string) (float64, bool) {
-	e, ok := f.entries[name]
-	if !ok {
-		return 0, false
-	}
-	return frecencyScore(e, now().Unix()), true
-}
-
 // frecencyScore computes the zoxide-style frecency for one entry given
 // the current unix time. The recency multiplier matches zoxide's
 // defaults: <1h ×4, <1d ×2, <1w ×0.5, older ×0.25.

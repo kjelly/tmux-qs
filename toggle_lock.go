@@ -78,11 +78,6 @@ func toggleLockPath() string {
 	return xdgCachePath(toggleLockFile)
 }
 
-// errToggleLockHeld is the diagnostic message printed (and discarded)
-// when the lock is held. Kept as a var so it can be referenced by
-// callers that want to log without having to duplicate the string.
-var errToggleLockHeld = fmt.Errorf("toggle: another tmux-qs is already toggling")
-
 // toggleOpeningPath is scoped to a tmux client so two terminals can open
 // independent popups. Hashing keeps client names such as /dev/pts/4 safe as a
 // cache filename.

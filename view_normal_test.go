@@ -54,7 +54,7 @@ func TestViewNormalModeSeparatorComesAfterIndicator(t *testing.T) {
 	if idxIndicator < 0 || idxSep < 0 || idxInput < 0 {
 		t.Fatalf("missing one of indicator/sep/input in first line %q", firstLine)
 	}
-	if !(idxIndicator < idxSep && idxSep < idxInput) {
+	if idxIndicator >= idxSep || idxSep >= idxInput {
 		t.Errorf("expected indicator < sep < input, got %d < %d < %d in %q",
 			idxIndicator, idxSep, idxInput, firstLine)
 	}

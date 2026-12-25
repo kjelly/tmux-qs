@@ -137,18 +137,6 @@ func tmuxSessionPaths() map[string]string {
 	return out
 }
 
-// tmuxSessionMeta returns a map from session name to its metadata.
-// Thin wrapper around tmuxSessionInfo() that discards the path half;
-// kept for callers that only need meta. Prefer tmuxSessionInfo() in
-// hot paths so both halves come from one tmux fork.
-func tmuxSessionMeta() map[string]sessionMeta {
-	out := make(map[string]sessionMeta)
-	for name, si := range tmuxSessionInfo() {
-		out[name] = si.meta
-	}
-	return out
-}
-
 // formatAge renders a duration as a short human-readable string suitable
 // for inline display: "now", "3m", "2h", "1d", "8mo", "2y".
 func formatAge(d time.Duration) string {

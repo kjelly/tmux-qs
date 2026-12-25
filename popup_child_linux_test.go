@@ -12,12 +12,12 @@ import (
 // Keep a popup child alive after tmux closes the master end of its terminal.
 func TestPopupChildIgnoresDisconnectedTerminal(t *testing.T) {
 	master, path := openPTY(t)
-	defer master.Close()
+	defer func() { _ = master.Close() }()
 	slave, err := os.OpenFile(path, os.O_RDWR, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer slave.Close()
+	defer func() { _ = slave.Close() }()
 
 	executable, err := os.Executable()
 	if err != nil {

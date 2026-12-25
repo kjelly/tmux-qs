@@ -97,8 +97,8 @@ func newTeatestModel(t *testing.T, items []string) *teatest.TestModel {
 		teatest.WithInitialTermSize(100, 30),
 	)
 
-	// Settle: let Init's async commands (loadCmd, selfPaneCmd) complete.
-	// loadSource(srcFiles) returns nil,nil instantly; selfPaneCmd forks
+	// Settle: let Init's async commands (loadCmd, selfPaneValueCmd) complete.
+	// loadSource(srcFiles) returns nil,nil instantly; selfPaneValueCmd forks
 	// tmux which may take a few ms. 200ms is generous.
 	time.Sleep(200 * time.Millisecond)
 

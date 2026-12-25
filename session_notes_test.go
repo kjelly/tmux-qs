@@ -66,14 +66,14 @@ func TestSessionNoteKeySeparatesServers(t *testing.T) {
 func TestSessionNoteEditorSavesAndReportsInList(t *testing.T) {
 	m := newSessionNoteTestModel(t)
 
-	updated, cmd := m.handleKey(tea.KeyMsg{Type: tea.KeyCtrlL})
+	updated, _ := m.handleKey(tea.KeyMsg{Type: tea.KeyCtrlL})
 	m = updated.(model)
 	if m.mode != modeSessionNote || m.noteSession != "work" {
 		t.Fatalf("Ctrl-l opened mode=%v session=%q, want note editor for work", m.mode, m.noteSession)
 	}
 
 	m.noteEditor.SetValue("remember the deploy window")
-	updated, cmd = m.handleKey(tea.KeyMsg{Type: tea.KeyEnter})
+	updated, cmd := m.handleKey(tea.KeyMsg{Type: tea.KeyEnter})
 	m = updated.(model)
 	if cmd == nil || m.mode != modeList {
 		t.Fatalf("Enter should save and return to list: mode=%v cmd=%v", m.mode, cmd)

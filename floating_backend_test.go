@@ -81,7 +81,7 @@ func TestDuplicateInternalPaneRecovery(t *testing.T) {
 	if err := tmuxRun("new-session", "-d", "-s", session, "sleep", "30"); err != nil {
 		t.Skipf("cannot create test session: %v", err)
 	}
-	defer tmuxRun("kill-session", "-t", session)
+	defer tmuxRunQuiet("kill-session", "-t", session)
 
 	caps := getTmuxCapabilities(getTmuxServer())
 	requireTmux38Capability(t, caps.FloatingPane, "floating panes")
@@ -203,7 +203,7 @@ func TestFloatingNewPaneReturnsPaneID(t *testing.T) {
 	if err := tmuxRun("new-session", "-d", "-s", session, "sleep", "30"); err != nil {
 		t.Skipf("cannot create test session: %v", err)
 	}
-	defer tmuxRun("kill-session", "-t", session)
+	defer tmuxRunQuiet("kill-session", "-t", session)
 
 	out, err := tmuxRunOut("new-pane", "-t", session, "-x", "40", "-y", "15", "-X", "5", "-Y", "5", "-P", "-F", "#{pane_id}\t#{pane_floating_flag}", "sleep", "30")
 	if err != nil {
@@ -215,7 +215,7 @@ func TestFloatingNewPaneReturnsPaneID(t *testing.T) {
 	}
 	paneID := fields[0]
 	isFloating := fields[1]
-	defer tmuxRun("kill-pane", "-t", paneID)
+	defer tmuxRunQuiet("kill-pane", "-t", paneID)
 
 	if !strings.HasPrefix(paneID, "%") {
 		t.Errorf("paneID = %q, want prefix '%%'", paneID)
@@ -234,14 +234,14 @@ func TestFloatingMetadataWrittenToPaneScope(t *testing.T) {
 	if err := tmuxRun("new-session", "-d", "-s", session, "sleep", "30"); err != nil {
 		t.Skipf("cannot create test session: %v", err)
 	}
-	defer tmuxRun("kill-session", "-t", session)
+	defer tmuxRunQuiet("kill-session", "-t", session)
 
 	out, err := tmuxRunOut("new-pane", "-t", session, "-x", "40", "-y", "15", "-X", "5", "-Y", "5", "-P", "-F", "#{pane_id}", "sleep", "30")
 	if err != nil {
 		t.Fatalf("new-pane error: %v", err)
 	}
 	paneID := strings.TrimSpace(out)
-	defer tmuxRun("kill-pane", "-t", paneID)
+	defer tmuxRunQuiet("kill-pane", "-t", paneID)
 
 	server := getTmuxServer()
 	if err := tmuxRunOn(server, "set-option", "-p", "-t", paneID, "@tmux_qs", "1"); err != nil {
@@ -273,7 +273,7 @@ func TestFloatingChildExitCleansUpPane(t *testing.T) {
 	if err := tmuxRun("new-session", "-d", "-s", session, "sleep", "30"); err != nil {
 		t.Skipf("cannot create test session: %v", err)
 	}
-	defer tmuxRun("kill-session", "-t", session)
+	defer tmuxRunQuiet("kill-session", "-t", session)
 
 	out, err := tmuxRunOut("new-pane", "-t", session, "-x", "30", "-y", "10", "-X", "0", "-Y", "0", "-P", "-F", "#{pane_id}", "sleep", "0.1")
 	if err != nil {
@@ -305,7 +305,7 @@ func TestFloatingToggleKillsOnlyMatchingClientPanes(t *testing.T) {
 	if err := tmuxRun("new-session", "-d", "-s", session, "sleep", "30"); err != nil {
 		t.Skipf("cannot create test session: %v", err)
 	}
-	defer tmuxRun("kill-session", "-t", session)
+	defer tmuxRunQuiet("kill-session", "-t", session)
 
 	outA, errA := tmuxRunOut("new-pane", "-t", session, "-x", "30", "-y", "10", "-X", "0", "-Y", "0", "-P", "-F", "#{pane_id}", "sleep", "30")
 	outB, errB := tmuxRunOut("new-pane", "-t", session, "-x", "30", "-y", "10", "-X", "0", "-Y", "0", "-P", "-F", "#{pane_id}", "sleep", "30")
@@ -357,7 +357,7 @@ func TestFloatingMetadataFailureCleansUpPane(t *testing.T) {
 	if err := tmuxRun("new-session", "-d", "-s", session, "sleep", "30"); err != nil {
 		t.Skipf("cannot create test session: %v", err)
 	}
-	defer tmuxRun("kill-session", "-t", session)
+	defer tmuxRunQuiet("kill-session", "-t", session)
 
 	out, err := tmuxRunOut("new-pane", "-t", session, "-x", "30", "-y", "10", "-X", "0", "-Y", "0", "-P", "-F", "#{pane_id}", "sleep", "30")
 	if err != nil {
@@ -385,14 +385,14 @@ func TestResurrectSnapshotExcludesInternalPane(t *testing.T) {
 	if err := tmuxRun("new-session", "-d", "-s", session, "sleep", "30"); err != nil {
 		t.Skipf("cannot create test session: %v", err)
 	}
-	defer tmuxRun("kill-session", "-t", session)
+	defer tmuxRunQuiet("kill-session", "-t", session)
 
 	out, err := tmuxRunOut("new-pane", "-t", session, "-x", "30", "-y", "10", "-X", "0", "-Y", "0", "-P", "-F", "#{pane_id}", "sleep", "30")
 	if err != nil {
 		t.Fatalf("new-pane: %v", err)
 	}
 	paneID := strings.TrimSpace(out)
-	defer tmuxRun("kill-pane", "-t", paneID)
+	defer tmuxRunQuiet("kill-pane", "-t", paneID)
 
 	server := getTmuxServer()
 	_ = tmuxRunOn(server, "set-option", "-p", "-t", paneID, "@tmux_qs", "1")
@@ -405,11 +405,7 @@ func TestResurrectSnapshotExcludesInternalPane(t *testing.T) {
 	for _, s := range state.Sessions {
 		if s.Name == session {
 			for _, w := range s.Windows {
-				for _, p := range w.Panes {
-					if strings.Contains(p.Command, "sleep 30") && len(w.Panes) > 1 {
-						// There should be only the 1 normal pane, not the internal floating pane
-					}
-				}
+				// Only the normal pane remains; the internal floating pane is excluded.
 				if len(w.Panes) > 1 {
 					t.Fatalf("window in session %s has %d panes, expected internal pane to be excluded", session, len(w.Panes))
 				}
@@ -427,14 +423,14 @@ func TestWaitingCollectorDoesNotCaptureInternalPane(t *testing.T) {
 	if err := tmuxRun("new-session", "-d", "-s", session, "sleep", "30"); err != nil {
 		t.Skipf("cannot create test session: %v", err)
 	}
-	defer tmuxRun("kill-session", "-t", session)
+	defer tmuxRunQuiet("kill-session", "-t", session)
 
 	out, err := tmuxRunOut("new-pane", "-t", session, "-x", "30", "-y", "10", "-X", "0", "-Y", "0", "-P", "-F", "#{pane_id}", "claude") // claude is allowed command
 	if err != nil {
 		t.Fatalf("new-pane: %v", err)
 	}
 	paneID := strings.TrimSpace(out)
-	defer tmuxRun("kill-pane", "-t", paneID)
+	defer tmuxRunQuiet("kill-pane", "-t", paneID)
 
 	server := getTmuxServer()
 	_ = tmuxRunOn(server, "set-option", "-p", "-t", paneID, "@tmux_qs", "1")
@@ -461,14 +457,14 @@ func TestInternalPaneSourceExclusion(t *testing.T) {
 	if err := tmuxRun("new-session", "-d", "-s", session, "sleep", "30"); err != nil {
 		t.Skipf("cannot create test session: %v", err)
 	}
-	defer tmuxRun("kill-session", "-t", session)
+	defer tmuxRunQuiet("kill-session", "-t", session)
 
 	out, err := tmuxRunOut("new-pane", "-t", session, "-x", "30", "-y", "10", "-X", "0", "-Y", "0", "-P", "-F", "#{pane_id}", "sleep", "30")
 	if err != nil {
 		t.Fatalf("new-pane: %v", err)
 	}
 	internalPaneID := strings.TrimSpace(out)
-	defer tmuxRun("kill-pane", "-t", internalPaneID)
+	defer tmuxRunQuiet("kill-pane", "-t", internalPaneID)
 
 	server := getTmuxServer()
 	_ = tmuxRunOn(server, "set-option", "-p", "-t", internalPaneID, "@tmux_qs", "1")

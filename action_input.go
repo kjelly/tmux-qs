@@ -350,7 +350,7 @@ func (m *model) confirmActionNewSession() (tea.Model, tea.Cmd) {
 	return *m, func() tea.Msg {
 		msg := base()
 		if errMsg, ok := msg.(uiErrMsg); ok {
-			return actionNewSessionErrMsg{err: errMsg.err}
+			return actionNewSessionErrMsg(errMsg)
 		}
 		return msg
 	}

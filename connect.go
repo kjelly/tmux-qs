@@ -518,13 +518,9 @@ func applyAutoTemplate(sessionName, path string) {
 	}
 }
 
-// applyTemplateByName finds a template by name and applies it to the
+// applyTemplateByNameOn finds a template by name and applies it to the
 // given session. Used by Alt-t in the TUI for manual template
 // application.
-func applyTemplateByName(name, sessionName, path string) {
-	applyTemplateByNameOn(name, sessionName, path, getTmuxServer())
-}
-
 func applyTemplateByNameOn(name, sessionName, path string, server tmuxServerSpec) {
 	cfg := loadConfig()
 	for _, t := range cfg.Templates {

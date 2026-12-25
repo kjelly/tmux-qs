@@ -472,7 +472,9 @@ type model struct {
 	fuzzy *fuzzyEngine
 }
 
-const configCheckInterval = 5 * time.Second
+// configCheckInterval is how often the config file's mtime is polled. It is
+// a variable only so tests that run Init's commands do not wait out the timer.
+var configCheckInterval = 5 * time.Second
 
 type configReloadMsg struct {
 	cfg   Config
@@ -1226,16 +1228,6 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.result = msg.path
 		return m, tea.Quit
 
-	case sessionRenamedMsg:
-		if m.sessionNotes != nil {
-			oldKey := sessionNoteKey(msg.oldName, msg.server)
-			if note := m.sessionNotes[oldKey]; note != "" {
-				delete(m.sessionNotes, oldKey)
-				m.sessionNotes[sessionNoteKey(msg.newName, msg.server)] = note
-			}
-		}
-		return m, nil
-
 	case actionSendDoneMsg:
 		if msg.err != nil {
 			m.actionPending = false
@@ -1552,14 +1544,15 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			if changed {
 				clear(m.previewCache)
 				cmds = append(cmds, m.updateTagsCmd(true))
-				if m.mode == modeList {
+				switch m.mode {
+				case modeList:
 					prev, hasPrev := m.selectedIdentity()
 					m.refilter()
 					if hasPrev {
 						m.restoreSelection(prev)
 					}
 					cmds = append(cmds, m.updatePreviewCmd())
-				} else if m.mode == modeTag {
+				case modeTag:
 					m.items = m.allTags()
 					m.refilter()
 				}
@@ -1837,15 +1830,6 @@ func (m model) showWaiting() (tea.Model, tea.Cmd) {
 	m.searchEdit = false
 	m.refilterFromTop()
 	return m, tea.Batch(repositoryCmd(m.items, m.sessionPaths, m.loadGeneration), m.updatePreviewCmd())
-}
-
-func waitingSessionNames(info waitingInfo) []string {
-	names := make([]string, 0, len(info.bySession))
-	for name := range info.bySession {
-		names = append(names, name)
-	}
-	sort.Strings(names)
-	return names
 }
 
 // Each row carries the exact pane ID, like the Panes source. The visible
@@ -2328,24 +2312,6 @@ func (m *model) jumpToSession(delta int) {
 	}
 }
 
-// entryTextMemo returns a memoizing wrapper around entryText. The sort
-// comparators call entryText O(n log n) times; for srcPanes/srcWindows
-// that means repeated SplitN + allocation per comparison. The memo
-// computes each entry's display text at most once per refilter. Not safe
-// for concurrent use — only the single-threaded sequential match path and
-// the (single-threaded) comparators call it.
-func (m *model) entryTextMemo() func(int) string {
-	cache := make(map[int]string)
-	return func(i int) string {
-		if s, ok := cache[i]; ok {
-			return s
-		}
-		s := m.entryText(i)
-		cache[i] = s
-		return s
-	}
-}
-
 func (m *model) entryText(i int) string {
 	if m.mode == modeBranch {
 		return m.branches[i].name
@@ -2395,8 +2361,7 @@ func (m *model) compositeEntryText(i int) string {
 }
 
 // compositeEntryTextMemo is the memoizing wrapper that
-// refilter's sequential path uses. Mirrors entryTextMemo; the
-// only difference is that it reads from compositeEntryText so
+// refilter's sequential path uses. It reads from compositeEntryText so
 // the fuzzy engine sees the branch-augmented text. The memo
 // is keyed on the entry's raw item (the i-th call always
 // produces the same item) plus m.annots, so it stays correct
@@ -2542,15 +2507,6 @@ func (m *model) refilter() {
 	m.recalcInputPad()
 	m.clampScroll()
 	m.rememberSelection()
-}
-
-// exactBasenameMatch reports whether a single-term query exactly matches the
-// final path component. Fuzzy scoring intentionally treats an exact basename
-// and a longer path containing that basename as equal in many cases, so this
-// explicit key keeps the directory the user named at the top of the results.
-// It follows the same smart-case behavior as fuzzyScore.
-func exactBasenameMatch(item, query string) bool {
-	return prepareFuzzyQuery(query).exactBasename(item)
 }
 
 // A session name is only unique within its tmux server.
@@ -2811,7 +2767,7 @@ func (m *model) updatePreviewCmd() tea.Cmd {
 	// A pane row relabels as its state or age changes; it is the same entry.
 	prev, _ := m.selectionIdentityFor(m.previewEntry)
 	cur, _ := m.selectionIdentityFor(sel)
-	if m.previewEntry != sel && !(cur.hasPane && cur.matches(prev)) {
+	if m.previewEntry != sel && (!cur.hasPane || !cur.matches(prev)) {
 		m.previewOffset = 0
 		m.previewContent = ""
 		m.previewPaneEnd = 0
@@ -3120,52 +3076,6 @@ func loadFilesCmd(dir string, generation uint64) tea.Cmd {
 		}
 		return filesMsg{generation: generation, dir: dir, files: files}
 	}
-}
-
-func sessionResources(session string) (float64, float64, []string) {
-	ttys, err := tmuxRunLines("list-panes", "-s", "-t", session, "-F", "#{pane_tty}\t#{@tmux_qs}")
-	if err != nil || len(ttys) == 0 {
-		return 0, 0, nil
-	}
-	var cleanTty []string
-	for _, t := range ttys {
-		parts := strings.Split(t, "\t")
-		if len(parts) >= 2 && isInternalTmuxQSPane(parts[1]) {
-			continue
-		}
-		tty := strings.TrimPrefix(parts[0], "/dev/")
-		if tty != "" {
-			cleanTty = append(cleanTty, tty)
-		}
-	}
-	if len(cleanTty) == 0 {
-		return 0, 0, nil
-	}
-	psLines, err := runLines("ps", "--no-headers", "-o", "%cpu,%mem,comm", "-t", strings.Join(cleanTty, ","))
-	if err != nil {
-		return 0, 0, nil
-	}
-	var totalCPU, totalMem float64
-	procsMap := make(map[string]bool)
-	for _, l := range psLines {
-		l = strings.TrimSpace(l)
-		fields := strings.Fields(l)
-		if len(fields) < 3 {
-			continue
-		}
-		cpu, _ := strconv.ParseFloat(fields[0], 64)
-		mem, _ := strconv.ParseFloat(fields[1], 64)
-		comm := fields[2]
-		totalCPU += cpu
-		totalMem += mem
-		procsMap[comm] = true
-	}
-	var procs []string
-	for p := range procsMap {
-		procs = append(procs, p)
-	}
-	sort.Strings(procs)
-	return totalCPU, totalMem, procs
 }
 
 func currentSessionName() string {
