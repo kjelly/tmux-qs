@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
 )
@@ -12,11 +13,23 @@ import (
 // TestNotifyWaitingCmdBellsOnStdout verifies the bell is emitted
 // (terminal escape \a) when notifyWaitingCmd runs.
 func TestNotifyWaitingCmdBellsOnStdout(t *testing.T) {
+	withCleanCacheEnv(t)
+	t.Setenv("PATH", t.TempDir()) // no real notify-send / osascript
 	out := captureStdout(t, func() {
-		_ = notifyWaitingCmd([]string{"work"})()
+		_ = notifyWaitingCmd([]waitNotice{{key: "k", session: "work", agent: "claude", state: "approval needed"}})()
 	})
 	if !strings.Contains(out, "\a") {
 		t.Errorf("expected bell \\a in stdout, got %q", out)
+	}
+	if !strings.Contains(out, "work · claude approval needed") {
+		t.Errorf("notification should name the pane and its state, got %q", out)
+	}
+	// The same pane and rank inside the cooldown is already claimed.
+	out = captureStdout(t, func() {
+		_ = notifyWaitingCmd([]waitNotice{{key: "k", session: "work", agent: "claude", state: "approval needed"}})()
+	})
+	if out != "" {
+		t.Errorf("repeat inside the cooldown should stay silent, got %q", out)
 	}
 }
 
@@ -74,24 +87,113 @@ func TestWatchMsgNoNotifyWhenStable(t *testing.T) {
 	}
 }
 
-// TestNewlyWaitingSessionsNeedsBaseline: without a real baseline (picker
-// just opened, no fresh cache) already-waiting sessions are not "new".
-func TestNewlyWaitingSessionsNeedsBaseline(t *testing.T) {
-	waiting := func(names ...string) waitingInfo {
-		info := waitingInfo{bySession: map[string][]procCount{}}
-		for _, name := range names {
-			info.bySession[name] = []procCount{{name: "claude", count: 1, signal: "prompt"}}
+// TestNewlyWaitingPanesNeedsBaseline: without a real baseline (picker
+// just opened, no fresh cache) already-waiting panes are not "new".
+// With one, a pane notifies when it starts waiting or gets more urgent.
+func TestNewlyWaitingPanesNeedsBaseline(t *testing.T) {
+	pane := func(id, state string) waitingPane {
+		return waitingPane{session: "work", paneID: id, cmd: "claude", state: state, summary: "Done"}
+	}
+	waiting := func(panes ...waitingPane) waitingInfo {
+		return waitingInfo{outputServer: "srv", panes: panes}
+	}
+	states := func(notices []waitNotice) []string {
+		var out []string
+		for _, n := range notices {
+			out = append(out, n.key+"="+n.state)
 		}
-		return info
+		return out
 	}
-	if got := newlyWaitingSessions(waitingInfo{}, waiting("b", "a"), false); got != nil {
-		t.Errorf("unprimed baseline should not report new sessions, got %v", got)
+	if got := newlyWaitingPanes(waitingInfo{}, waiting(pane("%1", "quiet")), false); got != nil {
+		t.Errorf("unprimed baseline should not report new panes, got %v", got)
 	}
-	if got := newlyWaitingSessions(waiting("old"), waiting("old", "b", "a"), true); !slices.Equal(got, []string{"a", "b"}) {
-		t.Errorf("primed baseline should report sorted new sessions, got %v", got)
+	prev := waiting(pane("%1", "quiet"), pane("%2", "approval needed"))
+	next := waiting(
+		pane("%1", "approval needed"), // escalated
+		pane("%2", "turn complete"),   // less urgent: no notice
+		pane("%3", "quiet"),           // second pane of an already-waiting session
+	)
+	want := []string{waitNoticeKey("srv", "%1") + "=approval needed", waitNoticeKey("srv", "%3") + "=quiet"}
+	if got := states(newlyWaitingPanes(prev, next, true)); !slices.Equal(got, want) {
+		t.Errorf("new panes = %q, want %q", got, want)
 	}
-	if got := newlyWaitingSessions(waiting("old"), waiting("old"), true); got != nil {
+	if got := newlyWaitingPanes(prev, prev, true); got != nil {
 		t.Errorf("stable waiting set should report nothing, got %v", got)
+	}
+}
+
+// TestClaimWaitNoticesDedupesAcrossProcesses covers the ledger rules that
+// keep the picker and the agent-event hook from double-notifying.
+func TestClaimWaitNoticesDedupesAcrossProcesses(t *testing.T) {
+	withCleanCacheEnv(t)
+	now := time.Now()
+	approval := waitNotice{key: "srv\x00%1", state: "approval needed"}
+	done := waitNotice{key: "srv\x00%1", state: "turn complete"}
+	claimed := func(n waitNotice, at time.Time) bool {
+		return len(claimWaitNotices([]waitNotice{n}, at)) == 1
+	}
+	if !claimed(done, now) {
+		t.Fatal("first notice for a pane should pass")
+	}
+	if claimed(waitNotice{key: done.key, state: "answer needed"}, now.Add(time.Minute)) {
+		t.Error("same-rank reminder inside the cooldown should be dropped")
+	}
+	if !claimed(approval, now.Add(time.Minute)) {
+		t.Error("escalation should pass even inside the lower rank's cooldown")
+	}
+	if claimed(approval, now.Add(time.Minute+5*time.Second)) {
+		t.Error("duplicate approval report should be dropped")
+	}
+	if !claimed(approval, now.Add(2*time.Minute)) {
+		t.Error("a later approval request should pass")
+	}
+	if !claimed(done, now.Add(3*time.Minute)) {
+		t.Error("turn complete after the cooldown should pass")
+	}
+	if !claimed(waitNotice{key: "srv\x00%2", state: "turn complete"}, now) {
+		t.Error("another pane has its own ledger entry")
+	}
+}
+
+// TestAgentEventNotifiesFromHook: the hook notifies about a pane nobody
+// is looking at, honours pinned_only, and reports each prompt once.
+func TestAgentEventNotifiesFromHook(t *testing.T) {
+	withTestTmuxServer(t)
+	withCleanCacheEnv(t)
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	var got []waitNotice
+	prev := deliverHookNotice
+	deliverHookNotice = func(_ tmuxServerSpec, n waitNotice) { got = append(got, n) }
+	t.Cleanup(func() { deliverHookNotice = prev })
+
+	pane, err := tmuxRunOut("display-message", "-p", "-t", "qs-test-root", "#{pane_id}")
+	if err != nil {
+		t.Fatal(err)
+	}
+	send := func(payload string) {
+		t.Helper()
+		if err := runAgentEvent("claude", strings.NewReader(payload), pane, getTmuxServer()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	send(`{"hook_event_name":"PermissionRequest","session_id":"s1"}`)
+	if len(got) != 0 {
+		t.Fatalf("unpinned session under pinned_only should not notify, got %+v", got)
+	}
+	if err := savePinned(map[string]bool{"qs-test-root": true}); err != nil {
+		t.Fatal(err)
+	}
+	send(`{"hook_event_name":"PermissionRequest","session_id":"s1"}`)
+	send(`{"hook_event_name":"Notification","notification_type":"permission_prompt","session_id":"s1"}`)
+	if len(got) != 1 || got[0].session != "qs-test-root" || got[0].agent != "claude" || got[0].state != "approval needed" {
+		t.Fatalf("one approval prompt should notify once, got %+v", got)
+	}
+	send(`{"hook_event_name":"Stop","session_id":"s1","last_assistant_message":"All done"}`)
+	if len(got) != 2 || got[1].state != "turn complete" || got[1].detail != "All done" {
+		t.Fatalf("turn completion should notify with the last reply, got %+v", got)
+	}
+	if summary, body := waitNoticeMessage(got[1:]); summary != "tmux-qs: qs-test-root · claude turn complete" || body != "All done" {
+		t.Fatalf("message = %q / %q", summary, body)
 	}
 }
 

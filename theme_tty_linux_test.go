@@ -70,12 +70,30 @@ func readThemeTerminal(fd, size int) ([]byte, error) {
 	return data, nil
 }
 
+// openDescriptors counts this process's descriptors for path only: the
+// total also moves when the GC closes files left over from other tests.
+func openDescriptors(t *testing.T, path string) int {
+	t.Helper()
+	fds, err := os.ReadDir("/proc/self/fd")
+	if err != nil {
+		t.Fatal(err)
+	}
+	count := 0
+	for _, fd := range fds {
+		// A descriptor closed since ReadDir has no link to read.
+		if target, err := os.Readlink(filepath.Join("/proc/self/fd", fd.Name())); err == nil && target == path {
+			count++
+		}
+	}
+	return count
+}
+
 func TestWriteThemeOSCBlockedTerminal(t *testing.T) {
 	_, slave, path := themeTestTerminal(t)
 	blockThemeTerminal(t, slave)
-	before, err := os.ReadDir("/proc/self/fd")
-	if err != nil {
-		t.Fatal(err)
+	before := openDescriptors(t, path)
+	if before == 0 {
+		t.Fatalf("no open descriptor found for %s", path)
 	}
 	// Repeated failures must close their descriptors too.
 	for range 3 {
@@ -88,12 +106,8 @@ func TestWriteThemeOSCBlockedTerminal(t *testing.T) {
 			t.Fatalf("blocked write took %v, want approximately %v", elapsed, themeTTYTimeout)
 		}
 	}
-	after, err := os.ReadDir("/proc/self/fd")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(after) != len(before) {
-		t.Fatalf("descriptor count changed: %d -> %d", len(before), len(after))
+	if after := openDescriptors(t, path); after != before {
+		t.Fatalf("descriptor count for %s changed: %d -> %d", path, before, after)
 	}
 }
 
