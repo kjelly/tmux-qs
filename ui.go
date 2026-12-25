@@ -472,7 +472,9 @@ type model struct {
 	fuzzy *fuzzyEngine
 }
 
-const configCheckInterval = 5 * time.Second
+// configCheckInterval is how often the config file's mtime is polled. It is
+// a variable only so tests that run Init's commands do not wait out the timer.
+var configCheckInterval = 5 * time.Second
 
 type configReloadMsg struct {
 	cfg   Config
