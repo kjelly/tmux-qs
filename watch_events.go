@@ -267,7 +267,7 @@ func eventWait(ctx context.Context, changed <-chan struct{}, delay time.Duration
 	}
 }
 
-func collectAllWatchMessages(endpoints []tmuxServerEndpoint, self paneKey, opts WatchingConfig, prev map[paneKey]paneCapture, prevErrs int, pinned map[string]bool, now time.Time) watchMsg {
+func collectAllWatchMessages(endpoints []tmuxServerEndpoint, self paneKey, opts WatchingConfig, prev map[paneKey]paneCapture, prevErrs int, pinned map[string]bool, now time.Time, screens ...map[string]screenState) watchMsg {
 	result := watchMsg{captures: map[paneKey]paneCapture{}, info: waitingInfo{bySession: map[string][]procCount{}, byPath: map[string][]procCount{}, paths: map[string]string{}, activePanes: map[string]string{}, outputByServer: map[string]map[string]string{}, lastUpdated: now, version: 1}}
 	var errs []error
 	ownerIdentity := ""
@@ -299,7 +299,7 @@ func collectAllWatchMessages(endpoints []tmuxServerEndpoint, self paneKey, opts 
 				localSelf = self
 			}
 		}
-		msg := collectWatchMessage(endpoint.spec, localSelf, opts, localPrev, prevErrs, localPinned, now)
+		msg := collectWatchMessage(endpoint.spec, localSelf, opts, localPrev, prevErrs, localPinned, now, screens...)
 		if msg.err != nil {
 			errs = append(errs, msg.err)
 			result.info.scope.failedServers++
@@ -336,6 +336,10 @@ func collectAllWatchMessages(endpoints []tmuxServerEndpoint, self paneKey, opts 
 		for k, v := range msg.captures {
 			k.session = qualifyWatchSession(endpoint.label, k.session)
 			result.captures[k] = v
+		}
+		if len(screens) > 0 {
+			screens[0] = msg.screens
+			result.screens = msg.screens
 		}
 	}
 	for src, parts := range sourceParts {

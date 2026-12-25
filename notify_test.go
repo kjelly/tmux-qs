@@ -139,7 +139,7 @@ func TestNewlyWaitingPanesNeedsBaseline(t *testing.T) {
 }
 
 // TestNotifyChannelsFromConfig: the [waiting] notify list selects the
-// channels; unset keeps them all and an empty list turns them off.
+// channels; unset means bell and status, and an empty list turns them off.
 func TestNotifyChannelsFromConfig(t *testing.T) {
 	channels := func(src string) notifyChannels {
 		t.Helper()

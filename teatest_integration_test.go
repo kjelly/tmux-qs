@@ -66,6 +66,17 @@ func waitForOutput(t *testing.T, tm *teatest.TestModel, timeout time.Duration, p
 		timeout, normalizeOutput(accumulated.String()))
 }
 
+// startTeatest runs m the way main does, with a watch hub: cancelling it
+// when the test ends stops the pending watchCmd tick, which would otherwise
+// fire during a later test and race with the globals that test changes.
+func startTeatest(t *testing.T, m model) *teatest.TestModel {
+	t.Helper()
+	m.watchOpt.DisableEvents = true // polling only: no control clients
+	m.watchEvents = newWatchEventHub(t.Context())
+	t.Cleanup(m.watchEvents.close)
+	return teatest.NewTestModel(t, m, teatest.WithInitialTermSize(100, 30))
+}
+
 // newTeatestModel creates a model, starts it in teatest, waits for the
 // initial async commands to settle, then sends an itemsMsg with
 // deterministic test data.
@@ -91,11 +102,7 @@ func newTeatestModel(t *testing.T, items []string) *teatest.TestModel {
 	m.sessionPaths = map[string]string{}
 	m.sessionInfo = map[string]sessionInfo{}
 
-	tm := teatest.NewTestModel(
-		t,
-		m,
-		teatest.WithInitialTermSize(100, 30),
-	)
+	tm := startTeatest(t, m)
 
 	// Settle: let Init's async commands (loadCmd, selfPaneValueCmd) complete.
 	// loadSource(srcFiles) returns nil,nil instantly; selfPaneValueCmd forks
@@ -390,7 +397,7 @@ func TestTeatestItemsMsgSetsList(t *testing.T) {
 	m.src = srcFiles
 	m.loading = true
 
-	tm := teatest.NewTestModel(t, m, teatest.WithInitialTermSize(100, 30))
+	tm := startTeatest(t, m)
 	time.Sleep(200 * time.Millisecond)
 
 	// Send itemsMsg with test data.
@@ -429,7 +436,7 @@ func TestTeatestErrorMsg(t *testing.T) {
 	m.src = srcFiles
 	m.sessionPaths = map[string]string{}
 
-	tm := teatest.NewTestModel(t, m, teatest.WithInitialTermSize(100, 30))
+	tm := startTeatest(t, m)
 
 	// Settle: let Init's async commands complete.
 	time.Sleep(200 * time.Millisecond)
@@ -473,7 +480,7 @@ func TestTeatestCopyDoneConfirmation(t *testing.T) {
 	m.src = srcFiles
 	m.sessionPaths = map[string]string{}
 
-	tm := teatest.NewTestModel(t, m, teatest.WithInitialTermSize(100, 30))
+	tm := startTeatest(t, m)
 	time.Sleep(200 * time.Millisecond)
 	tm.Send(itemsMsg{src: srcDefault, items: []string{"/home/user/project"}, info: map[string]sessionInfo{}})
 	time.Sleep(100 * time.Millisecond)
@@ -510,7 +517,7 @@ func TestTeatestVimModeEscToggles(t *testing.T) {
 	m.src = srcFiles
 	m.sessionPaths = map[string]string{}
 
-	tm := teatest.NewTestModel(t, m, teatest.WithInitialTermSize(100, 30))
+	tm := startTeatest(t, m)
 	time.Sleep(200 * time.Millisecond)
 	tm.Send(itemsMsg{src: srcDefault, items: []string{"a", "b"}, info: map[string]sessionInfo{}})
 	time.Sleep(100 * time.Millisecond)
@@ -542,7 +549,7 @@ func TestTeatestVimNormalJK(t *testing.T) {
 	m.src = srcFiles
 	m.sessionPaths = map[string]string{}
 
-	tm := teatest.NewTestModel(t, m, teatest.WithInitialTermSize(100, 30))
+	tm := startTeatest(t, m)
 	time.Sleep(200 * time.Millisecond)
 	tm.Send(itemsMsg{src: srcDefault, items: []string{"alpha", "beta", "gamma"}, info: map[string]sessionInfo{}})
 	time.Sleep(100 * time.Millisecond)
@@ -581,7 +588,7 @@ func TestTeatestVimNormalGG(t *testing.T) {
 	m.src = srcFiles
 	m.sessionPaths = map[string]string{}
 
-	tm := teatest.NewTestModel(t, m, teatest.WithInitialTermSize(100, 30))
+	tm := startTeatest(t, m)
 	time.Sleep(200 * time.Millisecond)
 	tm.Send(itemsMsg{src: srcDefault, items: []string{"a", "b", "c", "d", "e"}, info: map[string]sessionInfo{}})
 	time.Sleep(100 * time.Millisecond)
@@ -622,7 +629,7 @@ func TestTeatestVimNormalG(t *testing.T) {
 	m.src = srcFiles
 	m.sessionPaths = map[string]string{}
 
-	tm := teatest.NewTestModel(t, m, teatest.WithInitialTermSize(100, 30))
+	tm := startTeatest(t, m)
 	time.Sleep(200 * time.Millisecond)
 	tm.Send(itemsMsg{src: srcDefault, items: []string{"a", "b", "c", "d", "e"}, info: map[string]sessionInfo{}})
 	time.Sleep(100 * time.Millisecond)
@@ -657,7 +664,7 @@ func TestTeatestVimNormalEnterSelects(t *testing.T) {
 	m.src = srcFiles
 	m.sessionPaths = map[string]string{}
 
-	tm := teatest.NewTestModel(t, m, teatest.WithInitialTermSize(100, 30))
+	tm := startTeatest(t, m)
 	time.Sleep(200 * time.Millisecond)
 	tm.Send(itemsMsg{src: srcDefault, items: []string{"first", "second"}, info: map[string]sessionInfo{}})
 	time.Sleep(100 * time.Millisecond)
@@ -692,7 +699,7 @@ func TestTeatestVimNormalCountPrefix(t *testing.T) {
 	m.src = srcFiles
 	m.sessionPaths = map[string]string{}
 
-	tm := teatest.NewTestModel(t, m, teatest.WithInitialTermSize(100, 30))
+	tm := startTeatest(t, m)
 	time.Sleep(200 * time.Millisecond)
 	tm.Send(itemsMsg{src: srcDefault, items: []string{"a", "b", "c", "d", "e", "f", "g"}, info: map[string]sessionInfo{}})
 	time.Sleep(100 * time.Millisecond)
@@ -849,7 +856,7 @@ func TestTeatestSessionNoteEditor(t *testing.T) {
 
 	m := newModel(false, false, false)
 	m.src = srcFiles
-	tm := teatest.NewTestModel(t, m, teatest.WithInitialTermSize(100, 30))
+	tm := startTeatest(t, m)
 	time.Sleep(200 * time.Millisecond)
 	tm.Send(itemsMsg{
 		src:   srcDefault,
