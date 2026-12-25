@@ -117,7 +117,7 @@ func (m *model) entrySortKeys(indices []int, query fuzzyQuery) []entrySortKey {
 		name = strings.TrimSpace(name)
 		k := entrySortKey{name: name, tier: m.sortTier(name, len(query.terms) > 0), group: m.entryGroup(name), git: m.isGitEntry(name)}
 		k.score = m.fuzzy.results[i].score
-		if m.src == srcTmux {
+		if m.src == srcPanes {
 			k.score += query.sessionBonus(name, m.fuzzy)
 		}
 		k.basenameExact = query.exactBasename(name)

@@ -46,7 +46,7 @@ func TestWatcherOutputInvalidatesPreviewCacheAndRejectsStaleReply(t *testing.T) 
 		outputSignals: map[string]string{"%1": "old", "%2": "other-old"},
 	}
 	m := model{
-		src: srcTmux, width: 100, height: 24,
+		src: srcPanes, width: 100, height: 24,
 		items: []string{"dev", "other"}, filtered: []int{0, 1},
 		waiting: before, previewEntry: "dev", previewContent: "old preview",
 		previewRequest: 2, loadGeneration: 1,

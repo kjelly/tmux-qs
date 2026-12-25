@@ -36,7 +36,7 @@ func (m model) chooseReadOnly() (tea.Model, tea.Cmd) {
 		if allServersMode {
 			label, target = sessionServer(target)
 		}
-	case srcTmux, srcPanes, srcWaiting, srcWindows:
+	case srcPanes, srcWaiting, srcWindows:
 		runningSession = hasPaneEnvelope(entry)
 		if m.src == srcWindows {
 			label = m.windowsServerLabel

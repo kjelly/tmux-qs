@@ -201,7 +201,7 @@ func (m model) selectedNoteTarget() (string, tmuxServerSpec, bool) {
 	// when their metadata snapshot predates the source load.
 	if !knownSession {
 		switch m.src {
-		case srcPanes, srcTmux, srcWaiting, srcWindows, srcCleanup:
+		case srcPanes, srcWaiting, srcWindows, srcCleanup:
 			knownSession = true
 		}
 	}

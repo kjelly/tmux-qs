@@ -412,7 +412,7 @@ func (m model) renderEntry(idx int, isCursor bool) string {
 		return b.String()
 	}
 	rawItem := entry
-	if m.src == srcPanes || m.src == srcWindows || m.src == srcTmux || m.src == srcWaiting {
+	if m.src == srcWindows || m.src == srcPanes || m.src == srcWaiting {
 		rawItem = strings.SplitN(rawItem, "\t", 2)[0]
 	}
 	trimmed := strings.TrimSpace(rawItem)

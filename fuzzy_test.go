@@ -101,7 +101,7 @@ func TestRefilterParallelEquivalence(t *testing.T) {
 	m := newModel()
 	m.currentSession = ""
 	m.currentPath = ""
-	m.src = srcTmux
+	m.src = srcPanes
 
 	const total = 4000 // comfortably above fuzzyParallelThreshold
 	items := make([]string, total)

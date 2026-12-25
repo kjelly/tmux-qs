@@ -28,11 +28,11 @@ func TestCompositeEntryText_AllModeIncludesBranch(t *testing.T) {
 
 // TestCompositeEntryText_OtherSourcesIgnoreBranch verifies the
 // src-gating: only srcAll / srcDefault extend the text with
-// branch. srcTmux / srcConfigs / srcZoxide / srcFind / etc.
+// branch. srcPanes / srcConfigs / srcZoxide / srcFind / etc.
 // must NOT have branch data mixed into their fuzzy text.
 func TestCompositeEntryText_OtherSourcesIgnoreBranch(t *testing.T) {
 	cases := []sourceKind{
-		srcTmux, srcConfigs, srcZoxide, srcFind,
+		srcPanes, srcConfigs, srcZoxide, srcFind,
 		srcWaiting, srcFiles, srcPanes, srcWindows,
 		srcSSH, srcCleanup, srcCommands,
 	}
@@ -161,28 +161,28 @@ func TestRefilterFuzzyMatchesBranch_SrcDefault(t *testing.T) {
 	}
 }
 
-// TestRefilterIgnoresBranch_NonAllSources: in srcTmux (and
+// TestRefilterIgnoresBranch_NonAllSources: in srcPanes (and
 // other non-all sources), the user's branch annotations must
 // NOT be mixed into the fuzzy text. This protects against a
 // regression where compositeEntryText accidentally extends
 // the text for sources that don't carry branch info.
 func TestRefilterIgnoresBranch_NonAllSources(t *testing.T) {
 	m := newModel()
-	m.src = srcTmux
+	m.src = srcPanes
 	m.items = []string{"alpha:1.0 [nu] ~/work 「nu」\twork\t%0"}
-	// Even if m.annots has a "main" entry, srcTmux should
+	// Even if m.annots has a "main" entry, srcPanes should
 	// ignore it.
 	m.annots = map[string]string{
 		"alpha:1.0 [nu] ~/work 「nu」\twork\t%0": "main",
 	}
-	// Query "main" — should NOT match because srcTmux's
+	// Query "main" — should NOT match because srcPanes's
 	// compositeEntryText returns just the item (the part
 	// before \t), and "main" isn't a subsequence of
 	// "alpha:1.0 [nu] ~/work 「nu」".
 	m.input.SetValue("main")
 	m.refilter()
 	if len(m.filtered) > 0 {
-		t.Errorf("srcTmux should not match against m.annots; filtered = %v", m.filtered)
+		t.Errorf("srcPanes should not match against m.annots; filtered = %v", m.filtered)
 	}
 }
 

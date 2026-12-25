@@ -104,7 +104,7 @@ func TestVimNormalTabSwitchesSource(t *testing.T) {
 	m.src = srcDefault
 	next, cmd := m.handleVimNormal(tea.KeyMsg{Type: tea.KeyTab})
 	m = next.(model)
-	if m.src != srcTmux || cmd == nil {
+	if m.src != srcPanes || cmd == nil {
 		t.Fatalf("Tab did not load pane view: src=%v cmd=%v", m.src, cmd)
 	}
 	next, cmd = m.handleVimNormal(tea.KeyMsg{Type: tea.KeyTab})

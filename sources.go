@@ -22,10 +22,11 @@ const (
 	srcDefault sourceKind = iota
 	// srcAll is the "All" tab (Ctrl-a), a compatible alias of srcDefault.
 	// Both must keep the same rows, order and search; code that checks one
-	// must check the other. Running sessions alone are in srcTmux.
+	// must check the other. Running sessions alone are in srcPanes.
 	srcAll
-	// srcTmux lists only running tmux sessions. Bound to Ctrl-t.
-	srcTmux
+	// srcPanes is the "Panes" tab: one row per pane of every running tmux
+	// session. Bound to Ctrl-e, with Ctrl-t kept as an alias.
+	srcPanes
 	// srcConfigs lists the user's [[session]] entries from
 	// tmux-qs's own config. Bound to Ctrl-g.
 	srcConfigs
@@ -46,7 +47,9 @@ const (
 	// no external store to load it from.
 	srcWaiting
 	srcFiles
-	srcPanes
+	// Was the separate Ctrl-e pane list, now merged into srcPanes. The slot
+	// stays so persisted source numbers keep their meaning.
+	_
 	srcSSH
 	srcCleanup
 	srcCommands
@@ -59,7 +62,7 @@ const (
 
 func (s sourceKind) prompt() string {
 	switch s {
-	case srcTmux:
+	case srcPanes:
 		return "🪟  "
 	case srcConfigs:
 		return "⚙️  "
@@ -71,8 +74,6 @@ func (s sourceKind) prompt() string {
 		return "⏳  "
 	case srcFiles:
 		return "📄  "
-	case srcPanes:
-		return "🔍  "
 	case srcSSH:
 		return "🌐  "
 	case srcCleanup, srcLoopSessions:
@@ -90,7 +91,7 @@ func loadSource(kind sourceKind) ([]string, error) {
 	switch kind {
 	case srcDefault, srcAll:
 		return loadAllSources()
-	case srcTmux:
+	case srcPanes:
 		return loadTmuxPanes()
 	case srcConfigs:
 		return loadConfigSessions()
@@ -109,8 +110,6 @@ func loadSource(kind sourceKind) ([]string, error) {
 		return listSubdirs(root, 30)
 	case srcFiles:
 		return nil, nil
-	case srcPanes:
-		return loadPanes()
 	case srcSSH:
 		return loadSSHHosts()
 	case srcCommands:
@@ -655,40 +654,7 @@ func isBinaryFile(path string) bool {
 	return false
 }
 
-// loadPanes lists all active tmux panes across all sessions.
-// It formats them as "session_name:window_index.pane_index  [command]  path"
-func loadPanes() ([]string, error) {
-	// Format: session:window.pane<TAB>command<TAB>path<TAB>pane_id<TAB>@tmux_qs
-	lines, err := tmuxRunLines("list-panes", "-a", "-F", "#{session_name}:#{window_index}.#{pane_index}\t#{pane_current_command}\t#{pane_current_path}\t#{pane_id}\t#{@tmux_qs}")
-	if err != nil {
-		return nil, err
-	}
-	var out []string
-	home, _ := os.UserHomeDir()
-	for _, l := range lines {
-		parts := strings.Split(l, "\t")
-		if len(parts) < 4 {
-			continue
-		}
-		if len(parts) >= 5 && isInternalTmuxQSPane(parts[4]) {
-			continue
-		}
-		name, cmd, path, paneID := parts[0], parts[1], parts[2], parts[3]
-		if home != "" && strings.HasPrefix(path, home) {
-			path = "~" + strings.TrimPrefix(path, home)
-		}
-		// Format: display_text \t session_name \t paneID \t pane cwd.
-		// The raw cwd (rather than the home-shortened display path) lets the
-		// preview inspect the exact pane's git repository without a second
-		// tmux metadata lookup.
-		display := fmt.Sprintf("%-20s %-10s %s", name, "["+cmd+"]", path)
-		sessionName := strings.SplitN(name, ":", 2)[0]
-		out = append(out, fmt.Sprintf("%s\t%s\t%s\t%s", display, sessionName, paneID, parts[2]))
-	}
-	return out, nil
-}
-
-// loadTmuxPanes is the new backing store for srcTmux (Ctrl-t). It
+// loadTmuxPanes is the backing store for the Panes source (Ctrl-e / Ctrl-t). It
 // produces a flat per-pane list, one row per pane, in the same
 // "list-sessions alphabetical, panes sorted by (win, pane)" order
 // that the old bare-session listing effectively gave. Each row
@@ -710,7 +676,7 @@ func loadPanes() ([]string, error) {
 func loadTmuxPanes() ([]string, error) {
 	// 1. Use list-sessions as the canonical session ordering so the
 	// new flat list preserves the previous (alphabetical by default)
-	// ordering users are used to from the old srcTmux view. We can't
+	// ordering users are used to from the old srcPanes view. We can't
 	// rely on `list-panes -a` alone because tmux returns panes in
 	// its own internal order, not in the same order as list-sessions.
 	sessionNames, err := tmuxRunLines("list-sessions", "-F", "#{session_name}")

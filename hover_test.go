@@ -131,11 +131,11 @@ func TestClickOnSelectedRowActsLikeEnter(t *testing.T) {
 func TestCompactTabsBracketTheActiveTab(t *testing.T) {
 	m := newLayoutTestModel(t, 48, 12)
 	line := ansi.Strip(m.sourceTabsLine())
-	if !strings.Contains(line, "[Sessions]") || strings.Contains(line, "[Tmux") {
+	if !strings.Contains(line, "[Sessions]") || strings.Contains(line, "[Panes") {
 		t.Fatalf("compact tabs = %q, want only the active tab bracketed", line)
 	}
-	m.src = srcTmux
-	if line := ansi.Strip(m.sourceTabsLine()); !strings.Contains(line, "[Tmux ") || strings.Contains(line, "[Sessions]") {
-		t.Fatalf("compact tabs on Tmux = %q", line)
+	m.src = srcPanes
+	if line := ansi.Strip(m.sourceTabsLine()); !strings.Contains(line, "[Panes ") || strings.Contains(line, "[Sessions]") {
+		t.Fatalf("compact tabs on Panes = %q", line)
 	}
 }

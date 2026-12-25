@@ -1080,7 +1080,7 @@ func TestAnnotMsgTriggersRefilterForGitSubgroup(t *testing.T) {
 func TestReloadDiscardsOlderAsyncResults(t *testing.T) {
 	m := newModel()
 	m.loadGeneration = 1
-	m.src = srcTmux
+	m.src = srcPanes
 	m.items = []string{"current"}
 
 	updated, _ := m.Update(itemsMsg{
@@ -1090,7 +1090,7 @@ func TestReloadDiscardsOlderAsyncResults(t *testing.T) {
 		info:       map[string]sessionInfo{},
 	})
 	got := updated.(model)
-	if got.src != srcTmux || len(got.items) != 1 || got.items[0] != "current" {
+	if got.src != srcPanes || len(got.items) != 1 || got.items[0] != "current" {
 		t.Fatalf("stale items result replaced current source: src=%v items=%v", got.src, got.items)
 	}
 
@@ -1110,7 +1110,7 @@ func TestReloadDiscardsOlderAsyncResults(t *testing.T) {
 func TestViewTransactionDiscardsStaleModeResults(t *testing.T) {
 	m := newModel()
 	m.loadGeneration = 3
-	m.src = srcTmux
+	m.src = srcPanes
 	m.items = []string{"current"}
 	m.previewEntry = "current"
 	m.previewRequest = 2
@@ -1125,7 +1125,7 @@ func TestViewTransactionDiscardsStaleModeResults(t *testing.T) {
 		updated, _ := m.Update(msg)
 		m = updated.(model)
 	}
-	if m.src != srcTmux || m.items[0] != "current" || m.previewContent != "" || m.errText != "" {
+	if m.src != srcPanes || m.items[0] != "current" || m.previewContent != "" || m.errText != "" {
 		t.Fatalf("stale view result changed model: src=%v items=%v preview=%q err=%q", m.src, m.items, m.previewContent, m.errText)
 	}
 }
@@ -1362,7 +1362,7 @@ func TestSessionNameForItem(t *testing.T) {
 
 func TestRefilterTmuxPaneRowsUseSessionRecency(t *testing.T) {
 	m := newModel()
-	m.src = srcTmux
+	m.src = srcPanes
 	m.items = []string{
 		"old:0.0 [zsh] ~/old\told\t%1",
 		"fresh:0.0 [zsh] ~/fresh\tfresh\t%2",

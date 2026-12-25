@@ -410,7 +410,7 @@ func TestKillAbortsWhenUndoSnapshotCannotBeCaptured(t *testing.T) {
 		t.Fatal(err)
 	}
 	m := newModel()
-	m.src, m.mode = srcTmux, modeList
+	m.src, m.mode = srcPanes, modeList
 	m.items = []string{"qs-test-root"}
 	m.refilter()
 	next, _ := m.Update(tea.KeyMsg{Type: tea.KeyCtrlD})

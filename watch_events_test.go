@@ -243,17 +243,17 @@ func TestWatchBackgroundRefreshRemovesLastVisiblePane(t *testing.T) {
 	resetConfigCache()
 	t.Cleanup(resetConfigCache)
 	m := newModel()
-	m.src, m.mode, m.loading = srcTmux, modeList, false
+	m.src, m.mode, m.loading = srcPanes, modeList, false
 	m.items = []string{"removed-session"}
 	m.refilter()
 	m.watchSourceTopology = "previous panes"
 	topology := topologyLines(nil)
-	next, _ := m.Update(watchMsg{info: waitingInfo{sourceTopologies: map[sourceKind]string{srcTmux: topology}}})
+	next, _ := m.Update(watchMsg{info: waitingInfo{sourceTopologies: map[sourceKind]string{srcPanes: topology}}})
 	got := next.(model)
 	if !got.watchSourceLoading {
 		t.Fatal("last visible pane removal did not request a source refresh")
 	}
-	next, _ = got.Update(itemsMsg{src: srcTmux, generation: got.loadGeneration, backgroundTopology: topology})
+	next, _ = got.Update(itemsMsg{src: srcPanes, generation: got.loadGeneration, backgroundTopology: topology})
 	if len(next.(model).items) != 0 || next.(model).watchSourceLoading {
 		t.Fatal("source refresh retained the removed session")
 	}

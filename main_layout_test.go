@@ -239,7 +239,7 @@ func TestHeaderAndHintsPerSource(t *testing.T) {
 		reject   []string
 	}{
 		{srcDefault, "api", true, []string{"^s snippets", "Space current snippets", "^d kill"}, []string{"^a all", "^t tmux"}},
-		{srcTmux, paneRow, true, []string{"Space snippets", "Enter open pane", "Tab sessions"}, []string{"^s snippets"}},
+		{srcPanes, paneRow, true, []string{"Space snippets", "Enter open pane", "Tab sessions"}, []string{"^s snippets"}},
 		{srcPanes, paneRow, true, []string{"Space snippets"}, []string{"^s snippets"}},
 		{srcCommands, "Tmux: Detach Client", false, []string{"Enter run"}, []string{"snippets", "^d kill"}},
 		{srcFiles, "main.go", false, []string{"Enter open"}, []string{"snippets", "^d kill"}},
@@ -435,7 +435,7 @@ func TestControllerHintsComeFirst(t *testing.T) {
 	}
 
 	// A side source adds Esc, still ahead of the keyboard-only keys.
-	m.src, m.items = srcTmux, []string{"api:0.0 [zsh] /srv\tapi\t%1\t/srv"}
+	m.src, m.items = srcPanes, []string{"api:0.0 [zsh] /srv\tapi\t%1\t/srv"}
 	m.refilter()
 	hints = slices.DeleteFunc(m.keyHints(), func(hint string) bool { return hint == "" })
 	if want := []string{"Enter open pane", "Space snippets", "Esc back", "Tab sessions"}; len(hints) < len(want) || !slices.Equal(hints[:len(want)], want) {

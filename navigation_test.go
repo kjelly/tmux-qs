@@ -867,7 +867,7 @@ func TestEscFromSubSourceRestoresSourceMetadata(t *testing.T) {
 		"alpha": {path: "/tmp/a/work"},
 		"beta":  {path: "/tmp/b/work"},
 	}
-	updated, _ := m.Update(itemsMsg{generation: m.loadGeneration, src: srcTmux, items: []string{"alpha", "beta"}, info: info, sourceTopology: "parent"})
+	updated, _ := m.Update(itemsMsg{generation: m.loadGeneration, src: srcPanes, items: []string{"alpha", "beta"}, info: info, sourceTopology: "parent"})
 	m = updated.(model)
 	m.annots["alpha"] = "main"
 	m.dirty["alpha"] = true
@@ -898,14 +898,14 @@ func TestEscFromSubSourceRestoresSourceMetadata(t *testing.T) {
 
 func TestEscFromSubSourceRestartsInterruptedParentLoad(t *testing.T) {
 	m := newNavTestModel(t, false)
-	updated, _ := m.reload(srcTmux)
+	updated, _ := m.reload(srcPanes)
 	m = updated.(model)
 	updated, _ = m.Update(tea.KeyMsg{Type: tea.KeyCtrlO})
 	m = updated.(model)
 	updated, cmd := m.Update(tea.KeyMsg{Type: tea.KeyEsc})
 	m = updated.(model)
 
-	if m.src != srcTmux || !m.loading || cmd == nil {
+	if m.src != srcPanes || !m.loading || cmd == nil {
 		t.Fatalf("src=%v loading=%v cmd=%v, want the parent load restarted", m.src, m.loading, cmd != nil)
 	}
 }
@@ -973,7 +973,7 @@ func TestEscFromSideSourceReturnsHomeBeforeQuitting(t *testing.T) {
 		return ok
 	}
 	for _, vim := range []bool{false, true} {
-		for _, src := range []sourceKind{srcTmux, srcPanes, srcWaiting, srcConfigs} {
+		for _, src := range []sourceKind{srcPanes, srcWaiting, srcConfigs} {
 			withCleanCacheEnv(t)
 			m := newModel()
 			m.width, m.height = 100, 24
@@ -1004,7 +1004,7 @@ func TestEscFromSideSourceReturnsHomeBeforeQuitting(t *testing.T) {
 	}
 	// A picker that started on another list exits from that list.
 	m = newModel()
-	m.src, m.homeSrc = srcTmux, srcTmux
+	m.src, m.homeSrc = srcPanes, srcPanes
 	if _, cmd := m.handleKey(tea.KeyMsg{Type: tea.KeyEsc}); !isQuit(cmd) {
 		t.Fatal("Esc on the list the picker started on should quit")
 	}

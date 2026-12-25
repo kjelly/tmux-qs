@@ -18,7 +18,7 @@ func TestLoadTmuxPanes_Ordering(t *testing.T) {
 
 	// Create two sessions: "alpha" first, then "zeta". Despite
 	// alphabetical ordering, alpha is created first so it should
-	// appear first in the output (matching the previous srcTmux
+	// appear first in the output (matching the previous srcPanes
 	// behavior of "list-sessions order").
 	if err := tmuxRun("new-session", "-d", "-s", "alpha", "-c", wd); err != nil {
 		t.Skipf("cannot create alpha: %v", err)
@@ -230,7 +230,7 @@ func TestLoadTmuxPanes_EnvelopeForPaneID(t *testing.T) {
 }
 
 // TestCtrlT_ChooseSelectsPane verifies that pressing Enter on a
-// srcTmux row populates result (session name) and resultPaneID
+// srcPanes row populates result (session name) and resultPaneID
 // (the specific pane).
 func TestCtrlT_ChooseSelectsPane(t *testing.T) {
 	withTestTmuxServer(t)
@@ -288,7 +288,7 @@ func TestCtrlT_ChooseSelectsPane(t *testing.T) {
 
 	// Simulate what choose() does: split, populate result/PaneID.
 	m := newModel()
-	m.src = srcTmux
+	m.src = srcPanes
 	m.items = items
 	m.filtered = nil
 	for i, r := range items {
@@ -386,13 +386,13 @@ func TestCtrlT_FuzzySessionNameBonus(t *testing.T) {
 		t.Skipf("expected at least 2 rows, got %d", len(items))
 	}
 
-	// Build a model in srcTmux mode with the rows, then refilter
+	// Build a model in srcPanes mode with the rows, then refilter
 	// with query "fuzzy". The row belonging to "fuzzy-a" or
 	// "fuzzy-b" must appear first (its session name matches → +50).
 	// The TempDir path won't itself contain "fuzzy", so the cwd of
 	// neither row adds bonus, but the session names do.
 	m := newModel()
-	m.src = srcTmux
+	m.src = srcPanes
 	m.items = items
 	m.input.SetValue("fuzzy")
 	m.refilter()

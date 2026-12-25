@@ -60,7 +60,7 @@ func (m model) headerButtons() []headerButton {
 	}
 	labels := []string{actionsButton}
 	switch m.src {
-	case srcDefault, srcAll, srcTmux, srcPanes, srcWaiting, srcWindows:
+	case srcDefault, srcAll, srcPanes, srcWaiting, srcWindows:
 		labels = []string{readOnlyButton, actionsButton}
 	}
 	x := 2
@@ -201,7 +201,7 @@ func (m model) keyHints() []string {
 	paneRows := false
 	enter := "Enter connect"
 	switch m.src {
-	case srcTmux, srcPanes, srcWaiting, srcWindows:
+	case srcPanes, srcWaiting, srcWindows:
 		paneRows, enter = true, "Enter open pane"
 	case srcFiles:
 		enter = "Enter open"
@@ -226,7 +226,7 @@ func (m model) keyHints() []string {
 	if len(m.returnStack) > 0 || !m.atHomeSource() {
 		hints = append(hints, "Esc back")
 	}
-	if m.src == srcTmux {
+	if m.src == srcPanes {
 		hints = append(hints, m.fixedHint("tab", "sessions"))
 	} else {
 		hints = append(hints, m.fixedHint("tab", "panes"))
@@ -351,7 +351,7 @@ func (m model) emptyListLines() []string {
 	create := ""
 	if m.mode == modeList {
 		switch m.src {
-		case srcDefault, srcAll, srcTmux, srcPanes, srcConfigs, srcZoxide, srcZoxideRoot, srcFind:
+		case srcDefault, srcAll, srcPanes, srcConfigs, srcZoxide, srcZoxideRoot, srcFind:
 			if key := m.shortcutForAction("new-session"); key != "" {
 				create = key + ": create workspace"
 			}
