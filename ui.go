@@ -300,9 +300,14 @@ type model struct {
 	themeWatch bool
 
 	// pane watcher state
-	selfPane paneKey        // tmux-qs popup's own pane (excluded from detection)
-	waiting  waitingInfo    // latest aggregation result
-	watchOpt WatchingConfig // watcher options resolved from config (re-injected on tick)
+	selfPane paneKey     // tmux-qs popup's own pane (excluded from detection)
+	waiting  waitingInfo // latest aggregation result
+	// waitingPrimed reports whether waiting holds a real baseline (a
+	// fresh cache snapshot or a completed watcher tick). Until then a
+	// tick only establishes the baseline: every already-waiting session
+	// would otherwise look "new" and notify each time the picker opens.
+	waitingPrimed bool
+	watchOpt      WatchingConfig // watcher options resolved from config (re-injected on tick)
 	// paneCaptures is the per-pane capture snapshot (tty mtime + buffer)
 	// from the last watcher tick, fed into the next watchCmd so it can
 	// (a) detect "stuck" panes (buffer unchanged across ticks) and
@@ -546,9 +551,9 @@ func newModel(opts ...bool) model {
 	// Seed waiting state from the cross-process cache so a quick
 	// reopen of the popup can surface the most recent waiting agents
 	// before the first watcher tick arrives.
-	w, _ := loadWaitingCache()
+	w, primed := loadWaitingCache()
 	if allServersMode {
-		w = waitingInfo{}
+		w, primed = waitingInfo{}, false
 	}
 	hist := loadInputHistory()
 	startup := startupTmuxContext()
@@ -563,6 +568,7 @@ func newModel(opts ...bool) model {
 		resolvedCfg:    cfg,
 		watchOpt:       cfg.toWatchingConfig().compilePatterns(),
 		waiting:        w,
+		waitingPrimed:  primed,
 		previewCache:   map[string]previewCacheEntry{},
 		previewGit:     newGitPreviewCache(),
 		sessionNotes:   loadSessionNotes(),

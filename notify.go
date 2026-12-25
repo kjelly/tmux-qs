@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"os"
+	"slices"
 	"strings"
 
 	tea "github.com/charmbracelet/bubbletea"
@@ -30,6 +31,24 @@ func notifyWaitingCmd(sessions []string) tea.Cmd {
 			`display notification "`+body+`" with title "`+summary+`"`)
 		return nil
 	}
+}
+
+// newlyWaitingSessions returns the sessions that are waiting in next but
+// were not in prev, sorted for a stable notification body. It returns nil
+// while primed is false: prev is then not a real baseline (the picker just
+// started without a fresh cache), so nothing can be said to have changed.
+func newlyWaitingSessions(prev, next waitingInfo, primed bool) []string {
+	if !primed {
+		return nil
+	}
+	var out []string
+	for name := range next.bySession {
+		if _, ok := prev.bySession[name]; !ok {
+			out = append(out, name)
+		}
+	}
+	slices.Sort(out)
+	return out
 }
 
 // sendTerminalNotification emits OSC escape sequences that modern

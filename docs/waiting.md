@@ -132,6 +132,10 @@ terminal 顯示在 row 下方，寬 terminal 顯示在右側預覽）：
 1. 終端 bell（`\a`）— 所有 terminal 都支援
 2. 嘗試 `notify-send`（Linux/Wayland）或 `osascript`（macOS）— 桌面通知
 
+picker 剛開啟時的第一個 tick 只建立比較基準、不會通知：開啟前就已在等待的
+session 已顯示在清單上，不算「新進入」。若 5 秒內重新開啟 picker，則沿用上次
+的快取作為基準。
+
 > 預設 `idle_shells = []`，所以 `nu` / `bash` / `nvim` 等常見 shell **不會**被
 > 自動偵測——避免「正在跑 build 的 shell 誤報」。若想讓閒置的 shell 也被通知，
 > 在 config 加入它們即可。

@@ -1,6 +1,8 @@
 package main
 
 import (
+	"errors"
+	"slices"
 	"strings"
 	"testing"
 
@@ -34,6 +36,7 @@ func TestNotifyWaitingCmdEmptyNoop(t *testing.T) {
 func TestWatchMsgNotifiesOnNewWaiting(t *testing.T) {
 	withCleanCacheEnv(t)
 	m := newModel()
+	m.waitingPrimed = true
 	// Pretend the previous tick already knew about session "old".
 	m.waiting.bySession = map[string][]procCount{
 		"old": {{name: "claude", count: 1, signal: "prompt"}},
@@ -68,6 +71,51 @@ func TestWatchMsgNoNotifyWhenStable(t *testing.T) {
 	m2 := updated.(model)
 	if m2.waiting.bySession["old"][0].count != 2 {
 		t.Errorf("old session count should be 2, got %d", m2.waiting.bySession["old"][0].count)
+	}
+}
+
+// TestNewlyWaitingSessionsNeedsBaseline: without a real baseline (picker
+// just opened, no fresh cache) already-waiting sessions are not "new".
+func TestNewlyWaitingSessionsNeedsBaseline(t *testing.T) {
+	waiting := func(names ...string) waitingInfo {
+		info := waitingInfo{bySession: map[string][]procCount{}}
+		for _, name := range names {
+			info.bySession[name] = []procCount{{name: "claude", count: 1, signal: "prompt"}}
+		}
+		return info
+	}
+	if got := newlyWaitingSessions(waitingInfo{}, waiting("b", "a"), false); got != nil {
+		t.Errorf("unprimed baseline should not report new sessions, got %v", got)
+	}
+	if got := newlyWaitingSessions(waiting("old"), waiting("old", "b", "a"), true); !slices.Equal(got, []string{"a", "b"}) {
+		t.Errorf("primed baseline should report sorted new sessions, got %v", got)
+	}
+	if got := newlyWaitingSessions(waiting("old"), waiting("old"), true); got != nil {
+		t.Errorf("stable waiting set should report nothing, got %v", got)
+	}
+}
+
+// TestFirstWatchTickPrimesBaseline: a freshly opened picker starts
+// unprimed, and the first watcher tick establishes the baseline so only
+// later transitions notify.
+func TestFirstWatchTickPrimesBaseline(t *testing.T) {
+	withCleanCacheEnv(t)
+	m := newModel()
+	if m.waitingPrimed {
+		t.Fatal("model without a fresh waiting cache should start unprimed")
+	}
+	updated, _ := m.Update(watchMsg{info: waitingInfo{
+		bySession: map[string][]procCount{"old": {{name: "claude", count: 1, signal: "prompt"}}},
+	}})
+	m = updated.(model)
+	if !m.waitingPrimed {
+		t.Fatal("first watcher tick should prime the waiting baseline")
+	}
+	// A failed tick must not count as a baseline.
+	m = newModel()
+	updated, _ = m.Update(watchMsg{err: errors.New("boom"), consecutiveErrs: 1})
+	if updated.(model).waitingPrimed {
+		t.Fatal("failed watcher tick should leave the baseline unprimed")
 	}
 }
 

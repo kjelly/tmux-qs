@@ -317,13 +317,8 @@ func (m model) handleWatchMsg(msg watchMsg) (tea.Model, tea.Cmd) {
 	// Detect transitions: any session that newly entered the
 	// "waiting" set since the last tick should trigger a
 	// notification (terminal bell + optional desktop notif).
-	var newSessions []string
-	prev := m.waiting.bySession
-	for name := range msg.info.bySession {
-		if _, ok := prev[name]; !ok {
-			newSessions = append(newSessions, name)
-		}
-	}
+	newSessions := newlyWaitingSessions(m.waiting, msg.info, m.waitingPrimed)
+	m.waitingPrimed = true
 	prevSelection, hasPrevSelection := m.selectedIdentity()
 	selected, _ := m.selected()
 	previousPreviewSignal := waitingPreviewSignal(m.waiting, selected, m.sessionPaths) + m.outputPreviewSignal(m.waiting, selected)
