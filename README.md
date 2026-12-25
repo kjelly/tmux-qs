@@ -730,8 +730,16 @@ Agent 事件在支援 generation 的 server 上會保存當時的輸出 generati
 |--------|------|
 | `dead` | 前景 process 已結束（`pane_dead=1` 且結束時間在最近 2 分鐘內） |
 | `prompt` | capture buffer（取最後 5 行）命中 agent prompt regex（`continue?` / `[Y/n]` / `human:` 等） |
-| `stuck` | buffer 跨兩個 tick 完全一樣 **且** 輸出安靜超過 30 秒（疑似停滯，不代表完成） |
-| `idle` | 原生輸出時間或 tty mtime 超過 `idle_threshold`（預設 30 秒）未更新 |
+| `stuck` | buffer 跨兩個 tick 完全一樣 **且** 閒置超過 30 秒（疑似停滯，不代表完成） |
+| `idle` | 閒置超過 `idle_threshold`（預設 30 秒） |
+
+閒置時間取兩者中較長的一個：距離最後一次輸出的時間（原生輸出時間或 tty mtime），
+以及擷取到的畫面文字維持不變的時間。Codex、agy 等 Agent 等待輸入時仍會定期重繪
+相同畫面，只看輸出時間永遠不會達到門檻；畫面文字有任何變動（計時器、進度文字）
+就會重新計時。各 pane 的畫面雜湊與起始時間存於
+`~/.cache/tmux-qs/screen-state.json`（不含畫面內容），重新開啟 picker 時若畫面
+相同就沿用先前的起始時間；畫面已改變的 pane 需在 picker 開啟期間維持不變達門檻
+才會列入。
 
 清單把 `prompt` 進一步顯示為 `approval needed` 或 `answer needed`，
 `stuck` 顯示為 `possibly stalled`，`idle` 顯示為 `quiet`；若畫面仍停在 Codex／
