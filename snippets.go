@@ -969,13 +969,9 @@ func buildSnippetChoices(target paneTarget, preview string, paneEvent agentEvent
 	return out, state
 }
 
-// sendTextToPane uses -l so a snippet that happens to resemble a tmux key
+// sendTextToPaneOn uses -l so a snippet that happens to resemble a tmux key
 // name (for example "Enter") is inserted as text. Submit is a separate,
 // explicit keypress so text-only snippets never execute accidentally.
-func sendTextToPane(target, text string, submit bool) error {
-	return sendTextToPaneOn(getTmuxServer(), target, text, submit)
-}
-
 func sendTextToPaneOn(server tmuxServerSpec, target, text string, submit bool) error {
 	if err := tmuxRunOn(server, "send-keys", "-l", "-t", target, text); err != nil {
 		return err

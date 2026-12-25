@@ -233,13 +233,6 @@ type watchMsg struct {
 // should drop this pane from any aggregation.
 type selfPaneMsg struct{ key paneKey }
 
-// paneDeadSupported reports whether the running tmux exposes pane_dead and
-// pane_dead_time format variables (tmux 1.7+).
-func paneDeadSupported() bool {
-	_, err := tmuxRunOut("list-panes", "-a", "-F", "#{pane_dead}")
-	return err == nil
-}
-
 // collectPanes gathers metadata for every pane on the server, plus a small
 // capture buffer for prompt-pattern matching. tmux 3.6 removed
 // pane_activity / pane_last_activity; pane-idle uses tmux 3.8 native output
@@ -767,10 +760,6 @@ func aggregateWaiting(states map[paneKey]paneState, self paneKey, opts WatchingC
 	return info
 }
 
-func appendCount(m map[string][]procCount, key, name string) {
-	appendCountWithSignal(m, key, name, "")
-}
-
 func appendCountWithSignal(m map[string][]procCount, key, name, signal string) {
 	list := m[key]
 	for i := range list {
@@ -864,24 +853,6 @@ func (w waitingInfo) panesFor(entry string) []waitingPane {
 	return out
 }
 
-// selfPaneCmd returns a tea.Cmd that resolves the current tmux-qs popup's
-// own pane id so it can be excluded from waiting detection.
-func selfPaneCmd() tea.Cmd {
-	return func() tea.Msg {
-		out, err := tmuxRunOut("display-message", "-p",
-			"#{session_name}\t#{window_id}\t#{pane_index}")
-		if err != nil || out == "" {
-			return selfPaneMsg{}
-		}
-		parts := strings.Split(out, "\t")
-		if len(parts) < 3 {
-			return selfPaneMsg{}
-		}
-		idx, _ := strconv.Atoi(parts[2])
-		return selfPaneMsg{key: paneKey{session: parts[0], window: parts[1], paneIndex: idx}}
-	}
-}
-
 func selfPaneValueCmd(key paneKey) tea.Cmd {
 	return func() tea.Msg { return selfPaneMsg{key: key} }
 }
@@ -889,7 +860,7 @@ func selfPaneValueCmd(key paneKey) tea.Cmd {
 // watchCmd returns a tea.Cmd that, on its tick, collects all pane state
 // and emits a watchMsg describing which sessions contain waiting processes.
 // self is forwarded into aggregation; pass zero value before the first
-// selfPaneCmd has resolved.
+// selfPaneMsg has arrived.
 //
 // prevCaptures is the per-pane capture snapshot (tty mtime + buffer) from
 // the PREVIOUS tick (nil on the first tick). It must come from the model

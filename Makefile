@@ -8,6 +8,7 @@ LDFLAGS    ?= -s -w -X main.version=$(VERSION)
 INSTALL    ?= $(HOME)/bin
 GO         ?= go
 GOFLAGS    ?=
+GOLANGCI   ?= golangci-lint
 
 .PHONY: all build install test test-verbose test-race test-coverage lint vet fmt fmt-check clean help
 
@@ -22,8 +23,8 @@ help:
 	@echo "  make test-verbose     - run unit tests with -v"
 	@echo "  make test-race        - run unit tests with -race (needs tmux server)"
 	@echo "  make test-coverage    - run tests + emit coverage report"
-	@echo "  make lint             - run go vet (cheap static checks)"
-	@echo "  make vet              - alias for lint"
+	@echo "  make lint             - run golangci-lint (config: .golangci.yml)"
+	@echo "  make vet              - run go vet (cheap static checks)"
 	@echo "  make fmt              - run gofmt -w on the source"
 	@echo "  make fmt-check        - check that the source is gofmt-clean (CI)"
 	@echo "  make clean            - remove build artifacts"
@@ -54,8 +55,12 @@ test-coverage:
 	$(GO) test $(GOFLAGS) -coverprofile=coverage.out -covermode=atomic ./...
 	$(GO) tool cover -func=coverage.out | tail -1
 
-## lint: Run go vet
-lint vet:
+## lint: Run golangci-lint (errcheck, govet, ineffassign, staticcheck, unused)
+lint:
+	$(GOLANGCI) run ./...
+
+## vet: Run go vet
+vet:
 	$(GO) vet ./...
 
 ## fmt: Run gofmt -w on all Go sources

@@ -93,7 +93,7 @@ func writeThemeOSC(tty, sequence string) error {
 	if err != nil {
 		return &os.PathError{Op: "open", Path: tty, Err: err}
 	}
-	defer unix.Close(fd)
+	defer func() { _ = unix.Close(fd) }()
 	if err := writeThemeBytes(fd, []byte(sequence), deadline); err != nil {
 		return &os.PathError{Op: "write", Path: tty, Err: err}
 	}
