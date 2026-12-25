@@ -867,7 +867,7 @@ func TestEscFromSubSourceRestoresSourceMetadata(t *testing.T) {
 		"alpha": {path: "/tmp/a/work"},
 		"beta":  {path: "/tmp/b/work"},
 	}
-	updated, _ := m.Update(itemsMsg{generation: m.loadGeneration, src: srcPanes, items: []string{"alpha", "beta"}, info: info, sourceTopology: "parent"})
+	updated, _ := m.Update(itemsMsg{generation: m.loadGeneration, src: srcConfigs, items: []string{"alpha", "beta"}, info: info, sourceTopology: "parent"})
 	m = updated.(model)
 	m.annots["alpha"] = "main"
 	m.dirty["alpha"] = true

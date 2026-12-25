@@ -78,7 +78,8 @@ func TestLoadTmuxPanes_Ordering(t *testing.T) {
 
 // TestLoadTmuxPanes_DisplayFormat verifies the display string shape
 // and the title-handling rules:
-//   - format: "session:win.pane [cmd] ~cwd" plus optional "「title」"
+//   - format: "session:win.pane [cmd]" plus optional "「title」"; the pane
+//     directory is not in the text (see panePathLabel)
 //   - title is empty → no "「」"
 //   - title == cmd → no "「」" (avoid redundancy)
 func TestLoadTmuxPanes_DisplayFormat(t *testing.T) {
@@ -325,23 +326,23 @@ func TestSessionNameBonusFor(t *testing.T) {
 		want    int
 	}{
 		{
-			rawItem: "work:1.0 [nu] ~/projects/work 「nu」\twork\t%0",
+			rawItem: "work:1.0 [nu] 「nu」\twork\t%0",
 			query:   "work",
 			want:    sessionNameBonus,
 		},
 		{
-			rawItem: "work:1.0 [nu] ~/projects/work 「nu」\twork\t%0",
+			rawItem: "work:1.0 [nu] 「nu」\twork\t%0",
 			query:   "xyzzz", // does not match anything → no bonus
 			want:    0,
 		},
 		{
-			rawItem: "blog:1.0 [bash] ~/blog\tblog\t%3",
+			rawItem: "blog:1.0 [bash] 「tmp」\tblog\t%3",
 			query:   "blog nu",
 			want:    sessionNameBonus, // first term hits
 		},
 		{
-			rawItem: "scratch:1.0 [nu] /tmp/scratch\tscratch\t%7",
-			query:   "tmp", // cwd matches, session name does not
+			rawItem: "scratch:1.0 [nu] 「tmp」\tscratch\t%7",
+			query:   "tmp", // title matches, session name does not
 			want:    0,
 		},
 		{
@@ -408,7 +409,7 @@ func TestCtrlT_FuzzySessionNameBonus(t *testing.T) {
 }
 
 // extractWinPane pulls "win.pane" from a display string like
-// "alpha:1.2 [nu] ~/foo". Returns the value up to the first space.
+// "alpha:1.2 [nu]". Returns the value up to the first space.
 func extractWinPane(t *testing.T, s string) string {
 	t.Helper()
 	colon := strings.Index(s, ":")

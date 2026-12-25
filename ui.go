@@ -938,6 +938,9 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.sessionInfo[name] = si
 		}
 		m.dupBasenames = findDuplicateBasenames(info)
+		if msg.src == srcPanes {
+			m.dupBasenames = paneDuplicateBasenames(m.items)
+		}
 		// For tmux sessions whose cwd basename collides with another
 		// session's, record an internal hint path so choose() and
 		// connect() can pick the exact one the user pointed at.

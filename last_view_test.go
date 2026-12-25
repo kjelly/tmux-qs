@@ -503,11 +503,11 @@ func TestLastViewEndToEnd_RestoresAcrossRestart(t *testing.T) {
 	// range. We also use a simple {session}\t{paneID} envelope
 	// format that matches loadTmuxPanes' actual output.
 	im.items = []string{
-		"work:1.0 [nu] ~/projects/work 「nu」\twork\t%0",
-		"work:1.1 [nu] ~/projects/workbench 「nu」\twork\t%1",
-		"work:2.0 [nvim] ~/projects/work/src 「src/init.nu」\twork\t%2",
-		"work:2.1 [bash] ~/projects/workstation 「bash」\twork\t%3",
-		"work:3.0 [claude] ~/projects/work 「Claude」\twork\t%4",
+		"work:1.0 [nu] 「nu」\twork\t%0",
+		"work:1.1 [nu] 「nu」\twork\t%1",
+		"work:2.0 [nvim] 「src/init.nu」\twork\t%2",
+		"work:2.1 [bash] 「bash」\twork\t%3",
+		"work:3.0 [claude] 「Claude」\twork\t%4",
 	}
 
 	// 5. Feed itemsMsg to the model. The Update handler used to

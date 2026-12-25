@@ -510,7 +510,7 @@ TUI 內有多個畫面模式，由 `uiMode` 控制：
 | 按鍵 | 來源 |
 |------|------|
 | `Ctrl-a` | All：與啟動時的 Sessions 相同的清單（tmux sessions + config + zoxide）；fuzzy 同時比對 entry 文字與 git branch（輸入 `main` 會命中所有 main branch 上的 entry） |
-| `Ctrl-e`／`Ctrl-t` | Panes 視圖：tmux 全部 session 內的 **每個 window / pane** 一行（顯示該 pane 的 cwd 與 term title），先依 session 最後活動時間、同一 session 內再依 win / pane index 排序；Enter 直接跳到該 pane |
+| `Ctrl-e`／`Ctrl-t` | Panes 視圖：tmux 全部 session 內的 **每個 window / pane** 一行（顯示該 pane 的指令與 term title），先依 session 最後活動時間、同一 session 內再依 win / pane index 排序；Enter 直接跳到該 pane |
 | `Tab` | 在預設 session mode 與 Panes 視圖間切換 |
 | `[`／`]` | 在畫面上的來源 tabs 間循環切換；`←`／`→` 不切換來源，保留給輸入框／目標程式 |
 | `Ctrl-g` | config 內定義的 `[[session]]` |
@@ -1005,8 +1005,12 @@ $XDG_CONFIG_HOME/tmux-qs/pinned.txt
 `tmux` 與 `panes` 兩個 keymap action 都開啟此視圖），每行格式：
 
 ```
-session:window.pane [cmd] ~/path 「title」
+session:window.pane [cmd] 「title」
 ```
+
+目錄的顯示規則與 Sessions 清單相同：pane 的工作目錄不放在列文字裡，只有清單中不同路徑的
+資料夾同名、且 session 名稱與資料夾名稱不同時，才在該列標示 `上層/資料夾`（例如 `personal/foo`）；
+`show_path_when_duplicate = false` 會關閉這個標示。完整路徑顯示在寬畫面右側的 `Path:`。
 
 並在內部以 tab 分隔攜帶 session name 與 paneID，Enter 後會直接 `select-pane`
 跳到該 pane。

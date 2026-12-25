@@ -664,11 +664,12 @@ func isBinaryFile(path string) bool {
 //
 // The display format is:
 //
-//	session:win.pane [cmd] ~cwd 「title」
+//	session:win.pane [cmd] 「title」
 //
 // where:
-//   - ~cwd is the pane's working directory (NOT the session's cwd),
-//     with the user's $HOME prefix shortened to "~".
+//   - the pane's working directory is not part of the text. Like session
+//     rows, a pane row gets a short path label only when its directory name
+//     is ambiguous (see panePathLabel); the full path is in the preview.
 //   - "title" is `#{pane_title}` (set by shells/editors/agents via
 //     OSC 0/2; falls back to foreground command when unset). If
 //     title is empty or identical to cmd, the entire "「」" segment
@@ -727,7 +728,6 @@ func loadTmuxPanes() ([]string, error) {
 	}
 
 	// 3. Emit in sessionOrder; within each session, sort by (win, pane).
-	home, _ := os.UserHomeDir()
 	var out []string
 	for _, s := range sessionNames {
 		if isEinkSessionName(s) {
@@ -747,11 +747,7 @@ func loadTmuxPanes() ([]string, error) {
 			return rows[i].paneIdx < rows[j].paneIdx
 		})
 		for _, r := range rows {
-			dirStr := r.dir
-			if home != "" && strings.HasPrefix(dirStr, home) {
-				dirStr = "~" + strings.TrimPrefix(dirStr, home)
-			}
-			head := fmt.Sprintf("%s:%d.%d [%s] %s", r.session, r.winIdx, r.paneIdx, r.cmd, dirStr)
+			head := fmt.Sprintf("%s:%d.%d [%s]", r.session, r.winIdx, r.paneIdx, r.cmd)
 			display := head
 			if r.title != "" && r.title != r.cmd {
 				display = head + " 「" + r.title + "」"

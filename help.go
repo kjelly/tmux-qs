@@ -92,7 +92,7 @@ var helpCategories = []helpCategory{
 	helpSessions: {"Sessions", []helpEntry{
 		{label: "Sessions / All", text: "running sessions + Config + zoxide directories; both tabs show the same list\ncurrent workspace last until you search; search also matches git branch\nrunning sessions only: {panes}; Config only: {configs}; zoxide only: {zoxide}"},
 		{keys: "all", text: "All: same list as Sessions, the startup view"},
-		{keys: "panes", text: "Panes: every pane of running sessions (cwd + title)"},
+		{keys: "panes", text: "Panes: every pane of running sessions (command + title)\ndirectory label follows the session rule: only for same-named folders"},
 		{keys: "tmux", text: "same Panes list (kept as an alias)"},
 		{keys: "windows", text: "list windows of selected session and jump"},
 		{keys: "configs", text: "user-defined sessions (config.toml)"},
