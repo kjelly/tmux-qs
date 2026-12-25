@@ -196,7 +196,7 @@ func waitNoticeMessage(notices []waitNotice) (string, string) {
 }
 
 func sendDesktopNotification(summary, body string) {
-	_ = run("notify-send", "-a", "tmux-qs", summary, body)
+	_ = run("notify-send", "-a", "tmux-qs", "--", summary, body)
 	quote := strings.NewReplacer(`\`, `\\`, `"`, `\"`).Replace
 	_ = run("osascript", "-e",
 		`display notification "`+quote(body)+`" with title "`+quote(summary)+`"`)
