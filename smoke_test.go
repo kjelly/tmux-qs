@@ -311,7 +311,9 @@ func writeTtyMtime(t *testing.T, path string, mtime time.Time) {
 	if err != nil {
 		t.Fatalf("create %s: %v", path, err)
 	}
-	f.Close()
+	if err := f.Close(); err != nil {
+		t.Fatalf("close %s: %v", path, err)
+	}
 	if err := os.Chtimes(path, mtime, mtime); err != nil {
 		t.Fatalf("chtimes %s: %v", path, err)
 	}

@@ -103,7 +103,7 @@ func openPTY(t *testing.T) (*os.File, string) {
 		uintptr(unsafe.Pointer(&unlock)),
 	)
 	if errno != 0 {
-		master.Close()
+		_ = master.Close()
 		t.Fatalf("unlock PTY slave: %v", errno)
 	}
 
@@ -116,7 +116,7 @@ func openPTY(t *testing.T) (*os.File, string) {
 		uintptr(unsafe.Pointer(&ptnum)),
 	)
 	if errno != 0 {
-		master.Close()
+		_ = master.Close()
 		t.Fatalf("get PTY number: %v", errno)
 	}
 	slavePath := fmt.Sprintf("/dev/pts/%d", ptnum)
@@ -158,7 +158,7 @@ func startPTY(t *testing.T, binary string, env []string, rows, cols uint16, args
 	// Open the slave PTY for stdin/stdout/stderr.
 	slave, err := os.OpenFile(slavePath, os.O_RDWR|unix.O_NOCTTY, 0)
 	if err != nil {
-		master.Close()
+		_ = master.Close()
 		t.Fatalf("open slave PTY %s: %v", slavePath, err)
 	}
 
@@ -169,13 +169,13 @@ func startPTY(t *testing.T, binary string, env []string, rows, cols uint16, args
 	setPTYSize(t, master, rows, cols)
 
 	if err := cmd.Start(); err != nil {
-		slave.Close()
-		master.Close()
+		_ = slave.Close()
+		_ = master.Close()
 		t.Fatalf("start process: %v", err)
 	}
 
 	// Close the slave FD in the parent — the child has its own copy.
-	slave.Close()
+	_ = slave.Close()
 
 	proc := &ptyProcess{
 		master: master,
@@ -535,8 +535,8 @@ func TestPTYVersionFlag(t *testing.T) {
 	proc := startPTY(t, binary, append(env, "TMUX=", "TMUX_QS_POPUP="), 30, 100, "--no-popup", "--socket="+filepath.Join(t.TempDir(), "tmux.sock"))
 	// We need to pass --version as an argument, but startPTY doesn't
 	// support args. Let's use exec.Command directly instead.
-	proc.cmd.Process.Kill()
-	proc.cmd.Wait()
+	_ = proc.cmd.Process.Kill()
+	_ = proc.cmd.Wait()
 
 	// Run with --version flag directly (no PTY needed).
 	cmd := exec.Command(binary, "--version")

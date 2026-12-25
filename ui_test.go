@@ -71,7 +71,9 @@ func TestInputPadIsDisabledInTightPopup(t *testing.T) {
 
 func TestInputPadNotInPopup(t *testing.T) {
 	// No popup env: must not pad.
-	os.Unsetenv(popupEnv)
+	if err := os.Unsetenv(popupEnv); err != nil {
+		t.Fatalf("unset %s: %v", popupEnv, err)
+	}
 	m := newModel()
 	m.items = []string{"a", "b"}
 	m.filtered = []int{0, 1}

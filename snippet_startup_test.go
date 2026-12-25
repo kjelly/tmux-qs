@@ -8,7 +8,7 @@ func TestStartCurrentSnippetPickerUsesCurrentSession(t *testing.T) {
 	if err := tmuxRun("new-session", "-d", "-s", session, "sleep", "30"); err != nil {
 		t.Skipf("cannot create test session: %v", err)
 	}
-	defer tmuxRun("kill-session", "-t", session)
+	defer tmuxRunQuiet("kill-session", "-t", session)
 
 	m := newModel(false, false, false, true)
 	m.currentSession = session
@@ -33,7 +33,7 @@ func TestInitialLoadOpensCurrentSnippetPicker(t *testing.T) {
 	if err := tmuxRun("new-session", "-d", "-s", session, "sleep", "30"); err != nil {
 		t.Skipf("cannot create test session: %v", err)
 	}
-	defer tmuxRun("kill-session", "-t", session)
+	defer tmuxRunQuiet("kill-session", "-t", session)
 
 	m := newModel(false, false, false, true)
 	m.currentSession = session
@@ -49,4 +49,11 @@ func TestInitialLoadOpensCurrentSnippetPicker(t *testing.T) {
 	if got.snippetTarget.session != session {
 		t.Fatalf("target session = %q, want %q", got.snippetTarget.session, session)
 	}
+}
+
+// tmuxRunQuiet is for deferred teardown: the session, pane or buffer may
+// already be gone when the test returns, so its error says nothing about the
+// test itself.
+func tmuxRunQuiet(args ...string) {
+	_ = tmuxRun(args...)
 }

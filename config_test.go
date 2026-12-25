@@ -42,28 +42,16 @@ func withCleanEnv(t *testing.T) {
 	// loadConfig memoizes; each test points the env at a different
 	// config file, so the memo must be dropped on entry and exit.
 	resetConfigCache()
-	prev := map[string]*string{
-		"TMUX_QS_CONFIG":  nil,
-		"XDG_CONFIG_HOME": nil,
-		"HOME":            nil,
-	}
-	for k := range prev {
-		if v, ok := os.LookupEnv(k); ok {
-			s := v
-			prev[k] = &s
+	for _, k := range []string{"TMUX_QS_CONFIG", "XDG_CONFIG_HOME", "HOME"} {
+		// t.Setenv registers the restore of the original value (or of its
+		// absence); the variable itself must be unset for the test.
+		t.Setenv(k, "")
+		if err := os.Unsetenv(k); err != nil {
+			t.Fatalf("unset %s: %v", k, err)
 		}
-		os.Unsetenv(k)
 	}
-	t.Cleanup(func() {
-		resetConfigCache()
-		for k, v := range prev {
-			if v == nil {
-				os.Unsetenv(k)
-			} else {
-				os.Setenv(k, *v)
-			}
-		}
-	})
+	// Registered last so it runs first, before the environment is restored.
+	t.Cleanup(resetConfigCache)
 }
 
 func TestLoadConfig_DefaultWhenAllMissing(t *testing.T) {
