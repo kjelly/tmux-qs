@@ -412,7 +412,7 @@ func (m model) renderEntry(idx int, isCursor bool) string {
 		return b.String()
 	}
 	rawItem := entry
-	if m.src == srcPanes || m.src == srcWindows || m.src == srcTmux || m.src == srcWaiting {
+	if m.src == srcWindows || m.src == srcPanes || m.src == srcWaiting {
 		rawItem = strings.SplitN(rawItem, "\t", 2)[0]
 	}
 	trimmed := strings.TrimSpace(rawItem)
@@ -471,6 +471,11 @@ func (m model) renderEntry(idx int, isCursor bool) string {
 		_, session := sessionServer(trimmed)
 		if session != base && m.dupBasenames[base] {
 			details = append(details, m.styles.dim.Render(shortDisambiguator(path)))
+		}
+	}
+	if m.src == srcPanes && showPathWhenDuplicate(m.cfg()) {
+		if label := panePathLabel(entry, m.dupBasenames); label != "" {
+			details = append(details, m.styles.dim.Render(label))
 		}
 	}
 	// Tags for entries that have them (config-defined, or auto-detected

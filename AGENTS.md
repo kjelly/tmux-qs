@@ -38,7 +38,7 @@
 - `?`：開啟說明頁，說明頁內按 `/` 搜尋；關閉後恢復原畫面。
 - `Alt-←`／`Alt-→`：在 session visit stack 中後退／前進。
 - `Alt-↑`／`Alt-↓`、`PgUp`／`PgDn`：捲動預覽面板。
-- 輸入框下方的 source tabs 可用滑鼠左鍵直接切換，並保留快捷鍵提示：`Sessions`、`All ^a`、`Waiting ^w`、`Tmux ^t`、`Panes ^e`、`Config ^g`、`Files ^f`、`Commands ^o`。
+- 輸入框下方的 source tabs 可用滑鼠左鍵直接切換，並保留快捷鍵提示：`Sessions`、`All ^a`、`Waiting ^w`、`Panes ^e`、`Config ^g`、`Files ^f`、`Commands ^o`。
 
 ## Agent 與 snippet 操作
 

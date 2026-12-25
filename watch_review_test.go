@@ -25,7 +25,7 @@ func TestWatchSourceSignaturesMatchDisplayedFields(t *testing.T) {
 			t.Fatal("transient command/cwd reloaded sessions")
 		}
 	}
-	for _, src := range []sourceKind{srcPanes, srcTmux} {
+	for _, src := range []sourceKind{srcPanes} {
 		if before[src] == after[src] {
 			t.Fatal("pane display change was missed")
 		}
@@ -47,7 +47,7 @@ func TestWatchOrdinaryLoadSeedsSourceBaseline(t *testing.T) {
 	resetConfigCache()
 	t.Cleanup(resetConfigCache)
 	m := newModel()
-	for _, src := range []sourceKind{srcDefault, srcTmux, srcPanes} {
+	for _, src := range []sourceKind{srcDefault, srcPanes} {
 		m.loadGeneration++
 		next, _ := m.Update(itemsMsg{src: src, generation: m.loadGeneration, items: []string{"alpha"}, sourceTopology: "stable"})
 		m = next.(model)
@@ -64,7 +64,7 @@ func TestWatchLoadBaselineMatchesNextCollection(t *testing.T) {
 	resetConfigCache()
 	t.Cleanup(resetConfigCache)
 	requireTmux38Capability(t, getTmuxCapabilities(getTmuxServer()).EventMonitors, "event monitors")
-	for _, src := range []sourceKind{srcDefault, srcTmux, srcPanes} {
+	for _, src := range []sourceKind{srcDefault, srcPanes} {
 		loaded, ok := loadCmd(src, 1, "", nil)().(itemsMsg)
 		if !ok || loaded.sourceTopology == "" {
 			t.Fatal("ordinary load omitted baseline")
@@ -198,7 +198,7 @@ func TestWatchRefreshPreservesPaneIdentityAndBoundsReloads(t *testing.T) {
 	resetConfigCache()
 	t.Cleanup(resetConfigCache)
 	m := newModel(false, false, false)
-	m.src, m.mode, m.loading = srcTmux, modeList, false
+	m.src, m.mode, m.loading = srcPanes, modeList, false
 	m.watchOpt.Poll = 5 * time.Second
 	old := "old title\twork\t%2\t/work"
 	other := "other\twork\t%1\t/work"
@@ -206,7 +206,7 @@ func TestWatchRefreshPreservesPaneIdentityAndBoundsReloads(t *testing.T) {
 	m.refilter()
 	m.restoreSelected(old)
 	updated := "new title\twork\t%2\t/work"
-	next, _ := m.Update(itemsMsg{src: srcTmux, generation: m.loadGeneration, items: []string{other, updated}, backgroundTopology: "new title"})
+	next, _ := m.Update(itemsMsg{src: srcPanes, generation: m.loadGeneration, items: []string{other, updated}, backgroundTopology: "new title"})
 	m = next.(model)
 	if selected, _ := m.selected(); selected != updated {
 		t.Fatalf("changed title moved selection: %q", selected)
@@ -215,7 +215,7 @@ func TestWatchRefreshPreservesPaneIdentityAndBoundsReloads(t *testing.T) {
 	if chosen.(model).result != "work" || chosen.(model).resultPaneID != "%2" {
 		t.Fatal("Enter targeted another pane")
 	}
-	next, _ = m.Update(watchMsg{info: waitingInfo{sourceTopologies: map[sourceKind]string{srcTmux: "another title"}}})
+	next, _ = m.Update(watchMsg{info: waitingInfo{sourceTopologies: map[sourceKind]string{srcPanes: "another title"}}})
 	if next.(model).watchSourceLoading {
 		t.Fatal("rapid title updates caused another reload before poll interval")
 	}

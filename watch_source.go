@@ -17,7 +17,7 @@ func topologyLines(lines []string) string {
 // or foreground commands. Pane sources include their displayed fields.
 func watchSourceTopologiesFromLines(lines []string) (map[sourceKind]string, string) {
 	sessions := map[string]sessionInfo{}
-	var panes, tmuxPanes []string
+	var tmuxPanes []string
 	server := ""
 	for _, line := range lines {
 		p := strings.Split(line, "\t")
@@ -39,7 +39,6 @@ func watchSourceTopologiesFromLines(lines []string) (map[sourceKind]string, stri
 			continue
 		}
 		row := strings.Join([]string{p[0], p[25], p[2], p[9], p[4], p[3]}, "\t")
-		panes = append(panes, row)
 		if !isEinkSessionName(p[0]) {
 			tmuxPanes = append(tmuxPanes, row+"\t"+p[10])
 		}
@@ -49,13 +48,13 @@ func watchSourceTopologiesFromLines(lines []string) (map[sourceKind]string, stri
 		rows = append(rows, fmt.Sprintf("%s\t%s\t%d\t%d", name, si.path, si.windows, si.panes))
 	}
 	sessionSignal := topologyLines(rows)
-	return map[sourceKind]string{srcDefault: sessionSignal, srcAll: sessionSignal, srcTmux: topologyLines(tmuxPanes), srcPanes: topologyLines(panes)}, server
+	return map[sourceKind]string{srcDefault: sessionSignal, srcAll: sessionSignal, srcPanes: topologyLines(tmuxPanes)}, server
 }
 
 // Capture the baseline before loading rows. A topology change during a load
 // can cause one correction, but cannot silently become the new baseline.
 func loadWatchSourceTopology(src sourceKind) string {
-	if src != srcDefault && src != srcAll && src != srcTmux && src != srcPanes {
+	if src != srcDefault && src != srcAll && src != srcPanes {
 		return ""
 	}
 	if loadConfig().toWatchingConfig().DisableEvents {

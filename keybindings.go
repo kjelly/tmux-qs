@@ -204,10 +204,10 @@ func dedupeSortedInts(a []int) []int {
 	return out
 }
 
-// sessionNameBonus returns an extra score boost for srcTmux rows
+// sessionNameBonus returns an extra score boost for srcPanes rows
 // whose session-name segment fuzzy-matches any term of the query.
 // Other sources are unaffected. The raw item is the full m.items[i]
-// entry, which for srcTmux has the form
+// entry, which for srcPanes has the form
 //
 //	display \t <session> \t <paneID>
 //
@@ -579,10 +579,10 @@ func (m model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			m.move(1)
 			return m, nil
 		}
-		if m.src == srcTmux {
+		if m.src == srcPanes {
 			return m.reload(srcDefault)
 		}
-		return m.reload(srcTmux)
+		return m.reload(srcPanes)
 
 	case "up", "ctrl+p", "shift+tab", "ctrl+k", "alt+p":
 		m.move(-1)
@@ -759,8 +759,10 @@ func (m model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 
 	case "ctrl+a":
 		return m.reload(srcAll)
-	case "ctrl+t":
-		return m.reload(srcTmux)
+	case "ctrl+t", "ctrl+e":
+		// "tmux" (Ctrl-t) and "panes" (Ctrl-e) were separate per-pane lists;
+		// both actions now open the single Panes source.
+		return m.reload(srcPanes)
 	case "ctrl+g":
 		return m.reload(srcConfigs)
 	case "ctrl+x":
@@ -774,8 +776,6 @@ func (m model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			return m.openRenameAction()
 		}
 		return m, nil
-	case "ctrl+e":
-		return m.reload(srcPanes)
 	case "ctrl+v":
 		// List the windows of the selected tmux session and jump to one.
 		if m.mode == modeList {

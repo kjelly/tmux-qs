@@ -139,6 +139,35 @@ func findDuplicateBasenames(info map[string]sessionInfo) map[string]bool {
 	return duplicates
 }
 
+// paneDuplicateBasenames is findDuplicateBasenames for Panes rows
+// (display \t session \t paneID \t cwd): directory names used by more than
+// one distinct pane directory.
+func paneDuplicateBasenames(items []string) map[string]bool {
+	info := make(map[string]sessionInfo, len(items))
+	for _, item := range items {
+		if f := strings.Split(item, "\t"); len(f) >= 4 {
+			info[f[3]] = sessionInfo{path: f[3]}
+		}
+	}
+	return findDuplicateBasenames(info)
+}
+
+// panePathLabel applies the session-row path rule to a Panes row: the
+// parent/directory label appears only when another directory in the list has
+// the same name and the session name does not already match it.
+func panePathLabel(item string, duplicates map[string]bool) string {
+	f := strings.Split(item, "\t")
+	if len(f) < 4 || f[3] == "" {
+		return ""
+	}
+	path := filepath.Clean(f[3])
+	base := filepath.Base(path)
+	if f[1] == base || !duplicates[base] {
+		return ""
+	}
+	return shortDisambiguator(path)
+}
+
 // entryDisplayName strips any "\t<path>" hint suffix from an entry
 // string. In the current picker the hint lives in a separate map
 // (model.entryHintPath) instead of being concatenated onto the

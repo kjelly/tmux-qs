@@ -18,7 +18,7 @@ func TestLoadTmuxPanes_Ordering(t *testing.T) {
 
 	// Create two sessions: "alpha" first, then "zeta". Despite
 	// alphabetical ordering, alpha is created first so it should
-	// appear first in the output (matching the previous srcTmux
+	// appear first in the output (matching the previous srcPanes
 	// behavior of "list-sessions order").
 	if err := tmuxRun("new-session", "-d", "-s", "alpha", "-c", wd); err != nil {
 		t.Skipf("cannot create alpha: %v", err)
@@ -78,7 +78,8 @@ func TestLoadTmuxPanes_Ordering(t *testing.T) {
 
 // TestLoadTmuxPanes_DisplayFormat verifies the display string shape
 // and the title-handling rules:
-//   - format: "session:win.pane [cmd] ~cwd" plus optional "「title」"
+//   - format: "session:win.pane [cmd]" plus optional "「title」"; the pane
+//     directory is not in the text (see panePathLabel)
 //   - title is empty → no "「」"
 //   - title == cmd → no "「」" (avoid redundancy)
 func TestLoadTmuxPanes_DisplayFormat(t *testing.T) {
@@ -230,7 +231,7 @@ func TestLoadTmuxPanes_EnvelopeForPaneID(t *testing.T) {
 }
 
 // TestCtrlT_ChooseSelectsPane verifies that pressing Enter on a
-// srcTmux row populates result (session name) and resultPaneID
+// srcPanes row populates result (session name) and resultPaneID
 // (the specific pane).
 func TestCtrlT_ChooseSelectsPane(t *testing.T) {
 	withTestTmuxServer(t)
@@ -288,7 +289,7 @@ func TestCtrlT_ChooseSelectsPane(t *testing.T) {
 
 	// Simulate what choose() does: split, populate result/PaneID.
 	m := newModel()
-	m.src = srcTmux
+	m.src = srcPanes
 	m.items = items
 	m.filtered = nil
 	for i, r := range items {
@@ -325,23 +326,23 @@ func TestSessionNameBonusFor(t *testing.T) {
 		want    int
 	}{
 		{
-			rawItem: "work:1.0 [nu] ~/projects/work 「nu」\twork\t%0",
+			rawItem: "work:1.0 [nu] 「nu」\twork\t%0",
 			query:   "work",
 			want:    sessionNameBonus,
 		},
 		{
-			rawItem: "work:1.0 [nu] ~/projects/work 「nu」\twork\t%0",
+			rawItem: "work:1.0 [nu] 「nu」\twork\t%0",
 			query:   "xyzzz", // does not match anything → no bonus
 			want:    0,
 		},
 		{
-			rawItem: "blog:1.0 [bash] ~/blog\tblog\t%3",
+			rawItem: "blog:1.0 [bash] 「tmp」\tblog\t%3",
 			query:   "blog nu",
 			want:    sessionNameBonus, // first term hits
 		},
 		{
-			rawItem: "scratch:1.0 [nu] /tmp/scratch\tscratch\t%7",
-			query:   "tmp", // cwd matches, session name does not
+			rawItem: "scratch:1.0 [nu] 「tmp」\tscratch\t%7",
+			query:   "tmp", // title matches, session name does not
 			want:    0,
 		},
 		{
@@ -386,13 +387,13 @@ func TestCtrlT_FuzzySessionNameBonus(t *testing.T) {
 		t.Skipf("expected at least 2 rows, got %d", len(items))
 	}
 
-	// Build a model in srcTmux mode with the rows, then refilter
+	// Build a model in srcPanes mode with the rows, then refilter
 	// with query "fuzzy". The row belonging to "fuzzy-a" or
 	// "fuzzy-b" must appear first (its session name matches → +50).
 	// The TempDir path won't itself contain "fuzzy", so the cwd of
 	// neither row adds bonus, but the session names do.
 	m := newModel()
-	m.src = srcTmux
+	m.src = srcPanes
 	m.items = items
 	m.input.SetValue("fuzzy")
 	m.refilter()
@@ -408,7 +409,7 @@ func TestCtrlT_FuzzySessionNameBonus(t *testing.T) {
 }
 
 // extractWinPane pulls "win.pane" from a display string like
-// "alpha:1.2 [nu] ~/foo". Returns the value up to the first space.
+// "alpha:1.2 [nu]". Returns the value up to the first space.
 func extractWinPane(t *testing.T, s string) string {
 	t.Helper()
 	colon := strings.Index(s, ":")

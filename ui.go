@@ -684,7 +684,7 @@ func (m model) Init() tea.Cmd {
 	//
 	// Load the source the model is currently set to — usually
 	// srcDefault for a fresh launch, but applyLastView may have
-	// restored a previous src (e.g. srcTmux) when the picker is
+	// restored a previous src (e.g. srcPanes) when the picker is
 	// reopened within lastViewTTL. We must read m.src, NOT
 	// hardcode srcDefault, otherwise the restored view is
 	// immediately clobbered by the itemsMsg handler's
@@ -938,6 +938,9 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.sessionInfo[name] = si
 		}
 		m.dupBasenames = findDuplicateBasenames(info)
+		if msg.src == srcPanes {
+			m.dupBasenames = paneDuplicateBasenames(m.items)
+		}
 		// For tmux sessions whose cwd basename collides with another
 		// session's, record an internal hint path so choose() and
 		// connect() can pick the exact one the user pointed at.
@@ -1151,7 +1154,7 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		next := watchCmd(m.selfPane, m.watchOpt, m.paneCaptures, nextWatchDelay(m.watchOpt, 0), 0, m.pinned, m.watchEvents)
 		var refreshSource tea.Cmd
 		sourceTopology := m.waiting.sourceTopologies[m.src]
-		if m.mode == modeList && !m.loading && !m.watchSourceLoading && !time.Now().Before(m.watchSourceRetryAfter) && sourceTopology != "" && sourceTopology != m.watchSourceTopology && (m.src == srcDefault || m.src == srcAll || m.src == srcTmux || m.src == srcPanes) {
+		if m.mode == modeList && !m.loading && !m.watchSourceLoading && !time.Now().Before(m.watchSourceRetryAfter) && sourceTopology != "" && sourceTopology != m.watchSourceTopology && (m.src == srcDefault || m.src == srcAll || m.src == srcPanes) {
 			m.loadGeneration++
 			m.watchSourceLoading = true
 			m.watchSourceGeneration = m.loadGeneration
@@ -1717,7 +1720,7 @@ func isSubSource(src sourceKind) bool {
 // paneRowSource reports whether a source's rows are
 // "label\tsession\tpane id\tdirectory".
 func paneRowSource(src sourceKind) bool {
-	return src == srcPanes || src == srcWindows || src == srcTmux || src == srcWaiting
+	return src == srcWindows || src == srcPanes || src == srcWaiting
 }
 
 func (m *model) enterSubSource(src sourceKind) (tea.Model, tea.Cmd) {
@@ -2045,7 +2048,7 @@ func windowsCmd(session string, server tmuxServerSpec, serverLabel string, gener
 func (m model) choose() (tea.Model, tea.Cmd) {
 	if m.mode == modeList {
 		switch m.src {
-		case srcDefault, srcAll, srcTmux, srcPanes, srcWindows, srcWaiting:
+		case srcDefault, srcAll, srcPanes, srcWindows, srcWaiting:
 			if paneID := strings.TrimSpace(m.input.Value()); paneIDRegex.MatchString(paneID) {
 				label := ""
 				if m.src == srcWindows {
@@ -2130,7 +2133,7 @@ func (m model) choose() (tea.Model, tea.Cmd) {
 		m.resultCommand = selected
 		return m, tea.Quit
 	}
-	if m.src == srcPanes || m.src == srcWindows || m.src == srcTmux || m.src == srcWaiting {
+	if m.src == srcWindows || m.src == srcPanes || m.src == srcWaiting {
 		parts := strings.Split(m.items[idx], "\t")
 		if len(parts) >= 3 {
 			m.result = parts[1]
@@ -2169,10 +2172,10 @@ func (m model) choose() (tea.Model, tea.Cmd) {
 	m.result = selected
 	// If there is a waiting pane for this session, save its paneID!
 	// Skip this lookup for sources whose rows already carry an exact
-	// paneID in their tab envelope (srcPanes, srcWindows, srcTmux):
+	// paneID in their tab envelope (srcWindows, srcPanes):
 	// those rows have a more precise target than "any waiting pane
 	// in this session" and shouldn't be hijacked.
-	if m.src != srcPanes && m.src != srcWindows && m.src != srcTmux && m.src != srcWaiting && m.src != srcLoopSessions && m.src != srcCleanup {
+	if m.src != srcWindows && m.src != srcPanes && m.src != srcWaiting && m.src != srcLoopSessions && m.src != srcCleanup {
 		for _, wp := range m.waiting.panes {
 			if wp.session == selected {
 				m.resultPaneID = wp.paneID
@@ -2348,7 +2351,7 @@ func (m *model) entryText(i int) string {
 		return m.branches[i].name
 	}
 	item := m.items[i]
-	if m.src == srcPanes || m.src == srcWindows || m.src == srcTmux || m.src == srcWaiting {
+	if m.src == srcWindows || m.src == srcPanes || m.src == srcWaiting {
 		return strings.SplitN(item, "\t", 2)[0]
 	}
 	return item
@@ -2373,7 +2376,7 @@ func (m *model) entryText(i int) string {
 // paint (driven by the existing annotMsg handler that calls
 // refilter) where branch matches start showing up.
 //
-// Non-all sources are unaffected: srcTmux, srcWindows, srcPanes
+// Non-all sources are unaffected: srcPanes, srcWindows
 // already embed the cmd in the item string and ignore the
 // annots map; srcZoxide / srcConfigs / srcFind don't carry
 // branch info, so there's nothing to extend.

@@ -59,13 +59,13 @@ func TestSourceSwitchFrameHasNoPaneFields(t *testing.T) {
 		do    func(*testing.T, model) (model, tea.Cmd)
 		want  sourceKind
 	}{
-		{"Tab from Tmux", srcTmux, issue49PaneRows, key(tab), srcDefault},
-		{"Tab from Sessions", srcDefault, sessions, key(tab), srcTmux},
-		{"ctrl+a from Tmux", srcTmux, issue49PaneRows, key(tea.KeyMsg{Type: tea.KeyCtrlA}), srcAll},
-		{"ctrl+t from Sessions", srcDefault, sessions, key(tea.KeyMsg{Type: tea.KeyCtrlT}), srcTmux},
+		{"Tab from Panes", srcPanes, issue49PaneRows, key(tab), srcDefault},
+		{"Tab from Sessions", srcDefault, sessions, key(tab), srcPanes},
+		{"ctrl+a from Panes", srcPanes, issue49PaneRows, key(tea.KeyMsg{Type: tea.KeyCtrlA}), srcAll},
+		{"ctrl+t from Sessions", srcDefault, sessions, key(tea.KeyMsg{Type: tea.KeyCtrlT}), srcPanes},
 		{"ctrl+e from Sessions", srcDefault, sessions, key(tea.KeyMsg{Type: tea.KeyCtrlE}), srcPanes},
-		{"click Sessions from Tmux", srcTmux, issue49PaneRows, func(t *testing.T, m model) (model, tea.Cmd) { return clickSourceTab(t, m, srcDefault) }, srcDefault},
-		{"click Tmux from Sessions", srcDefault, sessions, func(t *testing.T, m model) (model, tea.Cmd) { return clickSourceTab(t, m, srcTmux) }, srcTmux},
+		{"click Sessions from Panes", srcPanes, issue49PaneRows, func(t *testing.T, m model) (model, tea.Cmd) { return clickSourceTab(t, m, srcDefault) }, srcDefault},
+		{"click Panes from Sessions", srcDefault, sessions, func(t *testing.T, m model) (model, tea.Cmd) { return clickSourceTab(t, m, srcPanes) }, srcPanes},
 		{"click Config from Panes", srcPanes, issue49PaneRows, func(t *testing.T, m model) (model, tea.Cmd) { return clickSourceTab(t, m, srcConfigs) }, srcConfigs},
 	}
 	for _, size := range [][2]int{{60, 12}, {79, 30}, {100, 30}} {
@@ -88,7 +88,7 @@ func TestSourceSwitchFrameHasNoPaneFields(t *testing.T) {
 
 // Switching between two pane sources keeps the rows: both cut the fields off.
 func TestSourceSwitchKeepsRowsOfSameFormat(t *testing.T) {
-	m := loadedSourceModel(t, srcTmux, issue49PaneRows, 60, 12)
+	m := loadedSourceModel(t, srcPanes, issue49PaneRows, 60, 12)
 	next, _ := m.Update(tea.KeyMsg{Type: tea.KeyCtrlE})
 	m = next.(model)
 	if m.src != srcPanes || len(m.items) != len(issue49PaneRows) {

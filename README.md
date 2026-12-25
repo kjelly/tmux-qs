@@ -287,7 +287,7 @@ Usage: tmux-qs [options] [session-name | %pane-id]
 `tmux-qs %2789` 會直接切換到 pane `%2789` 所在的 session 和 window，並聚焦該 pane。
 從 tmux 外執行時則直接 attach 到該目標。Pane ID 只在所選的 tmux server 內有效，
 可透過 `--server` 或 `--socket` 指定 server。
-在 Sessions、All、Tmux、Panes、Waiting 或 window 清單，也可將 `%2789` 貼到輸入框後按 Enter 直接跳轉。
+在 Sessions、All、Panes、Waiting 或 window 清單，也可將 `%2789` 貼到輸入框後按 Enter 直接跳轉。
 
 無參數且在 tmux 外啟動時，程式會直接 attach 到最近活動的 tmux client 所使用的
 session；沒有 attached client 時才使用 `last-session` 記錄中仍存在的 session。
@@ -337,7 +337,7 @@ floating_modal = true # 可選，預設 false；需支援 new-pane -O (tmux 3.8+
 
 `--all-servers` 會掃描 `/tmp/tmux-<uid>/` 下的所有 socket（同時納入 `$TMPDIR`
 的對應目錄），合併所有有 session 的 server。`tmux-qs --all-servers` 內仍可以
-用 `Ctrl-t`、`Ctrl-x` 等快捷鍵切換來源，但只能連回「目前已 attach 的 server」
+用 `Ctrl-e`、`Ctrl-x` 等快捷鍵切換來源，但只能連回「目前已 attach 的 server」
 的 session 之外的 session（會在背景暫時切換 server 完成 connect 後還原）。
 
 預設行為：在 tmux 內執行時，會從 `$TMUX` 環境變數自動推導出對應的 server
@@ -405,7 +405,7 @@ TUI 內有多個畫面模式，由 `uiMode` 控制：
 | `modeSessionNote` | `Ctrl-l` 或 snippet 首項 | 編輯選定 session 的多行筆記 |
 
 加上 `--vim` 時，清單模式會啟用 vim 雙模態（`vimInsert` / `vimNormal`），由
-`Esc` 切換。預設關閉；此時在最外層按 `Esc` 會直接離開 TUI（最外層是啟動時的清單；以 tab 或快捷鍵切到 Tmux、Waiting 等其他來源後，`Esc` 先回到啟動清單，再按一次才離開），在子視圖或 modal 中則逐層返回並恢復上一層的來源、搜尋字串、篩選條件、選取身分、清單與預覽位置。
+`Esc` 切換。預設關閉；此時在最外層按 `Esc` 會直接離開 TUI（最外層是啟動時的清單；以 tab 或快捷鍵切到 Panes、Waiting 等其他來源後，`Esc` 先回到啟動清單，再按一次才離開），在子視圖或 modal 中則逐層返回並恢復上一層的來源、搜尋字串、篩選條件、選取身分、清單與預覽位置。
 
 ### Vim 子模式
 
@@ -510,8 +510,8 @@ TUI 內有多個畫面模式，由 `uiMode` 控制：
 | 按鍵 | 來源 |
 |------|------|
 | `Ctrl-a` | All：與啟動時的 Sessions 相同的清單（tmux sessions + config + zoxide）；fuzzy 同時比對 entry 文字與 git branch（輸入 `main` 會命中所有 main branch 上的 entry） |
-| `Ctrl-t` | tmux 全部 session 內的 **每個 window / pane** 一行（顯示該 pane 的 cwd 與 term title），先依 session 最後活動時間、同一 session 內再依 win / pane index 排序；Enter 直接跳到該 pane |
-| `Tab` | 在預設 session mode 與 `Ctrl-t` 的 window mode 間切換 |
+| `Ctrl-e`／`Ctrl-t` | Panes 視圖：tmux 全部 session 內的 **每個 window / pane** 一行（顯示該 pane 的指令與 term title），先依 session 最後活動時間、同一 session 內再依 win / pane index 排序；Enter 直接跳到該 pane |
+| `Tab` | 在預設 session mode 與 Panes 視圖間切換 |
 | `[`／`]` | 在畫面上的來源 tabs 間循環切換；`←`／`→` 不切換來源，保留給輸入框／目標程式 |
 | `Ctrl-g` | config 內定義的 `[[session]]` |
 | `Ctrl-x` | zoxide 全部目錄（`zoxide query --list`） |
@@ -520,7 +520,6 @@ TUI 內有多個畫面模式，由 `uiMode` 控制：
 | `Alt-f` | 列出當前 tmux session `cwd` 的子目錄（廣度優先，最多 30 個），選了之後在當前 session 開新 window，cwd 為選定路徑 |
 | `Ctrl-w` | 逐 pane 列出等待中的 agent，並顯示監控範圍或空白原因（取自 watcher 快照） |
 | `Alt-c` | 清理模式：路徑已不存在 / 7 天以上未活動的 sessions |
-| `Ctrl-e` | active panes 視圖：跨所有 session 列出所有 pane |
 | `Ctrl-h` | SSH 主機視圖：解析自 `~/.ssh/config` 的 `Host` 項目 |
 | `Ctrl-o` | Command Palette（管理指令） |
 
@@ -542,10 +541,10 @@ TUI 內有多個畫面模式，由 `uiMode` 控制：
 
 - 找工作區或目錄：直接使用啟動時的 Sessions，不需要再切到 All。
 - 從其他來源回到完整清單：按 `Ctrl-a`，或點選 `Sessions`／`All` 分頁。
-- 只看執行中的 session 用 `Ctrl-t`（每個 pane 一列），只看設定檔用 `Ctrl-g`，只看 zoxide 用 `Ctrl-x`。
+- 只看執行中的 session 用 `Ctrl-e`（Panes 視圖，每個 pane 一列），只看設定檔用 `Ctrl-g`，只看 zoxide 用 `Ctrl-x`。
 
 保留別名而不把 Sessions 縮成只有執行中 session，是因為啟動後直接開啟 config 與目錄是既有流程，
-而只看執行中 session 已有 Tmux 視圖。
+而只看執行中 session 已有 Panes 視圖。
 
 所有含 zoxide 的清單都只在同一個 session 的名稱等於目錄最後一段、且根路徑與完整目錄路徑相同時，才隱藏該目錄。
 例如，`tmux-ai-pr-160` 使用 `~/nfs/github/hufu2` 時仍會列出該目錄，直到有名為 `hufu2` 的 session 使用這個根路徑。
@@ -594,7 +593,7 @@ TUI 啟動時即自動開啟 `tea.WithMouseAllMotion()`，以便在沒有按鍵�
 - **左鍵點選**：直接點某個 row 跳 cursor；再點一次已選取的 row 等同 `Enter`（連線／開啟／執行），只靠滑鼠或手把右搖桿也能完成操作。Snippet、分支、tag 等選單以及 Cleanup／Loop Sessions 仍只選取，不會因點擊而送出
 - **游標停留提示**：游標移到可點選的目標（row、source tab、`[Read-only]`／`[Actions]`、snippet 分類與 Target、Actions 選單項目與確認按鈕、說明頁分類）時，該目標加上底線，按下前就知道會點到什麼。停留不會移動 cursor 或執行任何動作；電子紙顯示下關閉
 - **滾輪上 / 下**：cursor 上 / 下捲一列；寬畫面下游標停在右側預覽欄時，改為捲動預覽（每格 3 行），不移動 cursor
-- **source tabs 左鍵點選**：切換 `Sessions`、`All ^a`、`Waiting ^w`、`Tmux ^t`、`Panes ^e`、`Config ^g`、`Files ^f`、`Commands ^o`；tab 仍保留鍵盤快捷鍵提示（重新綁定後顯示第一個生效的按鍵），窄畫面會完整換行而非裁掉後段 tab；窄畫面省略各 tab 的 `[ ]`，只保留在目前的 tab 上，不靠顏色也能辨識
+- **source tabs 左鍵點選**：切換 `Sessions`、`All ^a`、`Waiting ^w`、`Panes ^e`、`Config ^g`、`Files ^f`、`Commands ^o`；tab 仍保留鍵盤快捷鍵提示（重新綁定後顯示第一個生效的按鍵），窄畫面會完整換行而非裁掉後段 tab；窄畫面省略各 tab 的 `[ ]`，只保留在目前的 tab 上，不靠顏色也能辨識
 - 寬畫面右側的預覽欄沒有清單列，點選預覽欄不會移動 cursor
 - 中鍵不處理（terminal 普遍把中鍵當 paste，避免衝突）
 
@@ -864,7 +863,7 @@ escape sequence（`ESC ] 52 ; c ; <base64-encoded-text> BEL`）直接寫到 term
 
 - **來源分頁列**：可點擊，並顯示各來源的快捷鍵；放不下時整個分頁換行。
 - **頁首列**：`[Read-only]` 只在可能列出執行中 session 的來源出現（Sessions、All、Waiting、
-  Tmux、Panes、Windows），`[Actions]` 在一般來源都可用。後面接目前工作區、Waiting 監看範圍，
+  Panes、Windows），`[Actions]` 在一般來源都可用。後面接目前工作區、Waiting 監看範圍，
   或沒有分頁的來源名稱；All 會另外註明 `same list as Sessions`。太長的名稱以 `…` 截斷。
 - **狀態列**：先顯示狀態，再顯示 `3/14 · 20 total`（游標在第 3 列、14 筆匹配、共 20 筆），
   最後是目前來源與模式可用的按鍵，手把送得出的 `Enter`／`Space`／`Esc`／`Tab` 排在最前面，窄畫面優先保留它們。提示不會只顯示一半，放不下的會省略；完整清單按 `?`。
@@ -1000,13 +999,18 @@ $XDG_CONFIG_HOME/tmux-qs/pinned.txt
 
 ---
 
-## Active Panes 視圖（`Ctrl-e`）
+## Panes 視圖（`Ctrl-e`／`Ctrl-t`）
 
-跨所有 session 列出所有 pane，每行格式：
+跨所有執行中的 session 列出所有 pane（原本分開的 `Tmux` 與 `Panes` 兩個視圖已合併；
+`tmux` 與 `panes` 兩個 keymap action 都開啟此視圖），每行格式：
 
 ```
-session:window.pane  [cmd]  ~/path
+session:window.pane [cmd] 「title」
 ```
+
+目錄的顯示規則與 Sessions 清單相同：pane 的工作目錄不放在列文字裡，只有清單中不同路徑的
+資料夾同名、且 session 名稱與資料夾名稱不同時，才在該列標示 `上層/資料夾`（例如 `personal/foo`）；
+`show_path_when_duplicate = false` 會關閉這個標示。完整路徑顯示在寬畫面右側的 `Path:`。
 
 並在內部以 tab 分隔攜帶 session name 與 paneID，Enter 後會直接 `select-pane`
 跳到該 pane。

@@ -276,7 +276,7 @@ func TestActionsMenuAvailabilityBySource(t *testing.T) {
 	})
 
 	// Pane/tmux/waiting rows with envelope enable tmux actions.
-	for _, src := range []sourceKind{srcPanes, srcTmux, srcWaiting} {
+	for _, src := range []sourceKind{srcPanes, srcWaiting} {
 		t.Run("pane source "+sourceDisplayName(src), func(t *testing.T) {
 			m := newModel()
 			m.width, m.height = 100, 24

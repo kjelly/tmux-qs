@@ -13,7 +13,7 @@ func TestTabTogglesSessionAndWindowModes(t *testing.T) {
 
 	next, cmd := m.handleKey(tea.KeyMsg{Type: tea.KeyTab})
 	m = next.(model)
-	if m.src != srcTmux || !m.loading || cmd == nil {
+	if m.src != srcPanes || !m.loading || cmd == nil {
 		t.Fatalf("Tab from session mode = src=%v loading=%v cmd=%v; want window mode reload", m.src, m.loading, cmd)
 	}
 	if m.input.Value() != "" {

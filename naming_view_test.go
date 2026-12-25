@@ -65,3 +65,37 @@ func TestViewDoesNotDisambiguateWhenDisabled(t *testing.T) {
 		t.Errorf("show_path_when_duplicate = false should suppress path fragments; view:\n%s", view)
 	}
 }
+
+func TestPaneRowsFollowSessionPathRule(t *testing.T) {
+	items := []string{
+		"foo:1.0 [nu]\tfoo\t%1\t/tmp/work/foo",
+		"demo:1.0 [nu]\tdemo\t%2\t/tmp/personal/foo",
+		"demo:1.1 [nu]\tdemo\t%3\t/tmp/personal/bar",
+		"other:1.0 [nu]\tother\t%4\t/tmp/personal/bar",
+	}
+	dup := paneDuplicateBasenames(items)
+	want := []string{"", "personal/foo", "", ""}
+	for i, item := range items {
+		if got := panePathLabel(item, dup); got != want[i] {
+			t.Errorf("panePathLabel(%q) = %q, want %q", item, got, want[i])
+		}
+	}
+
+	m := newModel()
+	m.width = 120
+	m.src = srcPanes
+	m.items = items
+	m.dupBasenames = dup
+	show := true
+	m.resolvedCfg.Naming.ShowPathWhenDuplicate = &show
+	for i := range items {
+		row := m.renderEntry(i, false)
+		if strings.Contains(row, "/") != (want[i] != "") || !strings.Contains(row, want[i]) {
+			t.Errorf("row %q: want path label %q", row, want[i])
+		}
+	}
+	show = false
+	if row := m.renderEntry(1, false); strings.Contains(row, "/") {
+		t.Errorf("row %q: label shown with show_path_when_duplicate = false", row)
+	}
+}

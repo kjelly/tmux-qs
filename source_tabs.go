@@ -27,7 +27,6 @@ var sourceTabs = []sourceTab{
 	{label: "Sessions", src: srcDefault},
 	{label: "All", action: "all", src: srcAll},
 	{label: "Waiting", action: "waiting", src: srcWaiting},
-	{label: "Tmux", action: "tmux", src: srcTmux},
 	{label: "Panes", action: "panes", src: srcPanes},
 	{label: "Config", action: "configs", src: srcConfigs},
 	{label: "Files", action: "files", src: srcFiles},

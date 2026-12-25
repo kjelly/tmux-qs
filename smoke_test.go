@@ -11,7 +11,7 @@ import (
 // TestSmoke exercises the non-TUI plumbing against the real environment.
 // Run manually with: go test -run TestSmoke -v
 func TestSmoke(t *testing.T) {
-	for _, k := range []sourceKind{srcDefault, srcTmux, srcZoxide, srcFind} {
+	for _, k := range []sourceKind{srcDefault, srcPanes, srcZoxide, srcFind} {
 		items, err := loadSource(k)
 		if err != nil {
 			t.Logf("src=%d err=%v", k, err)

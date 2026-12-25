@@ -17,7 +17,7 @@ func TestSaveAndLoadLastViewRoundtrip(t *testing.T) {
 	withCleanCacheEnv(t)
 
 	src := newModel()
-	src.src = srcTmux
+	src.src = srcPanes
 	src.mode = modeList
 	src.input.SetValue("work")
 	src.cursor = 3
@@ -35,8 +35,8 @@ func TestSaveAndLoadLastViewRoundtrip(t *testing.T) {
 	if got.Version != lastViewVersion {
 		t.Errorf("version: got %d, want %d", got.Version, lastViewVersion)
 	}
-	if got.Src != int(srcTmux) {
-		t.Errorf("src: got %d, want %d", got.Src, int(srcTmux))
+	if got.Src != int(srcPanes) {
+		t.Errorf("src: got %d, want %d", got.Src, int(srcPanes))
 	}
 	if got.Mode != int(modeList) {
 		t.Errorf("mode: got %d, want %d", got.Mode, int(modeList))
@@ -72,7 +72,7 @@ func TestLoadLastViewExpiresAfterTTL(t *testing.T) {
 	withCleanCacheEnv(t)
 
 	src := newModel()
-	src.src = srcTmux
+	src.src = srcPanes
 	saveLastView(&src)
 
 	// Rewrite the file with a saved_at 61s in the past so we
@@ -156,7 +156,7 @@ func TestApplyLastView_NonListModeFallsBack(t *testing.T) {
 	lv := lastView{
 		Version:     lastViewVersion,
 		SavedAt:     time.Now(),
-		Src:         int(srcTmux),
+		Src:         int(srcPanes),
 		Mode:        int(modeBranch),
 		Input:       "q",
 		Cursor:      5,
@@ -175,8 +175,8 @@ func TestApplyLastView_NonListModeFallsBack(t *testing.T) {
 	}
 	// src, input, cursor should still be restored even when mode
 	// was non-list.
-	if m.src != srcTmux {
-		t.Errorf("src: got %v, want %v", m.src, srcTmux)
+	if m.src != srcPanes {
+		t.Errorf("src: got %v, want %v", m.src, srcPanes)
 	}
 	if m.input.Value() != "q" {
 		t.Errorf("input: got %q, want %q", m.input.Value(), "q")
@@ -217,15 +217,15 @@ func TestNewModelAppliesLastViewWhenRestoreEnabled(t *testing.T) {
 	withCleanCacheEnv(t)
 
 	src := newModel()
-	src.src = srcTmux
+	src.src = srcPanes
 	src.input.SetValue("restore-me")
 	src.cursor = 4
 	saveLastView(&src)
 
 	// restore=true: should pick up the cache.
 	m := newModel(false, true)
-	if m.src != srcTmux {
-		t.Errorf("restore=true: src = %v, want %v", m.src, srcTmux)
+	if m.src != srcPanes {
+		t.Errorf("restore=true: src = %v, want %v", m.src, srcPanes)
 	}
 	if m.input.Value() != "restore-me" {
 		t.Errorf("restore=true: input = %q, want %q", m.input.Value(), "restore-me")
@@ -236,8 +236,8 @@ func TestNewModelAppliesLastViewWhenRestoreEnabled(t *testing.T) {
 
 	// restore=false: should fall back to defaults.
 	m2 := newModel(false, false)
-	if m2.src == srcTmux {
-		t.Errorf("restore=false: src = %v, expected default (not %v)", m2.src, srcTmux)
+	if m2.src == srcPanes {
+		t.Errorf("restore=false: src = %v, expected default (not %v)", m2.src, srcPanes)
 	}
 	if m2.input.Value() != "" {
 		t.Errorf("restore=false: input should be empty, got %q", m2.input.Value())
@@ -266,7 +266,7 @@ func TestNewModelWithoutCache(t *testing.T) {
 }
 
 // TestApplyLastView_SrcTmuxPreserved is the positive case for the
-// srcKind filter: srcTmux (and any other loadable source) MUST
+// srcKind filter: srcPanes (and any other loadable source) MUST
 // round-trip through applyLastView unchanged, otherwise the
 // 60s-restore feature is broken for the most common case the
 // user cares about (Ctrl-t to switch to the per-pane view, then
@@ -276,13 +276,13 @@ func TestApplyLastView_SrcTmuxPreserved(t *testing.T) {
 	lv := lastView{
 		Version: lastViewVersion,
 		SavedAt: time.Now(),
-		Src:     int(srcTmux),
+		Src:     int(srcPanes),
 		Mode:    int(modeList),
 		Input:   "work",
 	}
 	applyLastView(&m, lv)
-	if m.src != srcTmux {
-		t.Errorf("applyLastView should preserve srcTmux, got %v", m.src)
+	if m.src != srcPanes {
+		t.Errorf("applyLastView should preserve srcPanes, got %v", m.src)
 	}
 	if m.input.Value() != "work" {
 		t.Errorf("applyLastView should restore input %q, got %q", "work", m.input.Value())
@@ -324,14 +324,14 @@ func TestApplyLastView_UnsafeSrcKindsFallBackToDefault(t *testing.T) {
 // TestInitUsesModelSrc is the regression test for the
 // "60s restore not preserving search state" bug. Before the fix,
 // Init() hardcoded loadCmd(srcDefault), so even when applyLastView
-// set m.src to the user's previous src (e.g. srcTmux), the very
+// set m.src to the user's previous src (e.g. srcPanes), the very
 // first itemsMsg from Init would overwrite m.src = srcDefault
 // and the user saw the default list with their saved filter
 // applied to the wrong items.
 //
 // We can't directly inspect what loadCmd(src) closes over (it's
 // a tea.Cmd value), but we can verify the invariant we care
-// about: after newModel(true) restores srcTmux, calling Init()
+// about: after newModel(true) restores srcPanes, calling Init()
 // must not silently change m.src. Init() returns a tea.Cmd, so
 // we drive the model through a no-op tea.WindowSizeMsg to give
 // Update a chance to run, and check m.src after.
@@ -346,14 +346,14 @@ func TestInitUsesModelSrc(t *testing.T) {
 	withCleanCacheEnv(t)
 
 	src := newModel()
-	src.src = srcTmux
+	src.src = srcPanes
 	src.input.SetValue("work")
 	src.cursor = 3
 	saveLastView(&src)
 
 	m := newModel(false, true)
-	if m.src != srcTmux {
-		t.Fatalf("precondition: restore should set m.src=srcTmux, got %v", m.src)
+	if m.src != srcPanes {
+		t.Fatalf("precondition: restore should set m.src=srcPanes, got %v", m.src)
 	}
 
 	// Call Init() — this is where the bug was. Before the fix,
@@ -365,13 +365,13 @@ func TestInitUsesModelSrc(t *testing.T) {
 	if cmd == nil {
 		t.Fatal("Init() should return a non-nil tea.Cmd")
 	}
-	// m.src must still be srcTmux — Init itself must not mutate
+	// m.src must still be srcPanes — Init itself must not mutate
 	// the model's src (it can't, since Init has a value
 	// receiver). The point of this assertion is to document the
 	// expectation, since the actual clobbering happens when
 	// itemsMsg fires in Update.
-	if m.src != srcTmux {
-		t.Errorf("after Init(), m.src = %v, want srcTmux", m.src)
+	if m.src != srcPanes {
+		t.Errorf("after Init(), m.src = %v, want srcPanes", m.src)
 	}
 }
 
@@ -386,7 +386,7 @@ func TestInitUsesModelSrc(t *testing.T) {
 // The real proof is the integration test below; this one
 // documents the fix at the unit level.
 func TestInitSrcMatchesModelSrc(t *testing.T) {
-	for _, src := range []sourceKind{srcDefault, srcTmux, srcConfigs, srcZoxide, srcPanes} {
+	for _, src := range []sourceKind{srcDefault, srcPanes, srcConfigs, srcZoxide} {
 		m := model{src: src}
 		_ = m.Init()
 		// Init returns a tea.Cmd; we don't invoke it (would
@@ -404,7 +404,7 @@ func TestInitSrcMatchesModelSrc(t *testing.T) {
 // TestLastViewEndToEnd_RestoresAcrossRestart exercises the full
 // restore lifecycle the user actually experiences:
 //
-//  1. Save: a model with src=srcTmux, input="work", cursor=3
+//  1. Save: a model with src=srcPanes, input="work", cursor=3
 //  2. Simulate a "process restart": build a fresh model with
 //     restore=true. Verify applyLastView has set src, input, cursor.
 //  3. Run the model's Init() to get the start-up cmd batch.
@@ -424,18 +424,18 @@ func TestInitSrcMatchesModelSrc(t *testing.T) {
 func TestLastViewEndToEnd_RestoresAcrossRestart(t *testing.T) {
 	withCleanCacheEnv(t)
 
-	// 1. Save: a state that looks like "user was in srcTmux
+	// 1. Save: a state that looks like "user was in srcPanes
 	// with filter 'work', cursor on row 3".
 	src := newModel()
-	src.src = srcTmux
+	src.src = srcPanes
 	src.input.SetValue("work")
 	src.cursor = 3
 	saveLastView(&src)
 
 	// 2. Simulate restart: fresh model with restore=true.
 	m := newModel(false, true)
-	if m.src != srcTmux {
-		t.Fatalf("step 2: src not restored, got %v, want %v", m.src, srcTmux)
+	if m.src != srcPanes {
+		t.Fatalf("step 2: src not restored, got %v, want %v", m.src, srcPanes)
 	}
 	if m.input.Value() != "work" {
 		t.Fatalf("step 2: input not restored, got %q, want %q", m.input.Value(), "work")
@@ -484,7 +484,7 @@ func TestLastViewEndToEnd_RestoresAcrossRestart(t *testing.T) {
 			// called loadCmd(m.src). Synthesize an itemsMsg
 			// with the correct src so the rest of the test can
 			// verify state restoration.
-			im = itemsMsg{src: srcTmux, items: nil, info: map[string]sessionInfo{}}
+			im = itemsMsg{src: srcPanes, items: nil, info: map[string]sessionInfo{}}
 			found = true
 		}
 		if found {
@@ -494,8 +494,8 @@ func TestLastViewEndToEnd_RestoresAcrossRestart(t *testing.T) {
 	if !found {
 		t.Fatal("step 4: no itemsMsg or load error in Init() batch — Init did not call loadCmd(m.src)")
 	}
-	if im.src != srcTmux {
-		t.Fatalf("step 4: itemsMsg.src = %v, want srcTmux (Init should have used the restored src)", im.src)
+	if im.src != srcPanes {
+		t.Fatalf("step 4: itemsMsg.src = %v, want srcPanes (Init should have used the restored src)", im.src)
 	}
 	// Synthesize items that all match the saved filter "work"
 	// so we can verify the cursor survives the resulting
@@ -503,11 +503,11 @@ func TestLastViewEndToEnd_RestoresAcrossRestart(t *testing.T) {
 	// range. We also use a simple {session}\t{paneID} envelope
 	// format that matches loadTmuxPanes' actual output.
 	im.items = []string{
-		"work:1.0 [nu] ~/projects/work 「nu」\twork\t%0",
-		"work:1.1 [nu] ~/projects/workbench 「nu」\twork\t%1",
-		"work:2.0 [nvim] ~/projects/work/src 「src/init.nu」\twork\t%2",
-		"work:2.1 [bash] ~/projects/workstation 「bash」\twork\t%3",
-		"work:3.0 [claude] ~/projects/work 「Claude」\twork\t%4",
+		"work:1.0 [nu] 「nu」\twork\t%0",
+		"work:1.1 [nu] 「nu」\twork\t%1",
+		"work:2.0 [nvim] 「src/init.nu」\twork\t%2",
+		"work:2.1 [bash] 「bash」\twork\t%3",
+		"work:3.0 [claude] 「Claude」\twork\t%4",
 	}
 
 	// 5. Feed itemsMsg to the model. The Update handler used to
@@ -519,8 +519,8 @@ func TestLastViewEndToEnd_RestoresAcrossRestart(t *testing.T) {
 	if !ok {
 		t.Fatalf("step 5: Update should return a model, got %T", updated)
 	}
-	if m.src != srcTmux {
-		t.Errorf("step 6: after itemsMsg, m.src = %v, want srcTmux", m.src)
+	if m.src != srcPanes {
+		t.Errorf("step 6: after itemsMsg, m.src = %v, want srcPanes", m.src)
 	}
 	if m.input.Value() != "work" {
 		t.Errorf("step 6: after itemsMsg, m.input = %q, want %q — search state lost during Update", m.input.Value(), "work")

@@ -213,8 +213,6 @@ func sourceDisplayName(src sourceKind) string {
 		return "Sessions"
 	case srcAll:
 		return "All"
-	case srcTmux:
-		return "Tmux"
 	case srcConfigs:
 		return "Config"
 	case srcZoxide:
@@ -324,7 +322,7 @@ func (m model) isRunningTmuxSelection(entry string) bool {
 		_, prefixed := m.sessionPaths[key]
 		_, plain := m.sessionPaths[bare]
 		return prefixed || plain
-	case srcTmux, srcPanes, srcWaiting, srcWindows:
+	case srcPanes, srcWaiting, srcWindows:
 		return hasPaneEnvelope(entry)
 	default:
 		return false

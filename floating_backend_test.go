@@ -473,18 +473,7 @@ func TestInternalPaneSourceExclusion(t *testing.T) {
 	server := getTmuxServer()
 	_ = tmuxRunOn(server, "set-option", "-p", "-t", internalPaneID, "@tmux_qs", "1")
 
-	// 1. loadPanes
-	panes, err := loadPanes()
-	if err != nil {
-		t.Fatalf("loadPanes: %v", err)
-	}
-	for _, p := range panes {
-		if strings.Contains(p, internalPaneID) {
-			t.Fatalf("internal pane %s found in loadPanes: %s", internalPaneID, p)
-		}
-	}
-
-	// 2. loadTmuxPanes
+	// 1. loadTmuxPanes
 	tmuxPanes, err := loadTmuxPanes()
 	if err != nil {
 		t.Fatalf("loadTmuxPanes: %v", err)
@@ -495,7 +484,7 @@ func TestInternalPaneSourceExclusion(t *testing.T) {
 		}
 	}
 
-	// 3. windowsCmd
+	// 2. windowsCmd
 	cmd := windowsCmd(session, server, "", 1)
 	msg := cmd()
 	if wMsg, ok := msg.(windowsMsg); ok {
