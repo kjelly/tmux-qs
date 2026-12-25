@@ -65,6 +65,28 @@ func (s paneState) outputIdle(now time.Time) time.Duration {
 	return max(0, ttyIdle(s.tty, now))
 }
 
+// idle is how long the pane has shown the same text. Codex and agy redraw
+// an unchanged screen while they wait, so the time of the last write alone
+// would never reach the idle threshold.
+func (s paneState) idle(now time.Time) time.Duration {
+	idle := s.outputIdle(now)
+	if !s.contentSince.IsZero() {
+		idle = max(idle, now.Sub(s.contentSince))
+	}
+	return idle
+}
+
+// contentSinceAfter dates the captured text. The text cannot be newer than
+// the last write, and it is as old as the previous capture when that one
+// read the same text.
+func (s paneState) contentSinceAfter(previous paneCapture, now time.Time) time.Time {
+	since := now.Add(-s.outputIdle(now))
+	if previous.captureValid && previous.buf == s.buf && !previous.contentSince.IsZero() && previous.contentSince.Before(since) {
+		return previous.contentSince
+	}
+	return since
+}
+
 func (s paneState) previousCapture(previous paneCapture) paneCapture {
 	if previous.identity != s.output.identity() {
 		return paneCapture{}
@@ -86,6 +108,7 @@ func (s paneState) captureSnapshot() paneCapture {
 	return paneCapture{
 		buf: s.buf, identity: s.output.identity(),
 		output: s.capturedOutput, captureValid: s.captureValid,
+		contentSince: s.contentSince,
 	}
 }
 
