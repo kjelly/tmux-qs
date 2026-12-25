@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"fmt"
+	"log"
 	"os"
 	"path/filepath"
 	"strings"
@@ -56,8 +57,38 @@ func waitNoticeKey(server, paneID string) string {
 	return server + "\x00" + paneID
 }
 
+// notifyChannels is the set of ways a waiting notification may be
+// delivered, from the [waiting] notify list.
+type notifyChannels struct {
+	bell    bool // terminal bell
+	osc     bool // OSC 9 / 99 / 777 terminal notifications (picker only)
+	status  bool // tmux status-line message (agent-event hook only)
+	desktop bool // notify-send / osascript
+}
+
+func parseNotifyChannels(names []string) notifyChannels {
+	var c notifyChannels
+	for _, name := range names {
+		switch strings.ToLower(strings.TrimSpace(name)) {
+		case "bell":
+			c.bell = true
+		case "osc":
+			c.osc = true
+		case "status":
+			c.status = true
+		case "desktop":
+			c.desktop = true
+		default:
+			log.Printf("tmux-qs: unknown waiting notify channel %q (ignored)", name)
+		}
+	}
+	return c
+}
+
 // newlyWaitingPanes returns the panes in next that were not waiting in
-// prev, or whose state rank increased. It returns nil while primed is
+// prev, or whose state rank increased. Panes the user is looking at (the
+// active pane of an attached session's current window) are left out, the
+// same rule the agent-event hook applies. It returns nil while primed is
 // false: prev is then not a real baseline (the picker just started without
 // a fresh cache), so nothing can be said to have changed.
 func newlyWaitingPanes(prev, next waitingInfo, primed bool) []waitNotice {
@@ -76,6 +107,9 @@ func newlyWaitingPanes(prev, next waitingInfo, primed bool) []waitNotice {
 	}
 	var out []waitNotice
 	for _, p := range next.panes {
+		if p.viewed {
+			continue
+		}
 		if rank, ok := prevRank[p.session+"\x00"+id(p)]; ok && waitStateRank(p.state) <= rank {
 			continue
 		}
@@ -209,16 +243,25 @@ func sendDesktopNotification(summary, body string) {
 //
 // Failures are silent: a missing `notify-send` on a headless server is
 // normal, not an error.
-func notifyWaitingCmd(notices []waitNotice) tea.Cmd {
+func notifyWaitingCmd(notices []waitNotice, channels notifyChannels) tea.Cmd {
 	return func() tea.Msg {
+		if !channels.bell && !channels.osc && !channels.desktop {
+			return nil
+		}
 		notices = claimWaitNotices(notices, time.Now())
 		if len(notices) == 0 {
 			return nil
 		}
-		_, _ = os.Stdout.WriteString("\a")
 		summary, body := waitNoticeMessage(notices)
-		sendTerminalNotification(summary, body)
-		sendDesktopNotification(summary, body)
+		if channels.bell {
+			_, _ = os.Stdout.WriteString("\a")
+		}
+		if channels.osc {
+			sendTerminalNotification(summary, body)
+		}
+		if channels.desktop {
+			sendDesktopNotification(summary, body)
+		}
 		return nil
 	}
 }
@@ -264,11 +307,15 @@ var deliverHookNotice = sendHookNotification
 // notifyAgentEvent is best-effort: a notification problem must never fail
 // the agent's hook.
 func notifyAgentEvent(server tmuxServerSpec, pane string, event agentEvent, now time.Time) {
-	notice, ok := agentEventNotice(server, pane, event, loadConfig().toWatchingConfig(), loadPinned())
+	opts := loadConfig().toWatchingConfig()
+	if !opts.Notify.bell && !opts.Notify.status && !opts.Notify.desktop {
+		return
+	}
+	notice, ok := agentEventNotice(server, pane, event, opts, loadPinned())
 	if !ok || len(claimWaitNotices([]waitNotice{notice}, now)) == 0 {
 		return
 	}
-	deliverHookNotice(server, notice)
+	deliverHookNotice(server, notice, opts.Notify)
 }
 
 // sendHookNotification notifies from a hook process. Its stdout belongs
@@ -276,25 +323,35 @@ func notifyAgentEvent(server tmuxServerSpec, pane string, event agentEvent, now 
 // Each attached client instead gets a tmux status-line message and a bell
 // written to its terminal, which reaches the outer terminal without DCS
 // passthrough and works over SSH; a desktop notification is attempted too.
-func sendHookNotification(server tmuxServerSpec, notice waitNotice) {
+func sendHookNotification(server tmuxServerSpec, notice waitNotice, channels notifyChannels) {
 	summary, body := waitNoticeMessage([]waitNotice{notice})
 	line := summary
 	if body != "" && body != notice.label() {
 		line += " — " + body
 	}
-	clients, _ := tmuxRunOutOn(server, "list-clients", "-F", "#{client_tty}")
+	clients := ""
+	if channels.status || channels.bell {
+		clients, _ = tmuxRunOutOn(server, "list-clients", "-F", "#{client_tty}")
+	}
 	for tty := range strings.SplitSeq(clients, "\n") {
 		tty = strings.TrimSpace(tty)
 		if tty == "" {
 			continue
 		}
-		_ = tmuxRunOn(server, "display-message", "-l", "-d", "5000", "-c", tty, line)
+		if channels.status {
+			_ = tmuxRunOn(server, "display-message", "-l", "-d", "5000", "-c", tty, line)
+		}
+		if !channels.bell {
+			continue
+		}
 		if f, err := os.OpenFile(tty, os.O_WRONLY|syscall.O_NOCTTY|syscall.O_NONBLOCK, 0); err == nil {
 			_, _ = f.WriteString("\a")
 			_ = f.Close()
 		}
 	}
-	sendDesktopNotification(summary, body)
+	if channels.desktop {
+		sendDesktopNotification(summary, body)
+	}
 }
 
 // sendTerminalNotification emits OSC escape sequences that modern
@@ -302,26 +359,30 @@ func sendHookNotification(server tmuxServerSpec, notice waitNotice) {
 // variants are sent to maximize compatibility:
 //
 //	OSC 9   — iTerm2 native
-//	OSC 99  — kitty extension
-//	OSC 777 — WezTerm extension
+//	OSC 99  — kitty desktop-notification protocol (title, then body)
+//	OSC 777 — rxvt-unicode extension, also WezTerm, Ghostty, foot
 //
 // When running inside tmux ($TMUX is set), each sequence is wrapped
 // with tmux's DCS passthrough protocol so it reaches the outer
 // terminal.
 func sendTerminalNotification(title, msg string) {
-	osc9 := fmt.Sprintf("\x1b]9;%s: %s\x07", title, msg)
-	osc99 := fmt.Sprintf("\x1b]9;9;%s: %s\x07", title, msg)
-	osc777 := fmt.Sprintf("\x1b]777;notify;%s;%s\x07", title, msg)
-
-	if os.Getenv("TMUX") != "" {
-		osc9 = wrapTmuxPassthrough(osc9)
-		osc99 = wrapTmuxPassthrough(osc99)
-		osc777 = wrapTmuxPassthrough(osc777)
+	title, msg = notificationText(title), notificationText(msg)
+	sequences := []string{
+		fmt.Sprintf("\x1b]9;%s: %s\x07", title, msg),
+		// One notification in two chunks sharing an id: d=0 holds the
+		// title open until the body chunk (d=1) completes it.
+		fmt.Sprintf("\x1b]99;i=tmux-qs:d=0;%s\x1b\\", title),
+		fmt.Sprintf("\x1b]99;i=tmux-qs:d=1:p=body;%s\x1b\\", msg),
+		// OSC 777 separates title and body with ';'.
+		fmt.Sprintf("\x1b]777;notify;%s;%s\x07", strings.ReplaceAll(title, ";", ","), msg),
 	}
-
-	fmt.Print(osc9)
-	fmt.Print(osc99)
-	fmt.Print(osc777)
+	inTmux := os.Getenv("TMUX") != ""
+	for _, seq := range sequences {
+		if inTmux {
+			seq = wrapTmuxPassthrough(seq)
+		}
+		fmt.Print(seq)
+	}
 }
 
 // wrapTmuxPassthrough wraps an escape sequence for tmux's DCS

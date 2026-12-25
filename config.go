@@ -238,6 +238,10 @@ type WaitingConfig struct {
 	// to the user's working set. Set to false to restore the old
 	// "watch every session" behavior.
 	PinnedOnly *bool `toml:"pinned_only"`
+	// Notify lists the channels a waiting notification may use: "bell",
+	// "osc", "status" and "desktop" (see notifyChannels). Unset means
+	// all of them; an empty list turns notifications off.
+	Notify []string `toml:"notify"`
 }
 
 // LayoutConfig defines settings for workspace layout script execution.
@@ -297,6 +301,7 @@ var defaultConfig = Config{
 		ProgressStaleAfter: "5m",
 		FloatToTop:         true,
 		PinnedOnly:         &defaultPinnedOnly,
+		Notify:             []string{"bell", "osc", "status", "desktop"},
 	},
 	Clipboard: ClipboardConfig{
 		Source:   "tmux-buffer",
@@ -687,6 +692,9 @@ func mergeConfig(file, def Config) Config {
 	}
 	if out.Waiting.PinnedOnly == nil {
 		out.Waiting.PinnedOnly = def.Waiting.PinnedOnly
+	}
+	if out.Waiting.Notify == nil {
+		out.Waiting.Notify = def.Waiting.Notify
 	}
 	if out.Clipboard.Source == "" {
 		out.Clipboard.Source = def.Clipboard.Source

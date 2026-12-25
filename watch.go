@@ -47,7 +47,9 @@ type WatchingConfig struct {
 	// want to monitor agents across every session can flip this in
 	// the TOML config.
 	PinnedOnly bool
-	patterns   []*regexp.Regexp // compiled Prompts (set by compilePatterns)
+	// Notify is the set of channels a waiting notification may use.
+	Notify   notifyChannels
+	patterns []*regexp.Regexp // compiled Prompts (set by compilePatterns)
 }
 
 func (w WatchingConfig) compiledPrompts() []*regexp.Regexp {
@@ -90,6 +92,7 @@ type paneState struct {
 	internalMarker string
 	agentEvent     agentEvent
 	active         bool // active pane in the session's active window
+	viewed         bool // active, and a client is attached to the session
 	lastOutputTime int64
 	output         paneOutputStamp
 	capturedOutput paneOutputStamp
@@ -168,6 +171,7 @@ type waitingPane struct {
 	task         string
 	summary      string
 	question     string // what the agent asks; never written to the disk cache
+	viewed       bool   // the user is looking at it; never written to the disk cache
 	conversation string
 	ttyIdle      time.Duration
 }
@@ -419,6 +423,7 @@ func collectPanesFilteredWithRunner(server tmuxServerSpec, opts WatchingConfig, 
 			progressValid:  pbValid,
 			internalMarker: internalMarker,
 			active:         len(parts) > 15 && parts[14] == "1" && parts[15] == "1",
+			viewed:         len(parts) > 28 && parts[14] == "1" && parts[15] == "1" && parts[28] != "" && parts[28] != "0",
 			agentEvent:     agentEventFromOption(eventRaw),
 		}
 	}
@@ -738,6 +743,7 @@ func aggregateWaiting(states map[paneKey]paneState, self paneKey, opts WatchingC
 			task:         s.agentEvent.Task,
 			summary:      s.agentEvent.Summary,
 			question:     pendingQuestion(state, s.buf),
+			viewed:       s.viewed,
 			conversation: s.agentEvent.Conversation,
 			ttyIdle:      s.outputIdle(now),
 		})
@@ -1138,6 +1144,7 @@ func (c Config) toWatchingConfig() WatchingConfig {
 		Poll:               poll,
 		ProgressStaleAfter: staleAfter,
 		PinnedOnly:         pinnedOnly,
+		Notify:             parseNotifyChannels(w.Notify),
 	}
 }
 
@@ -1215,6 +1222,7 @@ func watchPaneMetadataFormat() string {
 		"#{history_generation}",
 		"#{pane_in_mode}",
 		"#{window_index}", "#{session_path}", "#{session_windows}",
+		"#{session_attached}",
 	}, "\t")
 
 }

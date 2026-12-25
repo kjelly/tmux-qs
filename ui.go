@@ -1174,7 +1174,7 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			refreshPreview = m.updatePreviewCmd()
 		}
 		if len(newPanes) > 0 {
-			return m, tea.Batch(next, refreshSource, refreshPreview, notifyWaitingCmd(newPanes))
+			return m, tea.Batch(next, refreshSource, refreshPreview, notifyWaitingCmd(newPanes, m.watchOpt.Notify))
 		}
 		return m, tea.Batch(next, refreshSource, refreshPreview)
 

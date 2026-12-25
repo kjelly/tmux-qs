@@ -795,7 +795,22 @@ terminal 顯示在 row 下方，寬 terminal 顯示在右側預覽）：
   `waiting.pinned_only` 啟用時，未 pin 的 session 也不會通知。
 - **picker 開啟期間**：某個 pane 新進入 waiting，或狀態變得更緊急（例如從
   `quiet` 變成 `approval needed`）時，送出終端 bell、OSC 通知與桌面通知。同一個
-  session 的第二個 pane 開始等待也會通知。
+  session 的第二個 pane 開始等待也會通知。你正在看的 pane 同樣不通知。
+
+通知管道由 `[waiting] notify` 決定，預設全部啟用；只列出想要的管道即可，
+空清單代表關閉通知：
+
+```toml
+[waiting]
+notify = ["status", "bell"]   # 預設 ["bell", "osc", "status", "desktop"]
+```
+
+| 管道 | 內容 | Agent hook | picker |
+| --- | --- | --- | --- |
+| `bell` | 終端 bell（`\a`） | ✓ | ✓ |
+| `status` | tmux 狀態列訊息 | ✓ | |
+| `osc` | 終端通知序列：OSC 9（iTerm2）、OSC 99（kitty）、OSC 777（WezTerm、Ghostty、foot）；在 tmux 內需要 `allow-passthrough` | | ✓ |
+| `desktop` | `notify-send`／`osascript` 桌面通知 | ✓ | ✓ |
 
 通知內容會標示 session、Agent 與狀態，例如
 `tmux-qs: work · claude approval needed`，並附上 Agent 的提問或最後回覆。

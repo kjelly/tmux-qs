@@ -34,6 +34,15 @@ prompt_regex = [
 idle_threshold = "30s"
 poll_interval  = "5s"
 
+# Channels a waiting notification may use. Default: all four.
+#   bell    - terminal bell
+#   status  - tmux status-line message (agent-event hook)
+#   osc     - OSC 9 / 99 / 777 terminal notifications (picker; needs
+#             allow-passthrough inside tmux)
+#   desktop - notify-send / osascript
+# Use an empty list to turn notifications off.
+# notify = ["bell", "osc", "status", "desktop"]
+
 # In the picker, both keys switch to the previous workspace and close it.
 # [keybindings]
 # toggle-close = ["alt+q", "ctrl+q"]
