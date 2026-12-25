@@ -345,7 +345,6 @@ func (m model) handleWatchMsg(msg watchMsg) (tea.Model, tea.Cmd) {
 			delete(m.previewCache, entry)
 		}
 	}
-	orderingChanged := waitingOrderingChanged(m.waiting, msg.info)
 	m.waiting = msg.info
 	m.paneCaptures = msg.captures
 	m.watchErrs = 0
@@ -363,14 +362,6 @@ func (m model) handleWatchMsg(msg watchMsg) (tea.Model, tea.Cmd) {
 			}
 			reordered = true
 		}
-	} else if m.mode == modeList && m.floatWaiting && orderingChanged && (m.src == srcDefault || m.src == srcAll) {
-		held := m.heldOrder()
-		m.refilter()
-		m.applyHeldOrder(held)
-		if hasPrevSelection {
-			m.restoreSelection(prevSelection)
-		}
-		reordered = true
 	}
 	next := watchCmd(m.selfPane, m.watchOpt, m.paneCaptures, nextWatchDelay(m.watchOpt, 0), 0, m.pinned, m.watchEvents)
 	var refreshSource tea.Cmd
@@ -709,7 +700,6 @@ func (m model) handleConfigReloadMsg(msg configReloadMsg) (tea.Model, tea.Cmd) {
 		m.resolvedCfg = msg.cfg
 		m.watchOpt = msg.cfg.toWatchingConfig().compilePatterns()
 		m.keymap = buildKeymap(msg.cfg)
-		m.floatWaiting = msg.cfg.Waiting.floatToTop()
 		// Pick up auto-save interval changes. If it was disabled and
 		// is now enabled, start the ticker; if disabled, the tick
 		// handler stops rescheduling on its own.

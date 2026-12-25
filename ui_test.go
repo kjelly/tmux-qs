@@ -464,7 +464,6 @@ func TestRefilterFuzzyTiePrefersShortestPathOverGit(t *testing.T) {
 	m := newModel()
 	m.currentSession = ""
 	m.currentPath = ""
-	m.floatWaiting = false
 	m.src = srcDefault
 	m.items = []string{"~/foo-very-long", "~/foo"}
 	m.sessionInfo = map[string]sessionInfo{}
@@ -480,42 +479,6 @@ func TestRefilterFuzzyTiePrefersShortestPathOverGit(t *testing.T) {
 	m.refilter()
 	if got := m.items[m.filtered[0]]; got != "~/foo" {
 		t.Errorf("expected shortest equal-score path first, got %q", got)
-	}
-}
-
-// TestFloatWaitingToTop verifies that, when float_to_top is enabled,
-// sessions with a waiting agent sort above non-waiting ones in the
-// default list (but below pinned entries).
-func TestFloatWaitingToTop(t *testing.T) {
-	m := newModel()
-	m.currentSession = ""
-	m.currentPath = ""
-	m.src = srcDefault
-	m.floatWaiting = true
-	m.items = []string{"calm", "busy", "fav"}
-	m.pinned = map[string]bool{"fav": true}
-	m.waiting = waitingInfo{bySession: map[string][]procCount{
-		"busy": {{name: "claude", count: 1}},
-	}}
-	m.refilter()
-	order := []string{
-		m.items[m.filtered[0]],
-		m.items[m.filtered[1]],
-		m.items[m.filtered[2]],
-	}
-	want := []string{"fav", "busy", "calm"}
-	for i := range want {
-		if order[i] != want[i] {
-			t.Fatalf("float ordering = %v, want %v", order, want)
-		}
-	}
-
-	// With floatWaiting off, the waiting session should not be promoted.
-	m.floatWaiting = false
-	m.refilter()
-	if m.items[m.filtered[0]] != "fav" || m.items[m.filtered[1]] != "calm" {
-		t.Errorf("without float, expected pinned then source order, got %q %q",
-			m.items[m.filtered[0]], m.items[m.filtered[1]])
 	}
 }
 
@@ -774,7 +737,6 @@ func TestRefilterEmptyQueryUsesRecencyTieBreak(t *testing.T) {
 	m := newModel()
 	m.currentSession = ""
 	m.currentPath = ""
-	m.floatWaiting = false
 	m.items = []string{"untouched", "old", "fresh"}
 	m.sessionInfo = map[string]sessionInfo{
 		"old":   {meta: sessionMeta{lastActive: time.Now().Add(-2 * time.Hour), hasLastAct: true}},
@@ -830,7 +792,6 @@ func TestRefilterRecencyUnknownSinksBelowKnown(t *testing.T) {
 	m := newModel()
 	m.currentSession = ""
 	m.currentPath = ""
-	m.floatWaiting = false
 	m.items = []string{"phantom", "alive"}
 	m.sessionInfo = map[string]sessionInfo{
 		"alive": {meta: sessionMeta{lastActive: time.Now().Add(-1 * time.Hour), hasLastAct: true}},
@@ -855,7 +816,6 @@ func TestRefilterEmptyQueryTmuxSessionsFirst(t *testing.T) {
 	m := newModel()
 	m.currentSession = ""
 	m.currentPath = ""
-	m.floatWaiting = false
 	m.src = srcDefault
 	// "alpha" is a tmux session, "old-path" is a directory. Both
 	// are in the normal tier (not pinned, not waiting, not current).
@@ -889,7 +849,6 @@ func TestRefilterEmptyQueryDirectoriesZoxideSorted(t *testing.T) {
 	m := newModel()
 	m.currentSession = ""
 	m.currentPath = ""
-	m.floatWaiting = false
 	m.src = srcDefault
 	// No tmux sessions — pure directory test.
 	m.items = []string{"~/low", "~/high", "~/no-zoxide"}
@@ -919,7 +878,6 @@ func TestRefilterCurrentSessionLastEvenAfterDirectories(t *testing.T) {
 	m := newModel()
 	m.currentSession = "alpha" // current tmux session
 	m.currentPath = ""
-	m.floatWaiting = false
 	m.src = srcDefault
 	m.items = []string{"alpha", "beta", "~/some-path"}
 	m.sessionInfo = map[string]sessionInfo{
@@ -955,7 +913,6 @@ func TestRefilterEmptyQueryDirectoryNoZoxideFallsBackToRecent(t *testing.T) {
 	m := newModel()
 	m.currentSession = ""
 	m.currentPath = ""
-	m.floatWaiting = false
 	m.src = srcDefault
 	nowT := time.Now()
 	m.items = []string{"~/touched", "~/cold"}
@@ -983,7 +940,6 @@ func TestRefilterDirectoryGitSubgroupWinsOverZoxide(t *testing.T) {
 	m := newModel()
 	m.currentSession = ""
 	m.currentPath = ""
-	m.floatWaiting = false
 	m.src = srcDefault
 	m.items = []string{"~/plain-proj", "~/git-repo"}
 	m.sessionInfo = map[string]sessionInfo{} // none — all directories
@@ -1016,7 +972,6 @@ func TestRefilterDirectoryGitSubgroupSortedByZoxide(t *testing.T) {
 	m := newModel()
 	m.currentSession = ""
 	m.currentPath = ""
-	m.floatWaiting = false
 	m.src = srcDefault
 	m.items = []string{"~/plain", "~/git-low", "~/git-high"}
 	m.sessionInfo = map[string]sessionInfo{}
@@ -1055,7 +1010,6 @@ func TestAnnotMsgTriggersRefilterForGitSubgroup(t *testing.T) {
 	m := newModel()
 	m.currentSession = ""
 	m.currentPath = ""
-	m.floatWaiting = false
 	m.src = srcDefault
 	m.items = []string{"~/plain", "~/git-repo"}
 	m.sessionInfo = map[string]sessionInfo{}

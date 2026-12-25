@@ -109,7 +109,7 @@ func TestMainLayoutFitsAndClicksMatchText(t *testing.T) {
 		for _, height := range []int{12, 30} {
 			m := newLayoutTestModel(t, width, height)
 			view := requireViewFits(t, m)
-			for _, want := range []string{"[Read-only] [Actions]  Current: 一個", "1/4 · 4 total", "⚠ 1 waiting", "Enter connect", "[current] 一"} {
+			for _, want := range []string{"[Read-only] [Actions]  Current: 一個", "1/4 · 4 total", "Enter connect", "[current] 一"} {
 				if !strings.Contains(view, want) {
 					t.Fatalf("%dx%d missing %q:\n%s", width, height, want, view)
 				}
@@ -141,7 +141,7 @@ func TestResizeToWideLoadsPreview(t *testing.T) {
 	}
 }
 
-func TestLongNamesKeepStateAndAge(t *testing.T) {
+func TestLongNamesKeepAgeWithoutWaitingState(t *testing.T) {
 	for _, width := range layoutWidths {
 		m := newLayoutTestModel(t, width, 12)
 		for _, idx := range m.filtered {
@@ -149,7 +149,7 @@ func TestLongNamesKeepStateAndAge(t *testing.T) {
 			if lipgloss.Width(row) != m.listWidth() || !strings.HasSuffix(row, " 3h") {
 				t.Fatalf("width %d: row = %q (%d columns)", width, row, lipgloss.Width(row))
 			}
-			if waiting := m.items[idx] == longCJKName; waiting != strings.Contains(row, "⚠ waiting") {
+			if strings.Contains(row, "waiting") {
 				t.Fatalf("width %d: waiting state in %q", width, row)
 			}
 		}

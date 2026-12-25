@@ -62,7 +62,7 @@ submit = true
 favorite = true
 ```
 
-等待中的 Agent 預設會在 session／all 清單中優先顯示（`waiting.float_to_top = true`）。等待偵測仍受 `waiting.pinned_only` 設定限制；需要監控所有 session 時明確設定 `pinned_only = false`。
+等待中的 Agent 只列在 Waiting 清單（`Ctrl-w`）；session／all 清單的列不標示等待狀態，也不因此改變排序。等待偵測仍受 `waiting.pinned_only` 設定限制；需要監控所有 session 時明確設定 `pinned_only = false`。
 
 ## 修改與驗證
 

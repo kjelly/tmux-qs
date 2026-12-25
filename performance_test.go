@@ -25,13 +25,8 @@ func TestWatchUnchangedMembershipKeepsListState(t *testing.T) {
 	path := expandPath(m.items[20])
 	next, _ = m.Update(watchMsg{info: waitingInfo{byPath: map[string][]procCount{path: {{name: "codex", count: 1}}}}})
 	m = next.(model)
-	if m.filtered[0] != 20 || m.pendingKill != "" {
-		t.Fatal("new waiting member did not reorder")
-	}
-	m.offset, m.pendingKill = 3, "second-confirmation"
-	next, _ = m.Update(watchMsg{info: waitingInfo{byPath: map[string][]procCount{path: {{name: "claude", count: 2}}}}})
-	if next.(model).offset != 3 || next.(model).pendingKill != "second-confirmation" {
-		t.Fatal("process detail changes needlessly reordered")
+	if m.filtered[0] == 20 || m.offset != 5 || m.pendingKill != "pending-confirmation" || m.cursor != 12 {
+		t.Fatal("new waiting member changed the session list")
 	}
 	// A modal retains its own items even when workspace waiting order changes.
 	m.mode, m.items, m.filtered = modeSnippetSelect, []string{"Continue"}, []int{0}
