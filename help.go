@@ -62,6 +62,7 @@ var helpCategories = []helpCategory{
 		{keys: "ctrl+up ctrl+down", text: "recall previous/next input-box history"},
 		{label: "Header row", text: "[Read-only] / [Actions] appear only where they apply; Current workspace"},
 		{label: "Status row", text: "state (✓ done, ⚠ warning, ✗ error, … loading), then row/matches · total, then the keys that work here, Enter / Space / Esc / Tab first; hints that do not fit are left out"},
+		{label: "Row order", text: "after your first key or mouse move, background updates keep rows in place; new rows are added at the end\ntyping a search, switching source or reloading sorts again"},
 		{label: "Empty list", text: "says how to clear the search or create a workspace; [Actions] still opens"},
 		{keys: "?", text: "open or close this help; closing restores the previous screen"},
 		{label: "In this help", text: "/ search · Tab, ←/→ or a click changes category · ↑↓, PgUp/PgDn, Home/End or wheel scroll · Esc clears the search, then closes"},
