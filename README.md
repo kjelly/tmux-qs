@@ -64,6 +64,9 @@ go build -ldflags "-X main.version=v1.2.3" -o tmux-qs .
 
 沒注入時 fallback 為 `dev`，所以 `tmux-qs --version` 對 local dev 也有意義。
 
+發行：推送 `v*` tag（例如 `git tag v0.1.0 && git push origin v0.1.0`）後，CI 會先跑完測試，
+再建置 linux／darwin 的 amd64／arm64 binary 與 `SHA256SUMS`，並建立 GitHub release。
+
 ### tmux 綁定
 
 建議在 `~/.tmux.conf` 加入：

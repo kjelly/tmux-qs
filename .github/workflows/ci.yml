@@ -3,6 +3,9 @@ name: CI
 on:
   push:
     branches: [main, master]
+    # The release job below only runs for v* tags; without this filter a
+    # pushed tag never starts the workflow at all.
+    tags: ["v*"]
   pull_request:
     branches: [main, master]
 
@@ -83,6 +86,10 @@ jobs:
     if: startsWith(github.ref, 'refs/tags/v')
     needs: test
     runs-on: ubuntu-latest
+    # Creating the GitHub release needs write access; the workflow default
+    # above is read-only.
+    permissions:
+      contents: write
     steps:
       - name: Check out the repository
         uses: actions/checkout@v4
