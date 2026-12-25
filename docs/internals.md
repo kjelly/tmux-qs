@@ -28,7 +28,8 @@ TUI 會在 XDG 目錄下維護多份小型 cache / state：
 | 檔案 | 內容 |
 |------|------|
 | `main.go` | CLI 解析、模式選擇（`--last` / `--back` / `--toggle`）、popup 啟動、TUI 進入 |
-| `ui.go` | Bubble Tea model、Update、訊息處理、列表 / 預覽 / 輸入框狀態 |
+| `ui.go` | Bubble Tea model、Update（依訊息型別分派）、列表 / 預覽 / 輸入框狀態 |
+| `update_handlers.go` | 各訊息型別的處理函式（`handle<訊息型別>`），由 Update 呼叫 |
 | `view.go` | View 渲染（list、preview、detail）、fuzzy match 高亮 |
 | `keybindings.go` | 全部按鍵 dispatch（含 vim normal 模式）、fuzzy 評分 |
 | `keymap.go` | `[keybindings]` 重綁：action→key 預設表、pressed→canonical 轉換 |
