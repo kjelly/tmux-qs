@@ -83,11 +83,17 @@ func runWithContext(ctx context.Context, name string, args ...string) ([]byte, e
 	if err := cmd.Start(); err != nil {
 		return nil, err
 	}
-	done := make(chan error, 1)
-	go func() { done <- cmd.Wait() }()
+	// waitErr is written before done is closed, so reading it after <-done
+	// is race-free.
+	var waitErr error
+	done := make(chan struct{})
+	go func() {
+		waitErr = cmd.Wait()
+		close(done)
+	}()
 	select {
-	case err := <-done:
-		return output.Bytes(), err
+	case <-done:
+		return output.Bytes(), waitErr
 	case <-ctx.Done():
 		if cmd.Process != nil {
 			if err := syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL); err != nil && !errors.Is(err, syscall.ESRCH) {
