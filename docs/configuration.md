@@ -248,6 +248,11 @@ toggle-close = ["alt+q", "ctrl+q"]  # picker 內兩個鍵都可切回上一個�
 設為 `true` 時，目前「有等待中 agent」的 session 會在預設 / 全部列表中自動
 排到釘選項目下方。無搜尋時目前工作區仍排最後。預設 `true`。
 
+## `[waiting] notify`
+
+等待通知可使用的管道，預設 `["bell", "status"]`；可另外加入 `osc`、`desktop`，
+空清單關閉通知。各管道的內容見 [waiting.md](waiting.md)。
+
 ## 設定檔解析失敗
 
 會印出警告並沿用預設值。範例檔只會在「完全找不到任何設定檔」時寫入，後續

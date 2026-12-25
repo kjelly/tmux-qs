@@ -15,7 +15,7 @@ func TestMain(m *testing.M) {
 	initFuzzy()
 	// Hook notifications reach real clients and the desktop; tests that
 	// care install their own recorder.
-	deliverHookNotice = func(tmuxServerSpec, waitNotice) {}
+	deliverHookNotice = func(tmuxServerSpec, waitNotice, notifyChannels) {}
 	os.Exit(m.Run())
 }
 

@@ -8,15 +8,17 @@ import (
 	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/pelletier/go-toml/v2"
 )
 
 // TestNotifyWaitingCmdBellsOnStdout verifies the bell is emitted
 // (terminal escape \a) when notifyWaitingCmd runs.
 func TestNotifyWaitingCmdBellsOnStdout(t *testing.T) {
 	withCleanCacheEnv(t)
+	t.Setenv("TMUX", "")
 	t.Setenv("PATH", t.TempDir()) // no real notify-send / osascript
 	out := captureStdout(t, func() {
-		_ = notifyWaitingCmd([]waitNotice{{key: "k", session: "work", agent: "claude", state: "approval needed"}})()
+		_ = notifyWaitingCmd([]waitNotice{{key: "k", session: "work", agent: "claude", state: "approval needed"}}, notifyChannels{bell: true, osc: true})()
 	})
 	if !strings.Contains(out, "\a") {
 		t.Errorf("expected bell \\a in stdout, got %q", out)
@@ -24,9 +26,17 @@ func TestNotifyWaitingCmdBellsOnStdout(t *testing.T) {
 	if !strings.Contains(out, "work · claude approval needed") {
 		t.Errorf("notification should name the pane and its state, got %q", out)
 	}
+	// kitty's OSC 99, not OSC 9;9 (which ConEmu and Windows Terminal read
+	// as "set working directory").
+	if !strings.Contains(out, "\x1b]99;i=tmux-qs:d=0;tmux-qs: work") || !strings.Contains(out, "\x1b]99;i=tmux-qs:d=1:p=body;") {
+		t.Errorf("expected a two-chunk OSC 99 notification, got %q", out)
+	}
+	if strings.Contains(out, "\x1b]9;9;") {
+		t.Errorf("OSC 9;9 must not be sent, got %q", out)
+	}
 	// The same pane and rank inside the cooldown is already claimed.
 	out = captureStdout(t, func() {
-		_ = notifyWaitingCmd([]waitNotice{{key: "k", session: "work", agent: "claude", state: "approval needed"}})()
+		_ = notifyWaitingCmd([]waitNotice{{key: "k", session: "work", agent: "claude", state: "approval needed"}}, notifyChannels{bell: true, osc: true})()
 	})
 	if out != "" {
 		t.Errorf("repeat inside the cooldown should stay silent, got %q", out)
@@ -37,7 +47,7 @@ func TestNotifyWaitingCmdBellsOnStdout(t *testing.T) {
 // output.
 func TestNotifyWaitingCmdEmptyNoop(t *testing.T) {
 	out := captureStdout(t, func() {
-		_ = notifyWaitingCmd(nil)()
+		_ = notifyWaitingCmd(nil, notifyChannels{bell: true, osc: true})()
 	})
 	if strings.Contains(out, "\a") {
 		t.Errorf("empty session list should not bell, got %q", out)
@@ -120,6 +130,43 @@ func TestNewlyWaitingPanesNeedsBaseline(t *testing.T) {
 	if got := newlyWaitingPanes(prev, prev, true); got != nil {
 		t.Errorf("stable waiting set should report nothing, got %v", got)
 	}
+	// A pane the user is looking at does not notify.
+	viewed := pane("%4", "approval needed")
+	viewed.viewed = true
+	if got := newlyWaitingPanes(prev, waiting(viewed), true); got != nil {
+		t.Errorf("viewed pane should not notify, got %v", got)
+	}
+}
+
+// TestNotifyChannelsFromConfig: the [waiting] notify list selects the
+// channels; unset means bell and status, and an empty list turns them off.
+func TestNotifyChannelsFromConfig(t *testing.T) {
+	channels := func(src string) notifyChannels {
+		t.Helper()
+		var file Config
+		if err := toml.Unmarshal([]byte(src), &file); err != nil {
+			t.Fatal(err)
+		}
+		return mergeConfig(file, defaultConfig).toWatchingConfig().Notify
+	}
+	if got, want := channels(""), (notifyChannels{bell: true, status: true}); got != want {
+		t.Errorf("default channels = %+v, want %+v", got, want)
+	}
+	if got, want := channels("[waiting]\nnotify = [\"status\", \"Desktop\", \"pager\"]\n"), (notifyChannels{status: true, desktop: true}); got != want {
+		t.Errorf("selected channels = %+v, want %+v", got, want)
+	}
+	if got := channels("[waiting]\nnotify = []\n"); got != (notifyChannels{}) {
+		t.Errorf("empty list should disable notifications, got %+v", got)
+	}
+	// With every picker channel off nothing is written or claimed.
+	withCleanCacheEnv(t)
+	notice := []waitNotice{{key: "k", session: "work", agent: "claude", state: "approval needed"}}
+	if out := captureStdout(t, func() { _ = notifyWaitingCmd(notice, notifyChannels{status: true})() }); out != "" {
+		t.Errorf("picker with only the status channel should stay silent, got %q", out)
+	}
+	if out := captureStdout(t, func() { _ = notifyWaitingCmd(notice, notifyChannels{bell: true})() }); out != "\a" {
+		t.Errorf("bell-only channel should write just a bell, got %q", out)
+	}
 }
 
 // TestClaimWaitNoticesDedupesAcrossProcesses covers the ledger rules that
@@ -163,7 +210,7 @@ func TestAgentEventNotifiesFromHook(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	var got []waitNotice
 	prev := deliverHookNotice
-	deliverHookNotice = func(_ tmuxServerSpec, n waitNotice) { got = append(got, n) }
+	deliverHookNotice = func(_ tmuxServerSpec, n waitNotice, _ notifyChannels) { got = append(got, n) }
 	t.Cleanup(func() { deliverHookNotice = prev })
 
 	pane, err := tmuxRunOut("display-message", "-p", "-t", "qs-test-root", "#{pane_id}")
