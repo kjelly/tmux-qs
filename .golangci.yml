@@ -14,13 +14,6 @@ linters:
         - -ST1020
         - -ST1021
         - -ST1022
-  exclusions:
-    rules:
-      # Tests close PTYs, set env vars and tear down tmux sessions in defers;
-      # a failed cleanup there is not a product defect.
-      - path: _test\.go
-        linters:
-          - errcheck
 
 issues:
   max-issues-per-linter: 0

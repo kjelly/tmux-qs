@@ -20,7 +20,7 @@ import (
 func themeTestTerminal(t *testing.T) (masterFD, slaveFD int, path string) {
 	t.Helper()
 	master, path := openPTY(t)
-	t.Cleanup(func() { master.Close() })
+	t.Cleanup(func() { _ = master.Close() })
 	masterFD = int(master.Fd())
 	if err := unix.SetNonblock(masterFD, true); err != nil {
 		t.Fatal(err)
@@ -29,7 +29,7 @@ func themeTestTerminal(t *testing.T) (masterFD, slaveFD int, path string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { unix.Close(slaveFD) })
+	t.Cleanup(func() { _ = unix.Close(slaveFD) })
 	return masterFD, slaveFD, path
 }
 
@@ -147,12 +147,12 @@ func TestWriteThemeOSCUnavailableTerminal(t *testing.T) {
 		t.Fatalf("FIFO without reader error = %v, want nonblocking open failure", err)
 	}
 	f, path := openPTY(t)
-	t.Cleanup(func() { f.Close() })
+	t.Cleanup(func() { _ = f.Close() })
 	fd, err := unix.Open(path, unix.O_WRONLY|unix.O_NONBLOCK|unix.O_NOCTTY|unix.O_CLOEXEC, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { unix.Close(fd) })
+	t.Cleanup(func() { _ = unix.Close(fd) })
 	if err := f.Close(); err != nil {
 		t.Fatal(err)
 	}

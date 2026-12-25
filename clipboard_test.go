@@ -31,7 +31,7 @@ func captureStdout(t *testing.T, fn func()) string {
 	}()
 
 	fn()
-	w.Close()
+	_ = w.Close() // unblocks the reader; a close error would show as missing output
 	<-done
 	return buf.String()
 }

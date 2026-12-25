@@ -28,10 +28,12 @@ func TestPrintResolvedConfigDefaults(t *testing.T) {
 	// Waiting.Commands entry, etc.).
 	cfg := mergeConfig(Config{}, defaultConfig)
 	if err := printResolvedConfig(cfg); err != nil {
-		f.Close()
+		_ = f.Close()
 		t.Fatalf("printResolvedConfig: %v", err)
 	}
-	f.Close()
+	if err := f.Close(); err != nil {
+		t.Fatalf("close tmp: %v", err)
+	}
 
 	data, err := os.ReadFile(path)
 	if err != nil {
