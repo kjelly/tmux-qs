@@ -120,7 +120,11 @@ func runAgentEvent(agent string, input io.Reader, pane string, server tmuxServer
 	if event.Cwd == "" {
 		event.Cwd = previous.Cwd
 	}
-	return writePaneAgentEvent(server, pane, event)
+	if err := writePaneAgentEvent(server, pane, event); err != nil {
+		return err
+	}
+	notifyAgentEvent(server, pane, event, event.At)
+	return nil
 }
 
 func agentEventFromOption(raw string) agentEvent {

@@ -786,13 +786,31 @@ terminal 顯示在 row 下方，寬 terminal 顯示在右側預覽）：
 
 ### 通知（waiting 狀態變化時）
 
-當某 session **新進入** waiting 集合（上一個 tick 沒有、這 tick 有）時觸發：
+通知以 **pane 與狀態**為單位，有兩個來源：
 
-1. 終端 bell（`\a`）— 所有 terminal 都支援
-2. 嘗試 `notify-send`（Linux/Wayland）或 `osascript`（macOS）— 桌面通知
+- **Agent hook**（`tmux-qs agent-event`）：Codex／Claude 回報事件時立即通知，
+  popup 關著也會送出。每個 attached client 會在 tmux 狀態列看到訊息並收到終端
+  bell，另外嘗試 `notify-send`（Linux/Wayland）或 `osascript`（macOS）桌面通知。
+  你正在看的 pane（attached session 目前 window 的 active pane）不會通知；
+  `waiting.pinned_only` 啟用時，未 pin 的 session 也不會通知。
+- **picker 開啟期間**：某個 pane 新進入 waiting，或狀態變得更緊急（例如從
+  `quiet` 變成 `approval needed`）時，送出終端 bell、OSC 通知與桌面通知。同一個
+  session 的第二個 pane 開始等待也會通知。
+
+通知內容會標示 session、Agent 與狀態，例如
+`tmux-qs: work · claude approval needed`，並附上 Agent 的提問或最後回覆。
+
+兩個來源共用 `~/.cache/tmux-qs/notified.json` 去重，同一個 pane 不會被重複通知：
+
+| 狀態 | 同一 pane 的靜默時間 |
+| --- | --- |
+| `approval needed`、`error`、`exited` | 30 秒（只合併同一個請求的重複回報） |
+| 其他（`turn complete`、`answer needed`、`quiet`…） | 2 分鐘（避免 pane 反覆進出 waiting 時連續響鈴） |
+
+兩組分開計時，所以狀態升級或批准後的回合完成仍會通知。
 
 picker 剛開啟時的第一個 tick 只建立比較基準、不會通知：開啟前就已在等待的
-session 已顯示在清單上，不算「新進入」。若 5 秒內重新開啟 picker，則沿用上次
+pane 已顯示在清單上，不算「新進入」。若 5 秒內重新開啟 picker，則沿用上次
 的快取作為基準。
 
 > 預設 `idle_shells = []`，所以 `nu` / `bash` / `nvim` 等常見 shell **不會**被

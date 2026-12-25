@@ -1113,10 +1113,10 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.watchLastErr = msg.err.Error()
 			return m, watchCmd(m.selfPane, m.watchOpt, m.paneCaptures, nextWatchDelay(m.watchOpt, m.watchErrs), m.watchErrs, m.pinned, m.watchEvents)
 		}
-		// Detect transitions: any session that newly entered the
-		// "waiting" set since the last tick should trigger a
-		// notification (terminal bell + optional desktop notif).
-		newSessions := newlyWaitingSessions(m.waiting, msg.info, m.waitingPrimed)
+		// Detect transitions: a pane that newly entered the waiting
+		// set, or whose state got more urgent, since the last tick
+		// should trigger a notification.
+		newPanes := newlyWaitingPanes(m.waiting, msg.info, m.waitingPrimed)
 		m.waitingPrimed = true
 		prevSelection, hasPrevSelection := m.selectedIdentity()
 		selected, _ := m.selected()
@@ -1173,8 +1173,8 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		} else if reordered && m.width >= previewColumnMinWidth && m.previewEntry != currentSelected {
 			refreshPreview = m.updatePreviewCmd()
 		}
-		if len(newSessions) > 0 {
-			return m, tea.Batch(next, refreshSource, refreshPreview, notifyWaitingCmd(newSessions))
+		if len(newPanes) > 0 {
+			return m, tea.Batch(next, refreshSource, refreshPreview, notifyWaitingCmd(newPanes))
 		}
 		return m, tea.Batch(next, refreshSource, refreshPreview)
 
