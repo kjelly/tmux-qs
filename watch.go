@@ -94,6 +94,9 @@ type paneState struct {
 	output         paneOutputStamp
 	capturedOutput paneOutputStamp
 	captureValid   bool
+	// contentSince is when the captured text was first seen as it is now.
+	// Zero when no capture dates it.
+	contentSince time.Time
 }
 
 // paneCapture holds a successful capture and its screen/output stamp.
@@ -109,6 +112,7 @@ type paneCapture struct {
 	progress      int
 	progressValid bool
 	progressSince time.Time
+	contentSince  time.Time
 }
 
 // procCount is one aggregated waiting process (deduped within a session/path).
@@ -227,6 +231,8 @@ type watchMsg struct {
 	// preceding this message (0 on the first message or after a
 	// success). Surfaced in the UI for "watcher is struggling" hints.
 	consecutiveErrs int
+	// screens is the saved screen record updated by this tick.
+	screens map[string]screenState
 }
 
 // selfPaneMsg reports the pane id of the tmux-qs popup itself; consumers
@@ -470,6 +476,7 @@ func collectPanesFilteredWithRunner(server tmuxServerSpec, opts WatchingConfig, 
 			}
 			s.buf = pc.buf
 			s.capturedOutput, s.captureValid = pc.output, true
+			s.contentSince = s.contentSinceAfter(pc, now)
 			out[k] = s
 			continue
 		}
@@ -491,6 +498,7 @@ func collectPanesFilteredWithRunner(server tmuxServerSpec, opts WatchingConfig, 
 		s := out[k.(paneKey)]
 		s.buf = v.(string)
 		s.capturedOutput, s.captureValid = s.output, true
+		s.contentSince = s.contentSinceAfter(s.previousCapture(prev[k.(paneKey)]), now)
 		out[k.(paneKey)] = s
 		return true
 	})
@@ -553,7 +561,7 @@ func isWaiting(s paneState, opts WatchingConfig, now time.Time, prevBuf string) 
 	if s.progressBusy {
 		return ""
 	}
-	idle := s.outputIdle(now)
+	idle := s.idle(now)
 	if idle >= 1*time.Second && matchesAnyAgentPrompt(s.buf, opts.compiledPrompts()) {
 		return "prompt"
 	}
@@ -739,7 +747,7 @@ func aggregateWaiting(states map[paneKey]paneState, self paneKey, opts WatchingC
 			summary:      s.agentEvent.Summary,
 			question:     pendingQuestion(state, s.buf),
 			conversation: s.agentEvent.Conversation,
-			ttyIdle:      s.outputIdle(now),
+			ttyIdle:      s.idle(now),
 		})
 	}
 	for _, list := range info.bySession {
@@ -929,17 +937,24 @@ func watchCmd(self paneKey, opts WatchingConfig, prevCaptures map[paneKey]paneCa
 			}
 		}
 		if len(endpoints) == 1 && endpoints[0].label == "" {
-			msg := collectWatchMessage(endpoints[0].spec, self, opts, prevCaptures, prevErrs, pinned, now)
+			msg := collectWatchMessage(endpoints[0].spec, self, opts, prevCaptures, prevErrs, pinned, now, loadScreenStates())
 			if msg.err == nil {
 				_ = writeWaitingCache(msg.info)
+				_ = writeScreenStates(msg.screens)
 			}
 			return msg
 		}
-		return collectAllWatchMessages(endpoints, self, opts, prevCaptures, prevErrs, pinned, now)
+		msg := collectAllWatchMessages(endpoints, self, opts, prevCaptures, prevErrs, pinned, now, loadScreenStates())
+		if msg.screens != nil {
+			_ = writeScreenStates(msg.screens)
+		}
+		return msg
 	}
 }
 
-func collectWatchMessage(server tmuxServerSpec, self paneKey, opts WatchingConfig, prevCaptures map[paneKey]paneCapture, prevErrs int, pinned map[string]bool, t time.Time) watchMsg {
+// screens, when given, is the saved screen record of every server; the
+// result carries it updated in watchMsg.screens for the caller to save.
+func collectWatchMessage(server tmuxServerSpec, self paneKey, opts WatchingConfig, prevCaptures map[paneKey]paneCapture, prevErrs int, pinned map[string]bool, t time.Time, screens ...map[string]screenState) watchMsg {
 	caps := getTmuxCapabilities(server)
 	var sourceTopologies map[sourceKind]string
 	var sourceServer string
@@ -973,6 +988,11 @@ func collectWatchMessage(server tmuxServerSpec, self paneKey, opts WatchingConfi
 			prevText[k] = pc.buf
 		}
 	}
+	var saved map[string]screenState
+	if len(screens) > 0 {
+		saved = screens[0]
+	}
+	restoreScreenStates(states, prevCaptures, saved)
 	info := aggregateWaiting(states, self, opts, paths, prevText, pinned, t)
 	info.activePanes = activePaneIDsBySession(states)
 	info.outputSignals = panePreviewSignals(states)
@@ -1015,7 +1035,7 @@ func collectWatchMessage(server tmuxServerSpec, self paneKey, opts WatchingConfi
 	info.lastUpdated = t
 	info.version++
 
-	return watchMsg{info: info, captures: next, stats: stats, consecutiveErrs: 0}
+	return watchMsg{info: info, captures: next, stats: stats, consecutiveErrs: 0, screens: mergeScreenStates(saved, states, t)}
 }
 
 // nextWatchDelay returns the delay to use for the next watcher tick.

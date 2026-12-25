@@ -12,6 +12,7 @@ TUI 會在 XDG 目錄下維護多份小型 cache / state：
 | `~/.cache/tmux-qs/last-session` | 上一個 attached session 名（`--last` 與 tmux 外無 client 時作 fallback） |
 | `~/.cache/tmux-qs/visit-stack.json` | visit stack（`--back` / `--forward` 用），最多 20 筆 |
 | `~/.cache/tmux-qs/waiting.json` | waiting snapshot 5 秒 cache |
+| `~/.cache/tmux-qs/screen-state.json` | 各 pane 的畫面雜湊與起始時間（不含畫面內容），供重開 picker 時沿用閒置時間 |
 | `~/.cache/tmux-qs/session-notes.json` | 每個 tmux server/session 的持久化筆記 |
 | `~/.config/tmux-qs/config.toml` | 設定檔（搜尋順序見上） |
 | `~/.config/tmux-qs/pinned.txt` | 釘選清單 |
