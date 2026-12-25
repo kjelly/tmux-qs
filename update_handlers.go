@@ -72,6 +72,14 @@ func (m model) handleItemsMsg(msg itemsMsg) (tea.Model, tea.Cmd) {
 		}
 	}
 	previousSelection, hasPreviousSelection := m.selectedIdentity()
+	var held map[string]int
+	if msg.backgroundTopology != "" {
+		held = m.heldOrder()
+	} else {
+		// A freshly built list may settle (enrichment, git annotations)
+		// until the user starts interacting with it.
+		m.orderHeld = false
+	}
 	// This load replaces any overlay opened over msg.src, so the frames
 	// those overlays pushed are obsolete. Parent sources stay.
 	for n := len(m.returnStack); n > 0 && m.returnStack[n-1].src == msg.src; n-- {
@@ -164,6 +172,7 @@ func (m model) handleItemsMsg(msg itemsMsg) (tea.Model, tea.Cmd) {
 		m.entryHintPath[i] = si.path
 	}
 	m.refilter()
+	m.applyHeldOrder(held)
 	if msg.backgroundTopology == "" {
 		m.watchSourceTopology = msg.sourceTopology
 	}
@@ -252,10 +261,12 @@ func (m model) handleSourceEnrichmentMsg(msg sourceEnrichmentMsg) (tea.Model, te
 		return m, m.updateTagsCmd(true)
 	}
 	prev, hasPrev := m.selectedIdentity()
+	held := m.heldOrder()
 	m.items = items
 	m.zoxideScores = msg.zoxideScores
 	m.items = m.recentCache.orderedByFrecency(m.items)
 	m.refilter()
+	m.applyHeldOrder(held)
 	if hasPrev {
 		m.restoreSelection(prev)
 	}
@@ -283,7 +294,9 @@ func (m model) handleAnnotMsg(msg annotMsg) (tea.Model, tea.Cmd) {
 	// in place. refilter is cheap (purely in-memory sort
 	// over m.filtered), so the re-paint is invisible.
 	if m.mode == modeList {
+		held := m.heldOrder()
 		m.refilter()
+		m.applyHeldOrder(held)
 		if hasPrev {
 			m.restoreSelection(prev)
 		}
@@ -341,15 +354,19 @@ func (m model) handleWatchMsg(msg watchMsg) (tea.Model, tea.Cmd) {
 	if m.mode == modeList && m.src == srcWaiting {
 		rows := waitingPaneRows(m.waiting)
 		if !slices.Equal(rows, m.items) {
+			held := m.heldOrder()
 			m.items = rows
 			m.refilter()
+			m.applyHeldOrder(held)
 			if hasPrevSelection {
 				m.restoreSelection(prevSelection)
 			}
 			reordered = true
 		}
 	} else if m.mode == modeList && m.floatWaiting && orderingChanged && (m.src == srcDefault || m.src == srcAll) {
+		held := m.heldOrder()
 		m.refilter()
+		m.applyHeldOrder(held)
 		if hasPrevSelection {
 			m.restoreSelection(prevSelection)
 		}

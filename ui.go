@@ -465,6 +465,12 @@ type model struct {
 	// default/all list.
 	floatWaiting bool
 
+	// orderHeld is set by the first key or mouse event after a list is
+	// built. While set, background updates (watch ticks, enrichment,
+	// git annotations, topology refreshes) keep the rows already on
+	// screen in place instead of re-sorting them under the cursor.
+	orderHeld bool
+
 	// killedUndo holds snapshots of the most recently killed session(s)
 	// so Alt-u can recreate them (name, path, window/pane layout, and
 	// allowed running programs). Captured just before kill-session.
@@ -802,6 +808,10 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		default:
 			return m.updateBehindHelp(msg)
 		}
+	}
+	switch msg.(type) {
+	case tea.KeyMsg, tea.MouseMsg:
+		m.orderHeld = true
 	}
 	switch msg := msg.(type) {
 	case tagsMsg:
@@ -1279,6 +1289,57 @@ func (a selectionIdentity) matches(b selectionIdentity) bool {
 		return a.hasPane && b.hasPane && a.server == b.server && a.session == b.session && a.paneID == b.paneID
 	}
 	return a.server == b.server && a.session == b.session
+}
+
+func (id selectionIdentity) orderKey() string {
+	if id.hasPane {
+		return "p\x00" + id.server + "\x00" + id.session + "\x00" + id.paneID
+	}
+	return "s\x00" + id.server + "\x00" + id.session
+}
+
+// heldOrder snapshots the visible row order before a background update
+// when the user has already started interacting with the list. It
+// returns nil when the update is free to re-sort.
+func (m *model) heldOrder() map[string]int {
+	if !m.orderHeld || m.mode != modeList {
+		return nil
+	}
+	order := make(map[string]int, len(m.filtered))
+	for rank, index := range m.filtered {
+		id, ok := m.selectionIdentityFor(m.items[index])
+		if !ok {
+			continue
+		}
+		if _, dup := order[id.orderKey()]; !dup {
+			order[id.orderKey()] = rank
+		}
+	}
+	return order
+}
+
+// applyHeldOrder puts the rows that were visible before a background
+// update back in their previous order after refilter re-sorted them.
+// Rows that are new since the snapshot follow in sorted order, so
+// nothing already on screen moves except to close the gap of a removed
+// row.
+func (m *model) applyHeldOrder(order map[string]int) {
+	if len(order) == 0 {
+		return
+	}
+	ranks := make(map[int]int, len(m.filtered))
+	for pos, index := range m.filtered {
+		rank := len(order) + pos
+		if id, ok := m.selectionIdentityFor(m.items[index]); ok {
+			if held, found := order[id.orderKey()]; found {
+				rank = held
+			}
+		}
+		ranks[index] = rank
+	}
+	slices.SortStableFunc(m.filtered, func(a, b int) int {
+		return cmp.Compare(ranks[a], ranks[b])
+	})
 }
 
 func (m *model) restoreSelected(entry string) {
