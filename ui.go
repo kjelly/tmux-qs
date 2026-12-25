@@ -586,7 +586,7 @@ func newModel(opts ...bool) model {
 		historyPos:     len(hist),
 		recentCache:    loadRecent(),
 		visitStack:     loadVisitStack().entries,
-		floatWaiting:   cfg.Waiting.FloatToTop,
+		floatWaiting:   cfg.Waiting.floatToTop(),
 		fuzzy:          newFuzzyEngine(),
 		vimEnabled:     vimEnabled,
 		openSnippets:   openSnippets,

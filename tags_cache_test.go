@@ -19,7 +19,7 @@ func performanceModel() model {
 	input.Prompt = ""
 	return model{input: input, width: 100, height: 24, src: srcDefault,
 		noteEditor: newSessionNoteEditor(),
-		styles:     newStyleBundle(cfg.Style), resolvedCfg: cfg, floatWaiting: cfg.Waiting.FloatToTop,
+		styles:     newStyleBundle(cfg.Style), resolvedCfg: cfg, floatWaiting: cfg.Waiting.floatToTop(),
 		annots: map[string]string{}, dirty: map[string]bool{}, previewCache: map[string]previewCacheEntry{}}
 }
 

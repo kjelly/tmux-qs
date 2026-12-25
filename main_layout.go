@@ -492,8 +492,16 @@ func (m model) previewFacts() []string {
 	width := previewColumnWidthFor(m.width)
 	const pathLabel = "Path: "
 	if extra := lipgloss.Width(pathLabel+path) - width; extra > 0 {
-		// The end of a path identifies it, so clip the start.
-		path = ansi.TruncateLeft(path, extra+1, "…")
+		// The end of a path identifies it, so clip the start. A cut that
+		// lands inside a double-width character removes one cell less
+		// than asked, so widen it until the line fits.
+		full := path
+		for n := extra + 1; n <= lipgloss.Width(full)+1; n++ {
+			path = ansi.TruncateLeft(full, n, "…")
+			if lipgloss.Width(pathLabel+path) <= width {
+				break
+			}
+		}
 	}
 
 	raw := m.items[m.filtered[m.cursor]]
