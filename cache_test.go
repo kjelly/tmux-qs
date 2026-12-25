@@ -123,26 +123,12 @@ func TestNewModelCacheMissLeavesWaitingZero(t *testing.T) {
 
 // withCleanCacheEnv redirects XDG_CACHE_HOME and HOME to a temp dir so
 // loadWaitingCache / writeWaitingCache operate on a scratch location.
-// t.Cleanup restores both env vars.
+// t.Setenv restores both env vars when the test ends.
 func withCleanCacheEnv(t *testing.T) {
 	t.Helper()
-	prevXDG, hadXDG := os.LookupEnv("XDG_CACHE_HOME")
-	prevHome, hadHome := os.LookupEnv("HOME")
 	tmp := t.TempDir()
-	os.Setenv("XDG_CACHE_HOME", tmp)
-	os.Setenv("HOME", tmp)
-	t.Cleanup(func() {
-		if hadXDG {
-			os.Setenv("XDG_CACHE_HOME", prevXDG)
-		} else {
-			os.Unsetenv("XDG_CACHE_HOME")
-		}
-		if hadHome {
-			os.Setenv("HOME", prevHome)
-		} else {
-			os.Unsetenv("HOME")
-		}
-	})
+	t.Setenv("XDG_CACHE_HOME", tmp)
+	t.Setenv("HOME", tmp)
 }
 
 // writeRawCache writes arbitrary JSON to the cache file path (bypasses

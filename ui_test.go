@@ -71,7 +71,9 @@ func TestInputPadIsDisabledInTightPopup(t *testing.T) {
 
 func TestInputPadNotInPopup(t *testing.T) {
 	// No popup env: must not pad.
-	os.Unsetenv(popupEnv)
+	if err := os.Unsetenv(popupEnv); err != nil {
+		t.Fatalf("unset %s: %v", popupEnv, err)
+	}
 	m := newModel()
 	m.items = []string{"a", "b"}
 	m.filtered = []int{0, 1}
@@ -210,6 +212,11 @@ func TestNewModelPopulatesWatchOpt(t *testing.T) {
 // watcher is started by the selfPaneMsg handler so the first tick has
 // the correct self-pane exclusion.
 func TestInitDoesNotStartWatcher(t *testing.T) {
+	// Init's batch includes the config-check timer; running it would block
+	// for the full production interval.
+	prevInterval := configCheckInterval
+	configCheckInterval = time.Millisecond
+	t.Cleanup(func() { configCheckInterval = prevInterval })
 	m := newModel()
 	cmd := m.Init()
 	if cmd == nil {

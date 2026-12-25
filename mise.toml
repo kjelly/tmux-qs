@@ -1,0 +1,5 @@
+# Toolchain for building, testing and linting tmux-qs.
+# `mise install` provides these; CI installs the same versions from this file.
+[tools]
+go = "1.27.5"
+golangci-lint = "2.16.0"
