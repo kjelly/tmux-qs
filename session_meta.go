@@ -4,6 +4,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 )
 
 // sessionMeta holds supplementary info about a tmux session, sourced
@@ -22,7 +23,42 @@ type sessionInfo struct {
 	path    string
 	windows int
 	panes   int
-	meta    sessionMeta
+	// title is the terminal title of the active pane in the session's
+	// active window, already filtered by sessionTitle. Empty when the
+	// title says nothing the row does not already show.
+	title string
+	meta  sessionMeta
+}
+
+// sessionPaneFormat lists what tmuxSessionInfo reads per pane. The title
+// comes last because it is the only field a program in the pane controls.
+const sessionPaneFormat = "#{session_name}\t#{@tmux_qs}\t#{window_active}\t#{pane_active}\t#{pane_last}\t#{pane_current_command}\t#{host}\t#{host_short}\t#{pane_title}"
+
+// sessionTitle reduces a pane title to the part worth a place in a session
+// row. Shells set the title to the working directory and tmux defaults it to
+// the hostname; both repeat what the row or the preview already shows, as do
+// titles equal to the foreground command or the session name. Agents put a
+// status symbol (a spinner while working) in front of their task description;
+// it is dropped so the row does not change with every spinner frame.
+func sessionTitle(title, session, cmd string, hosts ...string) string {
+	title = strings.Join(strings.FieldsFunc(title, func(r rune) bool {
+		return unicode.IsSpace(r) || unicode.IsControl(r)
+	}), " ")
+	if strings.HasPrefix(title, "/") || strings.HasPrefix(title, "~") {
+		return ""
+	}
+	title = strings.TrimLeftFunc(title, func(r rune) bool {
+		return r == ' ' || unicode.Is(unicode.So, r) || unicode.Is(unicode.Mn, r)
+	})
+	if title == "" || title == session || title == cmd {
+		return ""
+	}
+	for _, host := range hosts {
+		if title == host {
+			return ""
+		}
+	}
+	return title
 }
 
 // isEinkSessionName identifies the internal grouped session created by the
@@ -87,21 +123,40 @@ func tmuxSessionInfo() map[string]sessionInfo {
 		out[name] = si
 	}
 	mergeEinkActivity(out, einkActivity)
-	// Count panes per session in a single lightweight fork.
-	if paneLines, err := tmuxRunLines("list-panes", "-a", "-F", "#{session_name}\t#{@tmux_qs}"); err == nil {
+	// Count panes per session in a single lightweight fork. The same pass
+	// picks the pane whose title represents the session: the active pane of
+	// the active window, or the previously active one when the active pane
+	// is the picker itself (floating backend).
+	if paneLines, err := tmuxRunLines("list-panes", "-a", "-F", sessionPaneFormat); err == nil {
+		titled := make(map[string]bool)
 		for _, line := range paneLines {
-			parts := strings.Split(line, "\t")
-			if len(parts) >= 2 && isInternalTmuxQSPane(parts[1]) {
-				continue
-			}
+			parts := strings.SplitN(line, "\t", 9)
 			name := parts[0]
 			if isEinkSessionName(name) {
 				continue
 			}
-			if si, ok := out[name]; ok {
-				si.panes++
-				out[name] = si
+			si, ok := out[name]
+			if !ok {
+				continue
 			}
+			if len(parts) < 9 {
+				// A tmux that does not know every field still counts panes.
+				if len(parts) < 2 || !isInternalTmuxQSPane(parts[1]) {
+					si.panes++
+					out[name] = si
+				}
+				continue
+			}
+			if isInternalTmuxQSPane(parts[1]) {
+				continue
+			}
+			si.panes++
+			active, last := parts[3] == "1", parts[4] == "1"
+			if parts[2] == "1" && (active || (last && !titled[name])) {
+				si.title = sessionTitle(parts[8], name, parts[5], parts[6], parts[7])
+				titled[name] = titled[name] || active
+			}
+			out[name] = si
 		}
 	}
 	return out

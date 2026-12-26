@@ -79,6 +79,7 @@ event_updates = true # 支援時以 monitor 喚醒；false 僅使用 polling（�
 [ui]
 # backend = "popup"
 # floating_modal = false
+# session_title = false # 不在 session 列顯示作用中 pane 的終端標題（預設顯示）
 
 # Optional: override TUI 顏色（ANSI 16-color 數字；空字串 = 用預設）
 [style]

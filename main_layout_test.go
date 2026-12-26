@@ -454,9 +454,9 @@ func TestControllerHintsComeFirst(t *testing.T) {
 func TestLayoutTableRowAlignsColumns(t *testing.T) {
 	cols := tableColumns{cells: [4]int{12, 8}}
 	rows := []string{
-		layoutTableRow("  foo", "main", "*", []string{"work/foo"}, "1m", 50, cols),
-		layoutTableRow("  bar-baz", "", "", []string{"[tag]"}, "22h", 50, cols),
-		layoutTableRow("  plain", "", "", nil, "", 50, cols),
+		layoutTableRow("  foo", "main", "*", []string{"work/foo"}, nil, "1m", 50, cols),
+		layoutTableRow("  bar-baz", "", "", []string{"[tag]"}, nil, "22h", 50, cols),
+		layoutTableRow("  plain", "", "", nil, nil, "", 50, cols),
 	}
 	want := []string{
 		"  foo         main*     work/foo                1m",
@@ -472,12 +472,12 @@ func TestLayoutTableRowAlignsColumns(t *testing.T) {
 
 func TestLayoutTableRowLongNamePushesItsOwnRow(t *testing.T) {
 	cols := tableColumns{cells: [4]int{8, 6}}
-	got := layoutTableRow("  ~/a/very/long/path", "main", "", []string{"x/y"}, "3m", 40, cols)
+	got := layoutTableRow("  ~/a/very/long/path", "main", "", []string{"x/y"}, nil, "3m", 40, cols)
 	if want := "  ~/a/very/long/path  main  x/y       3m"; got != want {
 		t.Errorf("row = %q, want %q", got, want)
 	}
 	// A row without room drops the cells that do not fit; the tail stays.
-	got = layoutTableRow("  ~/a/very/long/path", "feature", "", []string{"parent/dir"}, "3m", 26, cols)
+	got = layoutTableRow("  ~/a/very/long/path", "feature", "", []string{"parent/dir"}, nil, "3m", 26, cols)
 	if want := "  ~/a/very/long/path    3m"; got != want {
 		t.Errorf("tight row = %q, want %q", got, want)
 	}
