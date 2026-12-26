@@ -251,13 +251,23 @@ func (q fuzzyQuery) sessionBonus(rawItem string, engine *fuzzyEngine) int {
 	return 0
 }
 
-// keyName keeps the existing keymap spelling for Space and Ctrl-Space.
+// keyName keeps the keymap's spelling of a key. Bubble Tea v2 asks terminals
+// for enhanced key reports, which name keys that used to share one byte
+// (Ctrl-/ and Ctrl-_, Ctrl-[ and Esc) separately; both forms must act alike.
 func keyName(msg tea.KeyPressMsg) string {
 	switch name := msg.String(); name {
-	case "space":
+	case "space", "shift+space":
 		return " "
 	case "ctrl+space":
 		return "ctrl+@"
+	case "ctrl+/":
+		return "ctrl+_"
+	case "ctrl+[", "shift+esc":
+		return "esc"
+	case "ctrl+i":
+		return "tab"
+	case "ctrl+m", "ctrl+enter", "shift+enter":
+		return "enter"
 	default:
 		return name
 	}

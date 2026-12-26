@@ -147,9 +147,10 @@ func TestTeatestBackgroundTagsPicker(t *testing.T) {
 	m.refilter()
 	tm := teatest.NewTestModel(t, tagsProgramModel{m}, teatest.WithInitialTermSize(70, 24))
 	tm.Send(tea.KeyPressMsg{Code: ',', Mod: tea.ModCtrl})
-	waitForOutput(t, tm, 3*time.Second, func(s string) bool { return strings.Contains(s, "> go") })
+	// The v2 renderer only redraws changed cells, so the "> " cursor may come
+	// from an earlier frame. Wait for the row text alone.
+	waitForOutput(t, tm, 3*time.Second, func(s string) bool { return strings.Contains(s, "go") })
 	tm.Send(tea.KeyPressMsg{Code: tea.KeyEnter})
-	// The v2 renderer can reuse the cursor cells from the selected tag.
 	waitForOutput(t, tm, 3*time.Second, func(s string) bool { return strings.Contains(s, "workspace") })
 	tm.Send(tea.KeyPressMsg{Code: 'c', Mod: tea.ModCtrl})
 	final := tm.FinalModel(t, teatest.WithFinalTimeout(3*time.Second)).(model)

@@ -276,7 +276,7 @@ func (m *model) saveCurrentSessionNote() (tea.Model, tea.Cmd) {
 }
 
 func (m model) handleSessionNoteKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
-	switch msg.String() {
+	switch keyName(msg) {
 	case "enter":
 		return m.saveCurrentSessionNote()
 	case "esc":

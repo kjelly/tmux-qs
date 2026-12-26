@@ -455,3 +455,32 @@ func TestSearchEditVimEscReturnsToNormal(t *testing.T) {
 			m.searchEdit, m.vimMode, m.input.Value(), len(m.filtered), m.cursor)
 	}
 }
+
+// Terminals that honor Bubble Tea v2's enhanced key reports name these keys
+// differently from the control bytes other terminals send.
+func TestEnhancedKeyReportsKeepTheirBindings(t *testing.T) {
+	for want, keys := range map[string][]tea.KeyPressMsg{
+		"ctrl+_": {{Code: '_', Mod: tea.ModCtrl}, {Code: '/', Mod: tea.ModCtrl}},
+		" ":      {{Code: tea.KeySpace, Text: " "}, {Code: tea.KeySpace, Text: " ", Mod: tea.ModShift}},
+		"ctrl+@": {{Code: tea.KeySpace, Mod: tea.ModCtrl}},
+		"esc":    {{Code: tea.KeyEsc}, {Code: '[', Mod: tea.ModCtrl}, {Code: tea.KeyEsc, Mod: tea.ModShift}},
+		"tab":    {{Code: tea.KeyTab}, {Code: 'i', Mod: tea.ModCtrl}},
+		"enter":  {{Code: tea.KeyEnter}, {Code: 'm', Mod: tea.ModCtrl}, {Code: tea.KeyEnter, Mod: tea.ModCtrl}, {Code: tea.KeyEnter, Mod: tea.ModShift}},
+	} {
+		for _, key := range keys {
+			if got := keyName(key); got != want {
+				t.Errorf("keyName(%s) = %q, want %q", key, got, want)
+			}
+		}
+	}
+
+	m := newLayoutTestModel(t, 102, 12)
+	m, _ = sendKey(m, tea.KeyPressMsg{Code: '/', Mod: tea.ModCtrl})
+	if !m.searchEdit {
+		t.Fatal("Ctrl-/ did not open search editing")
+	}
+	m, _ = sendKey(m, tea.KeyPressMsg{Code: '[', Mod: tea.ModCtrl})
+	if m.searchEdit {
+		t.Fatal("Ctrl-[ did not leave search editing")
+	}
+}

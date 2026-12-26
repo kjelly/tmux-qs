@@ -238,7 +238,7 @@ func (m *model) recallActionHistory(delta int) {
 }
 
 func (m model) handleActionInputKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
-	switch msg.String() {
+	switch keyName(msg) {
 	case "ctrl+c":
 		return m, tea.Quit
 	}
@@ -247,7 +247,7 @@ func (m model) handleActionInputKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	if m.actionPending {
 		return m, nil
 	}
-	switch msg.String() {
+	switch keyName(msg) {
 	case "esc":
 		return m, m.leaveActionInput(false)
 	case "ctrl+up":
