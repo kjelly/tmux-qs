@@ -175,7 +175,9 @@ func TestWorkspaceRowsShowBranchAlongsidePreview(t *testing.T) {
 				t.Fatalf("width %d: right column missing %q:\n%s", width, detail, right)
 			}
 		}
-		if !strings.Contains(left, "api topic*") || !strings.Contains(left, "web topic") || strings.Contains(left, "2w 3p") {
+		// A wide list aligns the branch in its own column.
+		rows := strings.Join(strings.Fields(left), " ")
+		if !strings.Contains(rows, "api topic*") || !strings.Contains(rows, "web topic") || strings.Contains(rows, "2w 3p") {
 			t.Fatalf("width %d: unexpected workspace rows:\n%s", width, left)
 		}
 		// A branch that explains the match stays visible in the row.
@@ -446,5 +448,145 @@ func TestControllerHintsComeFirst(t *testing.T) {
 	m.mode = modeSnippetSelect
 	if hints := m.keyHints(); !slices.Equal(hints[:4], []string{"Enter send/close", "Space send", "Esc back", "Tab category"}) {
 		t.Fatalf("snippet hints = %q", hints)
+	}
+}
+
+func TestLayoutTableRowAlignsColumns(t *testing.T) {
+	cols := tableColumns{cells: [4]int{12, 8}}
+	rows := []string{
+		layoutTableRow("  foo", "main", "*", []string{"work/foo"}, "1m", 50, cols),
+		layoutTableRow("  bar-baz", "", "", []string{"[tag]"}, "22h", 50, cols),
+		layoutTableRow("  plain", "", "", nil, "", 50, cols),
+	}
+	want := []string{
+		"  foo         main*     work/foo                1m",
+		"  bar-baz               [tag]                  22h",
+		"  plain",
+	}
+	for i, row := range rows {
+		if row != want[i] {
+			t.Errorf("row %d = %q, want %q", i, row, want[i])
+		}
+	}
+}
+
+func TestLayoutTableRowLongNamePushesItsOwnRow(t *testing.T) {
+	cols := tableColumns{cells: [4]int{8, 6}}
+	got := layoutTableRow("  ~/a/very/long/path", "main", "", []string{"x/y"}, "3m", 40, cols)
+	if want := "  ~/a/very/long/path  main  x/y       3m"; got != want {
+		t.Errorf("row = %q, want %q", got, want)
+	}
+	// A row without room drops the cells that do not fit; the tail stays.
+	got = layoutTableRow("  ~/a/very/long/path", "feature", "", []string{"parent/dir"}, "3m", 26, cols)
+	if want := "  ~/a/very/long/path    3m"; got != want {
+		t.Errorf("tight row = %q, want %q", got, want)
+	}
+}
+
+func TestTableColumnsOnlyForWideLists(t *testing.T) {
+	m := newModel()
+	m.items = []string{"foo", "a-much-longer-name"}
+	m.filtered = []int{0, 1}
+	m.annots = map[string]string{"foo": "main"}
+	m.dirty = map[string]bool{"foo": true}
+	m.width = 70 // single column, 70 wide
+	if got, want := m.tableLayout().other, (tableColumns{cells: [4]int{20, 5}}); got != want {
+		t.Errorf("wide list columns = %+v, want %+v", got, want)
+	}
+	if row := m.renderEntry(0, false); !strings.HasPrefix(row, "  foo                 main*") {
+		t.Errorf("wide list row = %q, want aligned branch", row)
+	}
+	for _, width := range []int{50, 100} { // narrow terminal; list beside the preview
+		m.width = width
+		if got := m.tableLayout(); got != (tableLayout{}) {
+			t.Errorf("width %d: columns = %+v, want compact layout", width, got)
+		}
+		if row := m.renderEntry(0, false); !strings.HasPrefix(row, "  foo main*") {
+			t.Errorf("width %d: row = %q, want compact layout", width, row)
+		}
+	}
+}
+
+func TestRowCellSpans(t *testing.T) {
+	cells := func(src sourceKind, text string) []string {
+		spans, _ := rowCellSpans(src, text)
+		var out []string
+		for _, span := range spans {
+			out = append(out, text[span[0]:span[1]])
+		}
+		return out
+	}
+	for _, tc := range []struct {
+		src  sourceKind
+		text string
+		want []string
+	}{
+		{srcPanes, "api:1.0 [claude] 「fix [bug] 「now」」", []string{"api:1.0", "claude", "fix [bug] 「now」"}},
+		{srcPanes, "my app:2.1 [nu]", []string{"my app:2.1", "nu"}},
+		{srcPanes, "unexpected text", nil},
+		{srcWaiting, "turn complete <10m · api · claude · @1.0 · done · really", []string{"turn complete <10m", "api", "claude", "@1.0", "done · really"}},
+		{srcWaiting, "[srv] possibly stalled 1h · web · codex · @5.1", []string{"[srv] possibly stalled 1h", "web", "codex", "@5.1"}},
+		{srcWaiting, "no separators", nil},
+		{srcDefault, "api:1.0 [claude]", nil},
+	} {
+		if got := cells(tc.src, tc.text); !slices.Equal(got, tc.want) {
+			t.Errorf("rowCellSpans(%v, %q) = %q, want %q", tc.src, tc.text, got, tc.want)
+		}
+	}
+}
+
+func TestPaneRowsBecomeColumnsInWideList(t *testing.T) {
+	m := newModel()
+	m.src = srcPanes
+	m.items = []string{
+		"api:1.0 [claude] 「review」\tapi\t%1\t/srv/api",
+		"frontend:2.1 [nu]\tfrontend\t%2\t/srv/frontend",
+	}
+	m.filtered = []int{0, 1}
+	m.width = 70
+	want := []string{"> api:1.0       claude  review", "  frontend:2.1  nu"}
+	for i := range m.items {
+		if row := stripANSIForPTY(m.renderEntry(i, i == 0)); row != want[i] {
+			t.Errorf("wide row %d = %q, want %q", i, row, want[i])
+		}
+	}
+	m.width = 50
+	if row := stripANSIForPTY(m.renderEntry(0, false)); row != "  api:1.0 [claude] 「review」" {
+		t.Errorf("narrow row = %q, want the compact text", row)
+	}
+}
+
+func TestRunningSessionsAndDirectoriesAlignApart(t *testing.T) {
+	m := newModel()
+	m.items = []string{"api", "~/src/a-rather-long-directory"}
+	m.filtered = []int{0, 1}
+	m.sessionInfo = map[string]sessionInfo{"api": {path: "/srv/api"}}
+	m.annots = map[string]string{"api": "main", "~/src/a-rather-long-directory": "dev"}
+	m.width = 70
+	if row := stripANSIForPTY(m.renderEntry(0, false)); !strings.HasPrefix(row, "  api  main") {
+		t.Errorf("session row = %q, want its own narrow name column", row)
+	}
+	if row := stripANSIForPTY(m.renderEntry(1, false)); !strings.HasPrefix(row, "  ~/src/a-rather-long-directory  dev") {
+		t.Errorf("directory row = %q", row)
+	}
+	// A search ranks both kinds together, so they share the columns.
+	m.input.SetValue("a")
+	if row := stripANSIForPTY(m.renderEntry(0, false)); !strings.HasPrefix(row, "  api                         main") {
+		t.Errorf("session row while searching = %q, want the shared name column", row)
+	}
+}
+
+func TestPathParentLen(t *testing.T) {
+	for name, want := range map[string]int{
+		"~/nfs/github/pilot": len("~/nfs/github/"),
+		"/srv/api/":          len("/srv/"),
+		"/srv":               1,
+		"/":                  0,
+		"api":                0,
+		"work/api":           0,
+	} {
+		if got := pathParentLen(name); got != want {
+			t.Errorf("pathParentLen(%q) = %d, want %d", name, got, want)
+		}
 	}
 }

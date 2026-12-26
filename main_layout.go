@@ -437,6 +437,221 @@ func layoutRow(name, branch, dirtyMark string, details []string, tail string, wi
 	return line + strings.Repeat(" ", max(1, width-lipgloss.Width(line)-lipgloss.Width(tail))) + tail
 }
 
+// tableMinListWidth is the list column width from which rows are laid out
+// as aligned columns. A narrower list keeps the compact layout of layoutRow.
+const tableMinListWidth = 60
+
+// tableGutter separates the columns of a table row.
+const tableGutter = "  "
+
+// tableColumns holds the widths of the aligned leading cells of a group of
+// rows; the zero value selects the compact layout. Workspace rows use two
+// cells (name, Git branch); Panes and Waiting rows use those of rowCellSpans.
+// A cell of width 0 is absent from every row and takes no column.
+type tableColumns struct {
+	cells [4]int
+}
+
+// start is the column at which cell i begins; i == len(cells) gives the
+// column after the last aligned cell.
+func (c tableColumns) start(i int) int {
+	x := 0
+	for _, w := range c.cells[:i] {
+		if w > 0 {
+			x += w + len(tableGutter)
+		}
+	}
+	return x
+}
+
+// tableLayout is the column layout of one frame. Running sessions and the
+// other rows of the workspace list (Config entries, directories) are
+// measured apart, so long directory paths do not push the branch of a short
+// session name across the row.
+type tableLayout struct {
+	running, other tableColumns
+}
+
+func (l tableLayout) columns(running bool) tableColumns {
+	if running {
+		return l.running
+	}
+	return l.other
+}
+
+// runningRow reports whether a workspace list row is a running session.
+func (m model) runningRow(trimmed string) bool {
+	if m.src != srcDefault && m.src != srcAll {
+		return false
+	}
+	_, ok := m.sessionInfo[trimmed]
+	return ok
+}
+
+// rowText is the visible text of a list entry without its tab envelope.
+func (m model) rowText(entry string) string {
+	if m.src == srcWindows || m.src == srcPanes || m.src == srcWaiting {
+		return strings.SplitN(entry, "\t", 2)[0]
+	}
+	return entry
+}
+
+// rowCellSpans splits the text of a Panes or Waiting row into the byte
+// ranges of its table cells. The first fixed cells are aligned; a last,
+// optional cell (pane title, agent digest) takes the rest of the row. Other
+// sources and unexpected text return nil.
+//
+//	Panes:   session:win.pane | cmd | title
+//	Waiting: state age | session | cmd | pane | digest
+func rowCellSpans(src sourceKind, text string) (spans [][2]int, fixed int) {
+	switch src {
+	case srcPanes:
+		head, title := text, -1
+		if i := strings.Index(text, "] 「"); i >= 0 && strings.HasSuffix(text, "」") {
+			head, title = text[:i+1], i+len("] 「")
+		}
+		cmd := strings.LastIndex(head, " [")
+		if cmd < 0 || !strings.HasSuffix(head, "]") {
+			return nil, 0
+		}
+		spans = [][2]int{{0, cmd}, {cmd + 2, len(head) - 1}}
+		if title >= 0 {
+			spans = append(spans, [2]int{title, len(text) - len("」")})
+		}
+		return spans, 2
+	case srcWaiting:
+		const sep = " · "
+		start := 0
+		for len(spans) < 4 {
+			i := strings.Index(text[start:], sep)
+			if i < 0 {
+				break
+			}
+			spans = append(spans, [2]int{start, start + i})
+			start += i + len(sep)
+		}
+		spans = append(spans, [2]int{start, len(text)})
+		if len(spans) < 4 {
+			return nil, 0
+		}
+		return spans, 4
+	}
+	return nil, 0
+}
+
+// tableLayout measures the filtered rows, so that the columns stay put
+// while the list scrolls. Each column takes its widest cell up to a share
+// of the row; a longer cell runs into the next column on its own row only.
+func (m model) tableLayout() tableLayout {
+	width := m.listWidth()
+	if width < tableMinListWidth || m.mode != modeList || m.src == srcLoopSessions || m.src == srcCleanup {
+		return tableLayout{}
+	}
+	var layout tableLayout
+	for _, idx := range m.filtered {
+		entry := m.items[idx]
+		text := m.rowText(entry)
+		trimmed := strings.TrimSpace(text)
+		cols := &layout.other
+		if m.runningRow(trimmed) {
+			cols = &layout.running
+		}
+		lead := 2 + lipgloss.Width(m.rowNamePrefix(idx, entry, trimmed))
+		if spans, fixed := rowCellSpans(m.src, text); spans != nil {
+			for i, span := range spans[:fixed] {
+				cols.cells[i] = max(cols.cells[i], lipgloss.Width(text[span[0]:span[1]]))
+			}
+			cols.cells[0] = max(cols.cells[0], lead+lipgloss.Width(text[spans[0][0]:spans[0][1]]))
+			continue
+		}
+		cols.cells[0] = max(cols.cells[0], lead+lipgloss.Width(text))
+		if branch := m.annots[text]; branch != "" {
+			w := lipgloss.Width(branch)
+			if m.dirty[text] {
+				w++
+			}
+			cols.cells[1] = max(cols.cells[1], w)
+		}
+	}
+	// The list in its own order keeps each group together. A search ranks
+	// the rows across both groups, which then share one set of columns.
+	if strings.TrimSpace(m.input.Value()) != "" {
+		for i := range layout.other.cells {
+			layout.other.cells[i] = max(layout.other.cells[i], layout.running.cells[i])
+		}
+		layout.running = layout.other
+	}
+	for _, cols := range []*tableColumns{&layout.running, &layout.other} {
+		cols.cells[0] = min(cols.cells[0], width*2/5)
+		cols.cells[1] = min(cols.cells[1], width*3/10)
+		cols.cells[2] = min(cols.cells[2], width/5)
+		cols.cells[3] = min(cols.cells[3], width/5)
+	}
+	return layout
+}
+
+// tableCell is one cell of a table row; suffix is kept when text is cut.
+type tableCell struct {
+	text, suffix string
+}
+
+// layoutTableRow lays a workspace row out in the columns of cols: name,
+// branch, then the details, with the tail (state and age) at the right edge.
+func layoutTableRow(name, branch, dirtyMark string, details []string, tail string, width int, cols tableColumns) string {
+	return layoutTableCells([]tableCell{{text: name}, {text: branch, suffix: dirtyMark}}, details, cols.start(2), tail, width, cols)
+}
+
+// layoutTableCells puts cells[i] at cols.start(i) and the details from
+// detailStart on, with the tail at the right edge. A cell wider than its
+// column pushes the rest of its row right instead of being cut, so a long
+// path stays readable when the row has room for it. A cell or detail that
+// no longer fits is left out.
+func layoutTableCells(cells []tableCell, details []string, detailStart int, tail string, width int, cols tableColumns) string {
+	room := width
+	if tail != "" {
+		room = max(1, width-lipgloss.Width(tail)-1)
+	}
+	// Like layoutRow, a long first cell leaves up to a third of the row to
+	// the second one.
+	firstRoom := room
+	if len(cells) > 1 && cells[1].text != "" && room >= 24 {
+		firstRoom -= len(tableGutter) + min(room/3, lipgloss.Width(cells[1].text)+lipgloss.Width(cells[1].suffix))
+	}
+	line := fitLine(cells[0].text, firstRoom)
+	// place adds text at column start, or one gutter after a cell that
+	// overran it, when at least keep columns of it fit.
+	place := func(start int, text, suffix string, keep int) bool {
+		lead := tableGutter
+		if w := lipgloss.Width(line); w+len(tableGutter) <= start {
+			lead = strings.Repeat(" ", start-w)
+		}
+		left := room - lipgloss.Width(line) - len(lead) - lipgloss.Width(suffix)
+		if left < min(keep, lipgloss.Width(text)) {
+			return false
+		}
+		line += lead + fitLine(text, left) + suffix
+		return true
+	}
+	for i, cell := range cells[1:] {
+		if cell.text != "" {
+			place(cols.start(i+1), cell.text, cell.suffix, 3)
+		}
+	}
+	for i, detail := range details {
+		start := detailStart
+		if i > 0 {
+			start = 0
+		}
+		if !place(start, detail, "", 6) {
+			break
+		}
+	}
+	if tail == "" {
+		return line
+	}
+	return line + strings.Repeat(" ", max(1, width-lipgloss.Width(line)-lipgloss.Width(tail))) + tail
+}
+
 // rowTail is the state and age column of a workspace row.
 func (m model) rowTail(session string) string {
 	age := ""

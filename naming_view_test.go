@@ -19,7 +19,7 @@ func TestViewDisambiguatesCollidingSessions(t *testing.T) {
 	m.dupBasenames = findDuplicateBasenames(m.sessionInfo)
 	show := true
 	m.resolvedCfg.Naming.ShowPathWhenDuplicate = &show
-	for i, want := range []string{"", "personal/foo", "", "", "remote/foo"} {
+	for i, want := range []string{"", "personal/foo", "work/bar", "", "remote/foo"} {
 		row := m.renderEntry(i, false)
 		if strings.Contains(row, "/") != (want != "") || !strings.Contains(row, want) {
 			t.Errorf("row %q: want path label %q", row, want)
@@ -27,15 +27,16 @@ func TestViewDisambiguatesCollidingSessions(t *testing.T) {
 	}
 }
 
-func TestSharedRootKeepsConnectionHintsWithoutPathLabels(t *testing.T) {
+func TestSharedRootKeepsConnectionHintsAndLabelsOtherNames(t *testing.T) {
 	m := newModel()
 	const root = "/projects/shared"
 	info := map[string]sessionInfo{"shared": {path: root}, "agent": {path: root}, "review": {path: root + "/./"}}
 	next, _ := m.Update(itemsMsg{generation: m.loadGeneration, src: srcDefault, items: []string{"shared", "agent", "review"}, info: info})
 	m = next.(model)
 	for i, name := range m.items {
-		if row := m.renderEntry(i, false); strings.Contains(row, "/") {
-			t.Errorf("unexpected path in %q", row)
+		row := m.renderEntry(i, false)
+		if want := name != "shared"; strings.Contains(row, "projects/shared") != want {
+			t.Errorf("row %q: path label shown = %v, want %v", row, !want, want)
 		}
 		if got := m.entryHintPath[i]; got != info[name].path {
 			t.Errorf("%s connection hint = %q, want %q", name, got, info[name].path)
