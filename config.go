@@ -875,8 +875,9 @@ poll_interval  = "5s"
 #   "hash6":   append a 6-character hash of the path, e.g. "foo-a3f2c1".
 # strategy = "parent-basename"
 #
-# Show parent/directory for distinct roots with the same directory name.
-# Omit the label when the session name already matches the directory name.
+# Show parent/directory on session rows whose name differs from the
+# directory name, and on Panes rows for distinct directories with the same
+# directory name.
 # show_path_when_duplicate = true
 
 # Optional: repository details shown in the preview panel (default: both on).

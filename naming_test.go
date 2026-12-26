@@ -181,6 +181,20 @@ func TestShowPathWhenDuplicate_Explicit(t *testing.T) {
 	}
 }
 
+func TestSessionPathLabel(t *testing.T) {
+	for _, tc := range []struct{ session, path, want string }{
+		{"hufu1", "/home/u/github/hufu1", ""},
+		{"ai-issue-344-hufu1", "/home/u/github/hufu1", "github/hufu1"},
+		{"ai-issue-344-hufu1", "/home/u/github/hufu1/", "github/hufu1"},
+		{"my-app-v2", "/home/u/src/my app.v2", ""},
+		{"orphan", "", ""},
+	} {
+		if got := sessionPathLabel(tc.session, tc.path); got != tc.want {
+			t.Errorf("sessionPathLabel(%q, %q) = %q; want %q", tc.session, tc.path, got, tc.want)
+		}
+	}
+}
+
 func TestShortDisambiguator(t *testing.T) {
 	// /home/u/work/foo → "work/foo"
 	got := shortDisambiguator("/home/u/work/foo")

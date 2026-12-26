@@ -7,7 +7,7 @@ Sessions／All 清單的列與底部狀態列都不標示等待狀態，也不�
 `Ctrl-w` 或滑鼠點選 Waiting tab 會列出每個待處理 pane。每列依序顯示狀態、等待
 時間、session、Agent、window/pane，以及需要回答的內容摘要（從畫面擷取；沒有時
 顯示 Agent 事件提供的任務或最後回覆）。寬度小於 80 欄時，游標列下方會另外顯示
-目標 pane 與摘要。
+目標 pane 與摘要。清單欄寬 ≥ 60 欄時，這些欄位各自對齊成欄（省略 ` · ` 分隔符號）。
 標題列持續顯示監控範圍，例如 `Pinned 2/7 workspaces · 3 agent(s)`：已監控數量、
 workspace 總數（不含 E-ink 配對 session）與範圍內的 Agent pane 數；
 `pinned_only = false` 時顯示 `All`。清單空白時會說明原因：

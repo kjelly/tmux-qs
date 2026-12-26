@@ -18,7 +18,8 @@ type NamingConfig struct {
 	//   "hash6":                     append a 6-char path hash
 	Strategy string `toml:"strategy"`
 
-	// ShowPathWhenDuplicate enables short path labels for aliases of
+	// ShowPathWhenDuplicate enables short path labels: on session rows
+	// whose name differs from the directory name, and on Panes rows for
 	// distinct directories with the same basename. Default true.
 	ShowPathWhenDuplicate *bool `toml:"show_path_when_duplicate"`
 }
@@ -139,6 +140,22 @@ func findDuplicateBasenames(info map[string]sessionInfo) map[string]bool {
 	return duplicates
 }
 
+// sessionPathLabel is the parent/directory label of a session row. It is
+// shown whenever the session name does not already name its directory, so
+// a session such as "ai-issue-344-foo" in ~/src/foo reads "src/foo". A name
+// derived from the directory (tmux-safe form included) needs no label.
+func sessionPathLabel(session, path string) string {
+	if path == "" {
+		return ""
+	}
+	path = filepath.Clean(path)
+	base := filepath.Base(path)
+	if session == base || session == sanitizeSessionName(base) {
+		return ""
+	}
+	return shortDisambiguator(path)
+}
+
 // paneDuplicateBasenames is findDuplicateBasenames for Panes rows
 // (display \t session \t paneID \t cwd): directory names used by more than
 // one distinct pane directory.
@@ -152,9 +169,10 @@ func paneDuplicateBasenames(items []string) map[string]bool {
 	return findDuplicateBasenames(info)
 }
 
-// panePathLabel applies the session-row path rule to a Panes row: the
+// panePathLabel is the path label of a Panes row. Unlike session rows, the
 // parent/directory label appears only when another directory in the list has
-// the same name and the session name does not already match it.
+// the same name and the session name does not already match it; pane
+// directories vary too much to label every row.
 func panePathLabel(item string, duplicates map[string]bool) string {
 	f := strings.Split(item, "\t")
 	if len(f) < 4 || f[3] == "" {

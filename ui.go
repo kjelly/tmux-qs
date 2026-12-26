@@ -351,7 +351,12 @@ type model struct {
 	// itemsMsg. Used by renderEntry for window/pane count display.
 	sessionInfo map[string]sessionInfo
 
-	// dupBasenames tracks distinct roots with the same basename for display.
+	// rowCols is the column layout of the frame being rendered; renderView
+	// sets it on its own copy of the model so rows are measured once.
+	rowCols *tableLayout
+
+	// dupBasenames tracks distinct roots with the same basename; Panes
+	// rows use it to decide which rows get a path label.
 	dupBasenames map[string]bool
 	// entryHintPath is the cwd hint for m.items[i] when the row
 	// is a tmux session whose directory basename collides with

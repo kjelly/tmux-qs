@@ -667,9 +667,9 @@ func isBinaryFile(path string) bool {
 //	session:win.pane [cmd] 「title」
 //
 // where:
-//   - the pane's working directory is not part of the text. Like session
-//     rows, a pane row gets a short path label only when its directory name
-//     is ambiguous (see panePathLabel); the full path is in the preview.
+//   - the pane's working directory is not part of the text. A pane row
+//     gets a short path label only when its directory name is ambiguous
+//     (see panePathLabel); the full path is in the preview.
 //   - "title" is `#{pane_title}` (set by shells/editors/agents via
 //     OSC 0/2; falls back to foreground command when unset). If
 //     title is empty or identical to cmd, the entire "「」" segment

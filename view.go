@@ -2,7 +2,6 @@ package main
 
 import (
 	"fmt"
-	"path/filepath"
 	"strings"
 	"unicode/utf8"
 
@@ -156,6 +155,8 @@ func (m model) renderView() string {
 		}
 	}
 
+	layout := m.tableLayout()
+	m.rowCols = &layout
 	for row := m.offset; row < end; row++ {
 		idx := m.filtered[row]
 		// A terminal expands a tab to the next stop while the width
@@ -412,11 +413,16 @@ func (m model) renderEntry(idx int, isCursor bool) string {
 		b.WriteString(m.styles.dim.Render(badge) + "  " + text)
 		return b.String()
 	}
-	rawItem := entry
-	if m.src == srcWindows || m.src == srcPanes || m.src == srcWaiting {
-		rawItem = strings.SplitN(rawItem, "\t", 2)[0]
-	}
+	rawItem := m.rowText(entry)
 	trimmed := strings.TrimSpace(rawItem)
+	layout := m.rowCols
+	if layout == nil {
+		l := m.tableLayout()
+		layout = &l
+	}
+	running := m.runningRow(trimmed)
+	cols := layout.columns(running)
+	table := cols.cells[0] > 0
 	// Apply fuzzy-match highlighting to the raw item text BEFORE
 	// prepending the mark/pin prefixes (so the prefixes don't get
 	// falsely highlighted) and BEFORE the isCursor style (so the
@@ -430,16 +436,32 @@ func (m model) renderEntry(idx int, isCursor bool) string {
 	if (m.src == srcAll || m.src == srcDefault) && branch != "" {
 		itemIdx, branchIdx = splitCompositeMatches(len(rawItem), itemIdx)
 	}
-	text := highlightMatches(rawItem, itemIdx, m.styles.highlight)
-	if m.marked != nil && m.marked[idx] {
-		text = m.styles.success.Render(glyph("✓", "[x]")+" ") + text
+	// Panes and Waiting rows become table cells in a wide list.
+	var spans [][2]int
+	if table {
+		spans, _ = rowCellSpans(m.src, rawItem)
 	}
-	if m.currentWorkspaceRow(entry) {
-		text = "[current] " + text
+	cellText := func(span [2]int) string {
+		var cellIdx []int
+		for _, i := range itemIdx {
+			if i >= span[0] && i < span[1] {
+				cellIdx = append(cellIdx, i-span[0])
+			}
+		}
+		return highlightMatches(rawItem[span[0]:span[1]], cellIdx, m.styles.highlight)
 	}
-	if m.pinned[trimmed] {
-		text = glyph("📌", "[pin]") + " " + text
+	var text string
+	switch {
+	case spans != nil:
+		text = cellText(spans[0])
+	case !isCursor && !running && m.src != srcFiles && pathParentLen(rawItem) > 0:
+		// The directory name identifies the row; its parent path recedes.
+		cut := pathParentLen(rawItem)
+		text = highlightMatchesOn(rawItem[:cut], itemIdx, m.styles.highlight, func(plain string) string { return m.styles.dim.Render(plain) }) + cellText([2]int{cut, len(rawItem)})
+	default:
+		text = highlightMatches(rawItem, itemIdx, m.styles.highlight)
 	}
+	text = m.rowNamePrefix(idx, entry, trimmed) + text
 	var details []string
 	if m.hasSessionNote(entry) {
 		if m.src == srcWaiting {
@@ -467,11 +489,9 @@ func (m model) renderEntry(idx int, isCursor bool) string {
 		details = append(details, m.styles.dim.Render(fmt.Sprintf("%dw %dp", si.windows, si.panes)))
 	}
 	if si, ok := m.sessionInfo[trimmed]; ok && si.path != "" && showPathWhenDuplicate(m.cfg()) {
-		path := filepath.Clean(si.path)
-		base := filepath.Base(path)
 		_, session := sessionServer(trimmed)
-		if session != base && m.dupBasenames[base] {
-			details = append(details, m.styles.dim.Render(shortDisambiguator(path)))
+		if label := sessionPathLabel(session, si.path); label != "" {
+			details = append(details, m.styles.dim.Render(label))
 		}
 	}
 	if m.src == srcPanes && showPathWhenDuplicate(m.cfg()) {
@@ -490,7 +510,39 @@ func (m model) renderEntry(idx int, isCursor bool) string {
 	if g := entryGroup(trimmed); g != "" {
 		details = append(details, m.styles.dim.Render("≡ "+g))
 	}
+	if spans != nil {
+		cells := []tableCell{{text: b.String()}}
+		for _, span := range spans[1:] {
+			cell := cellText(span)
+			if isCursor {
+				cell = m.renderSelected(cell)
+			}
+			cells = append(cells, tableCell{text: cell})
+		}
+		if branch != "" {
+			details = append([]string{branch + dirtyMark}, details...)
+		}
+		return layoutTableCells(cells, details, 0, m.rowTail(trimmed), m.listWidth(), cols)
+	}
+	if table {
+		return layoutTableRow(b.String(), branch, dirtyMark, details, m.rowTail(trimmed), m.listWidth(), cols)
+	}
 	return layoutRow(b.String(), branch, dirtyMark, details, m.rowTail(trimmed), m.listWidth())
+}
+
+// rowNamePrefix is the pin, current and mark labels ahead of a row's name.
+func (m model) rowNamePrefix(idx int, entry, trimmed string) string {
+	prefix := ""
+	if m.pinned[trimmed] {
+		prefix = glyph("📌", "[pin]") + " "
+	}
+	if m.currentWorkspaceRow(entry) {
+		prefix += "[current] "
+	}
+	if m.marked != nil && m.marked[idx] {
+		prefix += m.styles.success.Render(glyph("✓", "[x]") + " ")
+	}
+	return prefix
 }
 
 // highlightMatches returns s with the characters at the given byte
@@ -503,8 +555,30 @@ func (m model) renderEntry(idx int, isCursor bool) string {
 // Duplicate indices pointing at the same rune are merged (the rune is
 // only rendered once).
 func highlightMatches(s string, indices []int, style lipgloss.Style) string {
-	if len(indices) == 0 || s == "" {
+	return highlightMatchesOn(s, indices, style, func(plain string) string { return plain })
+}
+
+// pathParentLen is the length of the parent part of a path-like row name,
+// up to and including its last slash; 0 when the name is not a path.
+func pathParentLen(name string) int {
+	if !strings.HasPrefix(name, "~/") && !strings.HasPrefix(name, "/") {
+		return 0
+	}
+	cut := strings.LastIndex(strings.TrimRight(name, "/"), "/") + 1
+	if cut >= len(name) {
+		return 0
+	}
+	return cut
+}
+
+// highlightMatchesOn is highlightMatches with the unmatched text passed
+// through base, for text that as a whole carries a style of its own.
+func highlightMatchesOn(s string, indices []int, style lipgloss.Style, base func(string) string) string {
+	if s == "" {
 		return s
+	}
+	if len(indices) == 0 {
+		return base(s)
 	}
 	// Mark every byte that belongs to a rune containing at least one
 	// match index. Then walk the string rune-by-rune and emit
@@ -542,7 +616,7 @@ func highlightMatches(s string, indices []int, style lipgloss.Style) string {
 				if inHighlight {
 					b.WriteString(style.Render(seg.String()))
 				} else {
-					b.WriteString(seg.String())
+					b.WriteString(base(seg.String()))
 				}
 				seg.Reset()
 			}
@@ -555,7 +629,7 @@ func highlightMatches(s string, indices []int, style lipgloss.Style) string {
 		if inHighlight {
 			b.WriteString(style.Render(seg.String()))
 		} else {
-			b.WriteString(seg.String())
+			b.WriteString(base(seg.String()))
 		}
 	}
 	return b.String()
