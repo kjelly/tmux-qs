@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 )
 
 // TestSessionPreviewActivePaneOnly verifies that the session preview
@@ -262,7 +262,7 @@ func TestUIPreviewUpdateAndLayout(t *testing.T) {
 	// 3. Test View layout split for wide terminals (width >= 80)
 	m.width = 90
 	m.height = 20
-	viewWide := m.View()
+	viewWide := m.View().Content
 	if !strings.Contains(viewWide, " │ ") {
 		t.Error("expected wide view to contain the side-by-side divider ' │ '")
 	}
@@ -270,7 +270,7 @@ func TestUIPreviewUpdateAndLayout(t *testing.T) {
 	// 4. Test View layout fallback for narrow terminals (width < 80)
 	m.width = 60
 	m.height = 20
-	viewNarrow := m.View()
+	viewNarrow := m.View().Content
 	if strings.Contains(viewNarrow, " │ ") {
 		t.Error("expected narrow view to NOT contain the side-by-side divider ' │ '")
 	}

@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 )
 
 func startExtraTestTmuxServer(t *testing.T, name string) (tmuxServerSpec, string) {
@@ -45,11 +45,11 @@ func withAllServerEndpoints(t *testing.T, endpoints []tmuxServerEndpoint) {
 func typeRunes(t *testing.T, m model, s string) model {
 	t.Helper()
 	for _, r := range s {
-		var msg tea.KeyMsg
+		var msg tea.KeyPressMsg
 		if r == ' ' {
-			msg = tea.KeyMsg{Type: tea.KeySpace, Runes: []rune{' '}}
+			msg = tea.KeyPressMsg{Code: tea.KeySpace, Text: " "}
 		} else {
-			msg = tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{r}}
+			msg = tea.KeyPressMsg{Code: r, Text: string(r)}
 		}
 		next, _ := m.Update(msg)
 		m = next.(model)
@@ -122,7 +122,7 @@ func TestActionSendZeroMatchCompatibilityPrefillsLastSelected(t *testing.T) {
 	}
 
 	// Alt-Enter opens Send editor pinned to beta with "/continue" prefilled.
-	next, _ := m.Update(tea.KeyMsg{Type: tea.KeyEnter, Alt: true})
+	next, _ := m.Update(tea.KeyPressMsg{Code: tea.KeyEnter, Mod: tea.ModAlt})
 	m2 := next.(model)
 	if m2.mode != modeActionInput || m2.actionKind != actionSend {
 		t.Fatalf("expected modeActionInput/actionSend, got mode=%v kind=%v err=%q", m2.mode, m2.actionKind, m2.errText)
@@ -133,14 +133,14 @@ func TestActionSendZeroMatchCompatibilityPrefillsLastSelected(t *testing.T) {
 	if m2.actionInput.Value() != "/continue" {
 		t.Fatalf("prefill = %q, want /continue", m2.actionInput.Value())
 	}
-	view := m2.View()
+	view := m2.View().Content
 	for _, want := range []string{"Server:", "Session: beta", "Pane: beta:", m2.actionTarget.paneID} {
 		if !strings.Contains(view, want) {
 			t.Errorf("Send editor view missing %q:\n%s", want, view)
 		}
 	}
 	// Esc cancels and restores the search query.
-	next, _ = m2.Update(tea.KeyMsg{Type: tea.KeyEsc})
+	next, _ = m2.Update(tea.KeyPressMsg{Code: tea.KeyEsc})
 	m3 := next.(model)
 	if m3.mode != modeList || m3.input.Value() != "/continue" {
 		t.Fatalf("after Esc: mode=%v input=%q, want modeList and /continue", m3.mode, m3.input.Value())
@@ -161,7 +161,7 @@ func TestActionSendSpaceIsolationAndSubmitDistinction(t *testing.T) {
 	m.rememberSelection()
 
 	// Open Send editor.
-	next, _ := m.Update(tea.KeyMsg{Type: tea.KeyEnter, Alt: true})
+	next, _ := m.Update(tea.KeyPressMsg{Code: tea.KeyEnter, Mod: tea.ModAlt})
 	m2 := next.(model)
 	if m2.mode != modeActionInput || m2.actionTarget.paneID != paneID {
 		t.Fatalf("unexpected open state: mode=%v pane=%q want=%q", m2.mode, m2.actionTarget.paneID, paneID)
@@ -180,7 +180,7 @@ func TestActionSendSpaceIsolationAndSubmitDistinction(t *testing.T) {
 	}
 
 	// Alt-Enter inside Send editor sends text WITHOUT Enter (stays buffered, no GOT: line).
-	next, cmd := m2.Update(tea.KeyMsg{Type: tea.KeyEnter, Alt: true})
+	next, cmd := m2.Update(tea.KeyPressMsg{Code: tea.KeyEnter, Mod: tea.ModAlt})
 	m3 := next.(model)
 	if cmd == nil {
 		t.Fatal("expected cmd for text-only send")
@@ -200,10 +200,10 @@ func TestActionSendSpaceIsolationAndSubmitDistinction(t *testing.T) {
 	}
 
 	// Open Send editor again and press Enter (send + Enter) to submit.
-	next, _ = m4.Update(tea.KeyMsg{Type: tea.KeyEnter, Alt: true})
+	next, _ = m4.Update(tea.KeyPressMsg{Code: tea.KeyEnter, Mod: tea.ModAlt})
 	m5 := next.(model)
 	m5 = typeRunes(t, m5, "!")
-	next, cmd = m5.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	next, cmd = m5.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	m6 := next.(model)
 	if cmd == nil {
 		t.Fatal("expected cmd for send+Enter")
@@ -242,16 +242,16 @@ func TestActionSendWaitingPaneTargetingAndExplicitPaneRow(t *testing.T) {
 		panes: []waitingPane{{session: "agent", paneID: waitingPaneID, state: "answer needed"}},
 	}
 
-	next, _ := m.Update(tea.KeyMsg{Type: tea.KeyEnter, Alt: true})
+	next, _ := m.Update(tea.KeyPressMsg{Code: tea.KeyEnter, Mod: tea.ModAlt})
 	m2 := next.(model)
 	if m2.actionTarget.paneID != waitingPaneID || !m2.actionWaitingPane {
 		t.Fatalf("expected waiting pane %s pinned, got pane=%s waiting=%v", waitingPaneID, m2.actionTarget.paneID, m2.actionWaitingPane)
 	}
-	if !strings.Contains(m2.View(), "(waiting)") {
-		t.Errorf("expected (waiting) indicator in view:\n%s", m2.View())
+	if !strings.Contains(m2.View().Content, "(waiting)") {
+		t.Errorf("expected (waiting) indicator in view:\n%s", m2.View().Content)
 	}
 	m2.actionInput.SetValue("ping-wait")
-	_, cmd := m2.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	_, cmd := m2.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	done := cmd().(actionSendDoneMsg)
 	if done.err != nil {
 		t.Fatalf("send to waiting pane failed: %v", done.err)
@@ -264,7 +264,7 @@ func TestActionSendWaitingPaneTargetingAndExplicitPaneRow(t *testing.T) {
 	m3.items = []string{"agent:0.0 [sh] /tmp\tagent\t" + activePane + "\t/tmp"}
 	m3.filtered = []int{0}
 	m3.waiting = m.waiting
-	next, _ = m3.Update(tea.KeyMsg{Type: tea.KeyEnter, Alt: true})
+	next, _ = m3.Update(tea.KeyPressMsg{Code: tea.KeyEnter, Mod: tea.ModAlt})
 	m4 := next.(model)
 	if m4.actionTarget.paneID != activePane || m4.actionWaitingPane {
 		t.Fatalf("explicit pane row redirected: got pane=%s waiting=%v want=%s", m4.actionTarget.paneID, m4.actionWaitingPane, activePane)
@@ -294,16 +294,16 @@ func TestActionCrossServerDuplicateAndPrefixNames(t *testing.T) {
 	m.cursor = 1 // [srv2] beta
 
 	// Send to [srv2] beta only.
-	next, _ := m.Update(tea.KeyMsg{Type: tea.KeyEnter, Alt: true})
+	next, _ := m.Update(tea.KeyPressMsg{Code: tea.KeyEnter, Mod: tea.ModAlt})
 	m2 := next.(model)
 	if m2.actionServerLabel != "srv2" || m2.actionTarget.paneID != pane2 {
 		t.Fatalf("expected srv2/%s, got %s/%s", pane2, m2.actionServerLabel, m2.actionTarget.paneID)
 	}
-	if !strings.Contains(m2.View(), "Server: srv2") {
-		t.Errorf("view missing Server: srv2:\n%s", m2.View())
+	if !strings.Contains(m2.View().Content, "Server: srv2") {
+		t.Errorf("view missing Server: srv2:\n%s", m2.View().Content)
 	}
 	m2.actionInput.SetValue("only-srv2")
-	_, cmd := m2.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	_, cmd := m2.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	if done := cmd().(actionSendDoneMsg); done.err != nil {
 		t.Fatalf("cross-server send failed: %v", done.err)
 	}
@@ -313,13 +313,13 @@ func TestActionCrossServerDuplicateAndPrefixNames(t *testing.T) {
 	}
 
 	// Rename [srv2] beta -> beta-renamed without touching srv1 beta or beta-2.
-	next, _ = m.Update(tea.KeyMsg{Type: tea.KeyCtrlR})
+	next, _ = m.Update(tea.KeyPressMsg{Code: 'r', Mod: tea.ModCtrl})
 	m3 := next.(model)
 	if m3.actionServerLabel != "srv2" || m3.actionTarget.session != "beta" {
 		t.Fatalf("rename target = %s/%s, want srv2/beta", m3.actionServerLabel, m3.actionTarget.session)
 	}
 	m3.actionInput.SetValue("beta-renamed")
-	_, cmd = m3.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	_, cmd = m3.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	if done := cmd().(actionRenameDoneMsg); done.err != nil {
 		t.Fatalf("cross-server rename failed: %v", done.err)
 	}
@@ -355,7 +355,7 @@ func TestActionTargetVerificationFailurePreservesTextAndEscCancels(t *testing.T)
 	m.cursor = 1
 	m.input.SetValue("b")
 
-	next, _ := m.Update(tea.KeyMsg{Type: tea.KeyEnter, Alt: true})
+	next, _ := m.Update(tea.KeyPressMsg{Code: tea.KeyEnter, Mod: tea.ModAlt})
 	m2 := next.(model)
 	if m2.mode != modeActionInput || m2.actionKind != actionSend {
 		t.Fatalf("expected Send editor to open, got mode=%v err=%q", m2.mode, m2.errText)
@@ -364,7 +364,7 @@ func TestActionTargetVerificationFailurePreservesTextAndEscCancels(t *testing.T)
 	if err := tmuxRun("kill-session", "-t", "=beta"); err != nil {
 		t.Fatalf("kill beta: %v", err)
 	}
-	next, cmd := m2.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	next, cmd := m2.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	m3 := next.(model)
 	done := cmd().(actionSendDoneMsg)
 	if done.err == nil {
@@ -382,7 +382,7 @@ func TestActionTargetVerificationFailurePreservesTextAndEscCancels(t *testing.T)
 		t.Fatal("expected error message in status")
 	}
 	// Esc cancels and restores search input.
-	next, _ = m4.Update(tea.KeyMsg{Type: tea.KeyEsc})
+	next, _ = m4.Update(tea.KeyPressMsg{Code: tea.KeyEsc})
 	m5 := next.(model)
 	if m5.mode != modeList || m5.input.Value() != "b" {
 		t.Fatalf("Esc did not restore list state: mode=%v input=%q", m5.mode, m5.input.Value())
@@ -396,10 +396,10 @@ func TestActionTargetVerificationFailurePreservesTextAndEscCancels(t *testing.T)
 	m6.items = []string{"alpha", "gamma"}
 	m6.filtered = []int{0, 1}
 	m6.cursor = 1
-	next, _ = m6.Update(tea.KeyMsg{Type: tea.KeyCtrlR})
+	next, _ = m6.Update(tea.KeyPressMsg{Code: 'r', Mod: tea.ModCtrl})
 	m7 := next.(model)
 	m7.actionInput.SetValue("alpha")
-	next, cmd = m7.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	next, cmd = m7.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	m8 := next.(model)
 	rdone := cmd().(actionRenameDoneMsg)
 	if rdone.err == nil {
@@ -423,7 +423,7 @@ func TestActionNewSessionIndependentFieldAndEscRestore(t *testing.T) {
 	m.input.SetValue("al")
 	m.rememberSelection()
 
-	next, _ := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'m'}, Alt: true})
+	next, _ := m.Update(tea.KeyPressMsg{Code: 'm', Mod: tea.ModAlt})
 	m2 := next.(model)
 	if m2.mode != modeActionInput || m2.actionKind != actionNewSession {
 		t.Fatalf("expected New session editor, got mode=%v kind=%v", m2.mode, m2.actionKind)
@@ -433,17 +433,17 @@ func TestActionNewSessionIndependentFieldAndEscRestore(t *testing.T) {
 		t.Fatalf("new-session typing mutated list state: input=%q cursor=%d", m2.input.Value(), m2.cursor)
 	}
 	// Cancel restores search & cursor.
-	next, _ = m2.Update(tea.KeyMsg{Type: tea.KeyEsc})
+	next, _ = m2.Update(tea.KeyPressMsg{Code: tea.KeyEsc})
 	m3 := next.(model)
 	if m3.mode != modeList || m3.input.Value() != "al" {
 		t.Fatalf("Esc did not restore list: mode=%v input=%q", m3.mode, m3.input.Value())
 	}
 
 	// Reopen and confirm creation.
-	next, _ = m3.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'m'}, Alt: true})
+	next, _ = m3.Update(tea.KeyPressMsg{Code: 'm', Mod: tea.ModAlt})
 	m4 := next.(model)
 	m4 = typeRunes(t, m4, "my workspace")
-	_, cmd := m4.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	_, cmd := m4.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	msg := cmd().(switchedMsg)
 	if msg.path != "my-workspace" {
 		t.Fatalf("created session = %q, want my-workspace", msg.path)
@@ -498,7 +498,7 @@ func TestActionEscIgnoredWhilePending(t *testing.T) {
 	m := newModel()
 	m.mode = modeActionInput
 	m.actionPending = true
-	next, _ := m.Update(tea.KeyMsg{Type: tea.KeyEsc})
+	next, _ := m.Update(tea.KeyPressMsg{Code: tea.KeyEsc})
 	if got := next.(model).mode; got != modeActionInput {
 		t.Fatalf("mode = %v, want the editor to wait for its result", got)
 	}

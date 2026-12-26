@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"sync"
 	"testing"
@@ -653,8 +654,7 @@ const (
 	sgrButtonWheelDn = 65
 )
 
-// TestPTYMouseWheel verifies the binary handles mouse wheel events
-// (scroll up/down) without crashing.
+// TestPTYMouseWheel checks button-free hover and wheel events in a real PTY.
 func TestPTYMouseWheel(t *testing.T) {
 	binary := buildTestBinary(t)
 	env := isolatedPTYEnv(t)
@@ -663,6 +663,15 @@ func TestPTYMouseWheel(t *testing.T) {
 
 	waitForPTYOutput(t, proc, 10*time.Second, func(s string) bool {
 		return containsVisible(s, "[Sessions]")
+	})
+
+	// SGR 35 reports motion without a button. Hover over Sessions (column
+	// 4, row 2) and check the terminal receives an underlined repaint.
+	before := len(proc.output.String())
+	writePTY(t, proc, "\x1b[<35;4;2M")
+	underline := regexp.MustCompile("\x1b\\[(?:[0-9]+;)*4(?:;[0-9]+)*m")
+	waitForPTYOutput(t, proc, 3*time.Second, func(s string) bool {
+		return underline.MatchString(s[before:]) && containsVisible(s[before:], "[Sessions]")
 	})
 
 	// Send wheel down events.

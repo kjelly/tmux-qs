@@ -13,7 +13,7 @@ import (
 	"syscall"
 	"time"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 )
 
 const (
@@ -382,10 +382,7 @@ func main() {
 		}
 	}
 
-	// Detect the terminal background before Bubble Tea takes over stdin
-	// (termenv in tmux never issues OSC queries, and lipgloss only does
-	// its one-shot background probe lazily on first render — by then the
-	// OSC 11 reply is unreadable). See theme.go.
+	// Resolve the initial tmux theme before creating the picker.
 	themeWatch := initTheme()
 
 	// restoreLastView: when this is the default TUI invocation (no
@@ -408,7 +405,7 @@ func main() {
 	m := newModel(themeWatch, restoreLastView, vimEnabled, openSnippets)
 	events := newWatchEventHub(context.Background())
 	m.watchEvents = events
-	p := tea.NewProgram(m, tea.WithAltScreen(), tea.WithMouseAllMotion())
+	p := tea.NewProgram(m)
 	final, err := runPickerWithWatchEvents(p, events)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)

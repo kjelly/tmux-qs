@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 )
 
 func newNavTestModel(t *testing.T, vimEnabled bool) model {
@@ -240,7 +240,7 @@ func TestIssue18EscFromSnippetsRestoresQueryCursorAndPreview(t *testing.T) {
 	seedPreviewScroll(&m, "beta-6", 40, 7)
 
 	// Open snippets via Space (gamepad Y).
-	next, _ := m.Update(tea.KeyMsg{Type: tea.KeySpace})
+	next, _ := m.Update(tea.KeyPressMsg{Code: tea.KeySpace, Text: " "})
 	m = next.(model)
 	if m.mode != modeSnippetSelect {
 		t.Fatalf("mode = %v, want modeSnippetSelect", m.mode)
@@ -250,7 +250,7 @@ func TestIssue18EscFromSnippetsRestoresQueryCursorAndPreview(t *testing.T) {
 	}
 
 	// Return via Esc (gamepad B).
-	next, cmd := m.Update(tea.KeyMsg{Type: tea.KeyEsc})
+	next, cmd := m.Update(tea.KeyPressMsg{Code: tea.KeyEsc})
 	m = next.(model)
 	assertNotQuitCmd(t, cmd, "Esc from snippets")
 	assertRestoredListState(t, m, srcDefault, "beta", "go", "work", "beta-6", wantOffset, 7)
@@ -283,12 +283,12 @@ func TestEscRestoresStateFromAllSubViews(t *testing.T) {
 		}
 		t.Setenv("PATH", fakeBin+string(os.PathListSeparator)+os.Getenv("PATH"))
 		m, wantOff := setupParent(t)
-		next, _ := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'v'}, Alt: true})
+		next, _ := m.Update(tea.KeyPressMsg{Code: 'v', Mod: tea.ModAlt})
 		m = next.(model)
 		if m.mode != modeAgentSelect {
 			t.Fatalf("mode = %v, want modeAgentSelect", m.mode)
 		}
-		next, cmd := m.Update(tea.KeyMsg{Type: tea.KeyEsc})
+		next, cmd := m.Update(tea.KeyPressMsg{Code: tea.KeyEsc})
 		m = next.(model)
 		assertNotQuitCmd(t, cmd, "Esc from agent select")
 		assertRestoredListState(t, m, srcDefault, "beta", "", "work", "beta-6", wantOff, 5)
@@ -296,12 +296,12 @@ func TestEscRestoresStateFromAllSubViews(t *testing.T) {
 
 	t.Run("template select", func(t *testing.T) {
 		m, wantOff := setupParent(t)
-		next, _ := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'t'}, Alt: true})
+		next, _ := m.Update(tea.KeyPressMsg{Code: 't', Mod: tea.ModAlt})
 		m = next.(model)
 		if m.mode != modeAgentSelect || !m.templateMode {
 			t.Fatalf("mode=%v templateMode=%v, want modeAgentSelect templateMode=true", m.mode, m.templateMode)
 		}
-		next, cmd := m.Update(tea.KeyMsg{Type: tea.KeyEsc})
+		next, cmd := m.Update(tea.KeyPressMsg{Code: tea.KeyEsc})
 		m = next.(model)
 		assertNotQuitCmd(t, cmd, "Esc from template select")
 		if m.templateMode {
@@ -312,13 +312,13 @@ func TestEscRestoresStateFromAllSubViews(t *testing.T) {
 
 	t.Run("files", func(t *testing.T) {
 		m, wantOff := setupParent(t)
-		next, _ := m.Update(tea.KeyMsg{Type: tea.KeyCtrlF})
+		next, _ := m.Update(tea.KeyPressMsg{Code: 'f', Mod: tea.ModCtrl})
 		m = next.(model)
 		if m.src != srcFiles {
 			t.Fatalf("src = %v, want srcFiles", m.src)
 		}
 		cancelledGen := m.loadGeneration
-		next, cmd := m.Update(tea.KeyMsg{Type: tea.KeyEsc})
+		next, cmd := m.Update(tea.KeyPressMsg{Code: tea.KeyEsc})
 		m = next.(model)
 		assertNotQuitCmd(t, cmd, "Esc from files")
 		assertRestoredListState(t, m, srcDefault, "beta", "", "work", "beta-6", wantOff, 5)
@@ -331,7 +331,7 @@ func TestEscRestoresStateFromAllSubViews(t *testing.T) {
 
 	t.Run("branches", func(t *testing.T) {
 		m, wantOff := setupParent(t)
-		next, _ := m.Update(tea.KeyMsg{Type: tea.KeyCtrlB})
+		next, _ := m.Update(tea.KeyPressMsg{Code: 'b', Mod: tea.ModCtrl})
 		m = next.(model)
 		next, _ = m.Update(branchesMsg{
 			generation: m.loadGeneration,
@@ -342,7 +342,7 @@ func TestEscRestoresStateFromAllSubViews(t *testing.T) {
 		if m.mode != modeBranch {
 			t.Fatalf("mode = %v, want modeBranch", m.mode)
 		}
-		next, cmd := m.Update(tea.KeyMsg{Type: tea.KeyEsc})
+		next, cmd := m.Update(tea.KeyPressMsg{Code: tea.KeyEsc})
 		m = next.(model)
 		assertNotQuitCmd(t, cmd, "Esc from branches")
 		assertRestoredListState(t, m, srcDefault, "beta", "", "work", "beta-6", wantOff, 5)
@@ -359,14 +359,12 @@ func TestEscRestoresStateFromAllSubViews(t *testing.T) {
 		setSelection(t, &m, "beta-6")
 		wantOff := m.offset
 		seedPreviewScroll(&m, "beta-6", 40, 5)
-		// Map f8 -> ctrl+, because Bubble Tea v1 does not construct ctrl+, from a KeyType literal.
-		m.keymap = map[string]string{"f8": "ctrl+,"}
-		next, _ := m.Update(tea.KeyMsg{Type: tea.KeyF8})
+		next, _ := m.Update(tea.KeyPressMsg{Code: ',', Mod: tea.ModCtrl})
 		m = next.(model)
 		if m.mode != modeTag {
 			t.Fatalf("mode = %v, want modeTag", m.mode)
 		}
-		next, cmd := m.Update(tea.KeyMsg{Type: tea.KeyEsc})
+		next, cmd := m.Update(tea.KeyPressMsg{Code: tea.KeyEsc})
 		m = next.(model)
 		assertNotQuitCmd(t, cmd, "Esc from tags")
 		assertRestoredListState(t, m, srcDefault, "beta", "go", "work", "beta-6", wantOff, 5)
@@ -374,14 +372,12 @@ func TestEscRestoresStateFromAllSubViews(t *testing.T) {
 
 	t.Run("groups", func(t *testing.T) {
 		m, wantOff := setupParent(t)
-		// Map f9 -> ctrl+; because Bubble Tea v1 does not construct ctrl+; from a KeyType literal.
-		m.keymap = map[string]string{"f9": "ctrl+;"}
-		next, _ := m.Update(tea.KeyMsg{Type: tea.KeyF9})
+		next, _ := m.Update(tea.KeyPressMsg{Code: ';', Mod: tea.ModCtrl})
 		m = next.(model)
 		if m.mode != modeGroup {
 			t.Fatalf("mode = %v, want modeGroup", m.mode)
 		}
-		next, cmd := m.Update(tea.KeyMsg{Type: tea.KeyEsc})
+		next, cmd := m.Update(tea.KeyPressMsg{Code: tea.KeyEsc})
 		m = next.(model)
 		assertNotQuitCmd(t, cmd, "Esc from groups")
 		assertRestoredListState(t, m, srcDefault, "beta", "", "work", "beta-6", wantOff, 5)
@@ -389,13 +385,13 @@ func TestEscRestoresStateFromAllSubViews(t *testing.T) {
 
 	t.Run("session notes", func(t *testing.T) {
 		m, wantOff := setupParent(t)
-		next, _ := m.Update(tea.KeyMsg{Type: tea.KeyCtrlL})
+		next, _ := m.Update(tea.KeyPressMsg{Code: 'l', Mod: tea.ModCtrl})
 		m = next.(model)
 		if m.mode != modeSessionNote {
 			t.Fatalf("mode = %v, want modeSessionNote", m.mode)
 		}
 		m.noteEditor.SetValue("discard")
-		next, cmd := m.Update(tea.KeyMsg{Type: tea.KeyEsc})
+		next, cmd := m.Update(tea.KeyPressMsg{Code: tea.KeyEsc})
 		m = next.(model)
 		assertNotQuitCmd(t, cmd, "Esc from session notes")
 		assertRestoredListState(t, m, srcDefault, "beta", "", "work", "beta-6", wantOff, 5)
@@ -403,13 +399,13 @@ func TestEscRestoresStateFromAllSubViews(t *testing.T) {
 
 	t.Run("actions (commands palette)", func(t *testing.T) {
 		m, wantOff := setupParent(t)
-		next, _ := m.Update(tea.KeyMsg{Type: tea.KeyCtrlO})
+		next, _ := m.Update(tea.KeyPressMsg{Code: 'o', Mod: tea.ModCtrl})
 		m = next.(model)
 		if m.src != srcCommands {
 			t.Fatalf("src = %v, want srcCommands", m.src)
 		}
 		cancelledGen := m.loadGeneration
-		next, cmd := m.Update(tea.KeyMsg{Type: tea.KeyEsc})
+		next, cmd := m.Update(tea.KeyPressMsg{Code: tea.KeyEsc})
 		m = next.(model)
 		assertNotQuitCmd(t, cmd, "Esc from commands")
 		assertRestoredListState(t, m, srcDefault, "beta", "", "work", "beta-6", wantOff, 5)
@@ -422,7 +418,7 @@ func TestEscRestoresStateFromAllSubViews(t *testing.T) {
 
 	t.Run("windows", func(t *testing.T) {
 		m, wantOff := setupParent(t)
-		next, _ := m.Update(tea.KeyMsg{Type: tea.KeyCtrlV})
+		next, _ := m.Update(tea.KeyPressMsg{Code: 'v', Mod: tea.ModCtrl})
 		m = next.(model)
 		next, _ = m.Update(windowsMsg{
 			generation: m.loadGeneration,
@@ -432,7 +428,7 @@ func TestEscRestoresStateFromAllSubViews(t *testing.T) {
 		if m.src != srcWindows {
 			t.Fatalf("src = %v, want srcWindows", m.src)
 		}
-		next, cmd := m.Update(tea.KeyMsg{Type: tea.KeyEsc})
+		next, cmd := m.Update(tea.KeyPressMsg{Code: tea.KeyEsc})
 		m = next.(model)
 		assertNotQuitCmd(t, cmd, "Esc from windows")
 		assertRestoredListState(t, m, srcDefault, "beta", "", "work", "beta-6", wantOff, 5)
@@ -457,7 +453,7 @@ func TestMultiLayerEscReturns(t *testing.T) {
 		seedPreviewScroll(&m, "beta-6", 40, 6)
 
 		// Layer 1: open snippets
-		next, _ := m.Update(tea.KeyMsg{Type: tea.KeySpace})
+		next, _ := m.Update(tea.KeyPressMsg{Code: tea.KeySpace, Text: " "})
 		m = next.(model)
 		if m.mode != modeSnippetSelect {
 			t.Fatalf("mode = %v, want modeSnippetSelect", m.mode)
@@ -467,14 +463,14 @@ func TestMultiLayerEscReturns(t *testing.T) {
 		wantSnippetSel := m.snippetChoices[m.filtered[m.cursor]]
 
 		// Layer 2: open session note from snippets
-		next, _ = m.Update(tea.KeyMsg{Type: tea.KeyCtrlL})
+		next, _ = m.Update(tea.KeyPressMsg{Code: 'l', Mod: tea.ModCtrl})
 		m = next.(model)
 		if m.mode != modeSessionNote {
 			t.Fatalf("mode = %v, want modeSessionNote", m.mode)
 		}
 
 		// Esc 1: note -> snippets (restoring snippet query and selection)
-		next, cmd := m.Update(tea.KeyMsg{Type: tea.KeyEsc})
+		next, cmd := m.Update(tea.KeyPressMsg{Code: tea.KeyEsc})
 		m = next.(model)
 		assertNotQuitCmd(t, cmd, "Esc 1 from note")
 		if m.mode != modeSnippetSelect || m.input.Value() != "review" {
@@ -485,13 +481,13 @@ func TestMultiLayerEscReturns(t *testing.T) {
 		}
 
 		// Esc 2: snippets -> sessions (restoring query, cursor, offset, preview)
-		next, cmd = m.Update(tea.KeyMsg{Type: tea.KeyEsc})
+		next, cmd = m.Update(tea.KeyPressMsg{Code: tea.KeyEsc})
 		m = next.(model)
 		assertNotQuitCmd(t, cmd, "Esc 2 from snippets")
 		assertRestoredListState(t, m, srcDefault, "beta", "", "", "beta-6", wantOff, 6)
 
 		// Esc 3: outermost -> quit
-		_, cmd = m.Update(tea.KeyMsg{Type: tea.KeyEsc})
+		_, cmd = m.Update(tea.KeyPressMsg{Code: tea.KeyEsc})
 		assertQuitCmd(t, cmd, "Esc 3 at outermost")
 	})
 
@@ -511,27 +507,27 @@ func TestMultiLayerEscReturns(t *testing.T) {
 		wantOff := m.offset
 		seedPreviewScroll(&m, "beta-5", 40, 4)
 
-		next, _ := m.Update(tea.KeyMsg{Type: tea.KeySpace})
+		next, _ := m.Update(tea.KeyPressMsg{Code: tea.KeySpace, Text: " "})
 		m = next.(model)
-		next, _ = m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'?'}})
+		next, _ = m.Update(tea.KeyPressMsg{Code: '?', Text: "?"})
 		m = next.(model)
 		if m.mode != modeHelp {
 			t.Fatalf("mode = %v, want modeHelp", m.mode)
 		}
 
-		next, cmd := m.Update(tea.KeyMsg{Type: tea.KeyEsc})
+		next, cmd := m.Update(tea.KeyPressMsg{Code: tea.KeyEsc})
 		m = next.(model)
 		assertNotQuitCmd(t, cmd, "Esc from help")
 		if m.mode != modeSnippetSelect {
 			t.Fatalf("after help Esc: mode=%v, want modeSnippetSelect", m.mode)
 		}
 
-		next, cmd = m.Update(tea.KeyMsg{Type: tea.KeyEsc})
+		next, cmd = m.Update(tea.KeyPressMsg{Code: tea.KeyEsc})
 		m = next.(model)
 		assertNotQuitCmd(t, cmd, "Esc from snippets")
 		assertRestoredListState(t, m, srcDefault, "beta", "", "", "beta-5", wantOff, 4)
 
-		_, cmd = m.Update(tea.KeyMsg{Type: tea.KeyEsc})
+		_, cmd = m.Update(tea.KeyPressMsg{Code: tea.KeyEsc})
 		assertQuitCmd(t, cmd, "Esc at outermost")
 	})
 
@@ -544,7 +540,7 @@ func TestMultiLayerEscReturns(t *testing.T) {
 		seedPreviewScroll(&m, "beta-6", 40, 8)
 
 		// Layer 1: Commands
-		next, _ := m.Update(tea.KeyMsg{Type: tea.KeyCtrlO})
+		next, _ := m.Update(tea.KeyPressMsg{Code: 'o', Mod: tea.ModCtrl})
 		m = next.(model)
 		next, _ = m.Update(itemsMsg{
 			generation: m.loadGeneration,
@@ -557,7 +553,7 @@ func TestMultiLayerEscReturns(t *testing.T) {
 		seedPreviewScroll(&m, loopSessionsCommand, 30, 3)
 
 		// Layer 2: Loop Sessions
-		next, _ = m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+		next, _ = m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 		m = next.(model)
 		if m.src != srcLoopSessions {
 			t.Fatalf("src = %v, want srcLoopSessions", m.src)
@@ -575,14 +571,14 @@ func TestMultiLayerEscReturns(t *testing.T) {
 		seedPreviewScroll(&m, loopName, 30, 2)
 
 		// Layer 3: Loop confirmation
-		next, _ = m.Update(tea.KeyMsg{Type: tea.KeyCtrlD})
+		next, _ = m.Update(tea.KeyPressMsg{Code: 'd', Mod: tea.ModCtrl})
 		m = next.(model)
 		if len(m.loopCleanup.targets) != 1 {
 			t.Fatalf("expected loop confirmation open, got %+v", m.loopCleanup.targets)
 		}
 
 		// Esc 1: cancel confirmation -> stay on loop sessions with query/preview intact
-		next, cmd := m.Update(tea.KeyMsg{Type: tea.KeyEsc})
+		next, cmd := m.Update(tea.KeyPressMsg{Code: tea.KeyEsc})
 		m = next.(model)
 		assertNotQuitCmd(t, cmd, "Esc 1 from loop confirm")
 		if len(m.loopCleanup.targets) != 0 {
@@ -591,19 +587,19 @@ func TestMultiLayerEscReturns(t *testing.T) {
 		assertRestoredListState(t, m, srcLoopSessions, "issue-18", "", "", loopName, 0, 2)
 
 		// Esc 2: loop sessions -> commands (restoring query "Loop" and preview)
-		next, cmd = m.Update(tea.KeyMsg{Type: tea.KeyEsc})
+		next, cmd = m.Update(tea.KeyPressMsg{Code: tea.KeyEsc})
 		m = next.(model)
 		assertNotQuitCmd(t, cmd, "Esc 2 from loop sessions")
 		assertRestoredListState(t, m, srcCommands, "Loop", "", "", loopSessionsCommand, 0, 3)
 
 		// Esc 3: commands -> sessions (restoring query "beta", selection, offset, preview)
-		next, cmd = m.Update(tea.KeyMsg{Type: tea.KeyEsc})
+		next, cmd = m.Update(tea.KeyPressMsg{Code: tea.KeyEsc})
 		m = next.(model)
 		assertNotQuitCmd(t, cmd, "Esc 3 from commands")
 		assertRestoredListState(t, m, srcDefault, "beta", "", "", "beta-6", wantOff, 8)
 
 		// Esc 4: outermost -> quit
-		_, cmd = m.Update(tea.KeyMsg{Type: tea.KeyEsc})
+		_, cmd = m.Update(tea.KeyPressMsg{Code: tea.KeyEsc})
 		assertQuitCmd(t, cmd, "Esc 4 at outermost")
 	})
 
@@ -616,7 +612,7 @@ func TestMultiLayerEscReturns(t *testing.T) {
 		seedPreviewScroll(&m, "beta-6", 40, 6)
 
 		// Layer 1: Cleanup
-		next, _ := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'c'}, Alt: true})
+		next, _ := m.Update(tea.KeyPressMsg{Code: 'c', Mod: tea.ModAlt})
 		m = next.(model)
 		if m.src != srcCleanup {
 			t.Fatalf("src = %v, want srcCleanup", m.src)
@@ -637,7 +633,7 @@ func TestMultiLayerEscReturns(t *testing.T) {
 		seedPreviewScroll(&m, stale2, 30, 4)
 
 		// Layer 2: Cleanup confirmation
-		next, _ = m.Update(tea.KeyMsg{Type: tea.KeyCtrlD})
+		next, _ = m.Update(tea.KeyPressMsg{Code: 'd', Mod: tea.ModCtrl})
 		m = next.(model)
 		if len(m.cleanup.targets) != 1 {
 			t.Fatalf("expected cleanup confirmation open, got %+v", m.cleanup.targets)
@@ -645,7 +641,7 @@ func TestMultiLayerEscReturns(t *testing.T) {
 		m.cleanup.offset = 1
 
 		// Esc 1: cancel confirmation
-		next, cmd := m.Update(tea.KeyMsg{Type: tea.KeyEsc})
+		next, cmd := m.Update(tea.KeyPressMsg{Code: tea.KeyEsc})
 		m = next.(model)
 		assertNotQuitCmd(t, cmd, "Esc 1 from cleanup confirm")
 		if len(m.cleanup.targets) != 0 || m.cleanup.offset != 0 {
@@ -654,13 +650,13 @@ func TestMultiLayerEscReturns(t *testing.T) {
 		assertRestoredListState(t, m, srcCleanup, "old-2", "", "", stale2, 0, 4)
 
 		// Esc 2: cleanup -> sessions
-		next, cmd = m.Update(tea.KeyMsg{Type: tea.KeyEsc})
+		next, cmd = m.Update(tea.KeyPressMsg{Code: tea.KeyEsc})
 		m = next.(model)
 		assertNotQuitCmd(t, cmd, "Esc 2 from cleanup")
 		assertRestoredListState(t, m, srcDefault, "beta", "", "", "beta-6", wantOff, 6)
 
 		// Esc 3: outermost -> quit
-		_, cmd = m.Update(tea.KeyMsg{Type: tea.KeyEsc})
+		_, cmd = m.Update(tea.KeyPressMsg{Code: tea.KeyEsc})
 		assertQuitCmd(t, cmd, "Esc 3 at outermost")
 	})
 }
@@ -680,7 +676,7 @@ func TestEscFallbackWhenWaitingTargetVanishesAndEnrichmentPreserved(t *testing.T
 		seedPreviewScroll(&m, m.items[1], 30, 5)
 
 		// Enter Commands sub-view.
-		next, _ = m.Update(tea.KeyMsg{Type: tea.KeyCtrlO})
+		next, _ = m.Update(tea.KeyPressMsg{Code: 'o', Mod: tea.ModCtrl})
 		m = next.(model)
 		if m.src != srcCommands {
 			t.Fatalf("src = %v, want srcCommands", m.src)
@@ -694,7 +690,7 @@ func TestEscFallbackWhenWaitingTargetVanishesAndEnrichmentPreserved(t *testing.T
 		}
 
 		// Esc returns to Waiting and falls back safely to the remaining row, resetting preview scroll.
-		next, cmd := m.Update(tea.KeyMsg{Type: tea.KeyEsc})
+		next, cmd := m.Update(tea.KeyPressMsg{Code: tea.KeyEsc})
 		m = next.(model)
 		assertNotQuitCmd(t, cmd, "Esc to waiting after target vanished")
 		if m.src != srcWaiting || m.mode != modeList {
@@ -722,7 +718,7 @@ func TestEscFallbackWhenWaitingTargetVanishesAndEnrichmentPreserved(t *testing.T
 
 		next, _ := m.Update(sourceEnrichmentMsg{generation: m.loadGeneration, items: []string{"/late/enriched"}})
 		m = next.(model)
-		next, _ = m.Update(tea.KeyMsg{Type: tea.KeyEsc})
+		next, _ = m.Update(tea.KeyPressMsg{Code: tea.KeyEsc})
 		m = next.(model)
 		if m.mode != modeList {
 			t.Fatalf("mode = %v, want modeList", m.mode)
@@ -750,14 +746,14 @@ func TestVimModeAndCtrlCSemanticsPreserved(t *testing.T) {
 		seedPreviewScroll(&m, "beta-6", 40, 5)
 
 		// Enter Commands sub-source in vimInsert.
-		next, _ := m.Update(tea.KeyMsg{Type: tea.KeyCtrlO})
+		next, _ := m.Update(tea.KeyPressMsg{Code: 'o', Mod: tea.ModCtrl})
 		m = next.(model)
 		if m.src != srcCommands || m.vimMode != vimInsert {
 			t.Fatalf("src=%v vimMode=%v, want srcCommands vimInsert", m.src, m.vimMode)
 		}
 
 		// Esc 1 in vimInsert -> vimNormal (stays in Commands).
-		next, cmd := m.Update(tea.KeyMsg{Type: tea.KeyEsc})
+		next, cmd := m.Update(tea.KeyPressMsg{Code: tea.KeyEsc})
 		m = next.(model)
 		assertNotQuitCmd(t, cmd, "vim Esc 1 in commands")
 		if m.src != srcCommands || m.vimMode != vimNormal {
@@ -765,7 +761,7 @@ func TestVimModeAndCtrlCSemanticsPreserved(t *testing.T) {
 		}
 
 		// Esc 2 in vimNormal -> pops back to Sessions (restoring query, cursor, offset, preview).
-		next, cmd = m.Update(tea.KeyMsg{Type: tea.KeyEsc})
+		next, cmd = m.Update(tea.KeyPressMsg{Code: tea.KeyEsc})
 		m = next.(model)
 		assertNotQuitCmd(t, cmd, "vim Esc 2 in commands normal")
 		assertRestoredListState(t, m, srcDefault, "beta", "", "", "beta-6", wantOff, 5)
@@ -774,7 +770,7 @@ func TestVimModeAndCtrlCSemanticsPreserved(t *testing.T) {
 		}
 
 		// Esc 3 at outermost vimInsert -> vimNormal.
-		next, cmd = m.Update(tea.KeyMsg{Type: tea.KeyEsc})
+		next, cmd = m.Update(tea.KeyPressMsg{Code: tea.KeyEsc})
 		m = next.(model)
 		assertNotQuitCmd(t, cmd, "vim Esc 3 at outermost insert")
 		if m.vimMode != vimNormal {
@@ -782,7 +778,7 @@ func TestVimModeAndCtrlCSemanticsPreserved(t *testing.T) {
 		}
 
 		// Esc 4 at outermost vimNormal -> quit.
-		_, cmd = m.Update(tea.KeyMsg{Type: tea.KeyEsc})
+		_, cmd = m.Update(tea.KeyPressMsg{Code: tea.KeyEsc})
 		assertQuitCmd(t, cmd, "vim Esc 4 at outermost normal")
 	})
 
@@ -802,35 +798,35 @@ func TestVimModeAndCtrlCSemanticsPreserved(t *testing.T) {
 			{
 				name: "snippets",
 				setup: func(m model) model {
-					u, _ := m.Update(tea.KeyMsg{Type: tea.KeySpace})
+					u, _ := m.Update(tea.KeyPressMsg{Code: tea.KeySpace, Text: " "})
 					return u.(model)
 				},
 			},
 			{
 				name: "session note",
 				setup: func(m model) model {
-					u, _ := m.Update(tea.KeyMsg{Type: tea.KeyCtrlL})
+					u, _ := m.Update(tea.KeyPressMsg{Code: 'l', Mod: tea.ModCtrl})
 					return u.(model)
 				},
 			},
 			{
 				name: "help",
 				setup: func(m model) model {
-					u, _ := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'?'}})
+					u, _ := m.Update(tea.KeyPressMsg{Code: '?', Text: "?"})
 					return u.(model)
 				},
 			},
 			{
 				name: "commands",
 				setup: func(m model) model {
-					u, _ := m.Update(tea.KeyMsg{Type: tea.KeyCtrlO})
+					u, _ := m.Update(tea.KeyPressMsg{Code: 'o', Mod: tea.ModCtrl})
 					return u.(model)
 				},
 			},
 			{
 				name: "cleanup confirm",
 				setup: func(m model) model {
-					u, _ := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'c'}, Alt: true})
+					u, _ := m.Update(tea.KeyPressMsg{Code: 'c', Mod: tea.ModAlt})
 					m = u.(model)
 					u, _ = m.Update(itemsMsg{
 						generation: m.loadGeneration,
@@ -839,14 +835,14 @@ func TestVimModeAndCtrlCSemanticsPreserved(t *testing.T) {
 						cleanups:   map[string]cleanupSession{"old-1": {entry: "old-1", name: "old-1", id: "$1", staleReason: "missing path"}},
 					})
 					m = u.(model)
-					u, _ = m.Update(tea.KeyMsg{Type: tea.KeyCtrlD})
+					u, _ = m.Update(tea.KeyPressMsg{Code: 'd', Mod: tea.ModCtrl})
 					return u.(model)
 				},
 			},
 			{
 				name: "files",
 				setup: func(m model) model {
-					u, _ := m.Update(tea.KeyMsg{Type: tea.KeyCtrlF})
+					u, _ := m.Update(tea.KeyPressMsg{Code: 'f', Mod: tea.ModCtrl})
 					return u.(model)
 				},
 			},
@@ -854,7 +850,7 @@ func TestVimModeAndCtrlCSemanticsPreserved(t *testing.T) {
 		for _, tc := range cases {
 			t.Run(tc.name, func(t *testing.T) {
 				m := tc.setup(newNavTestModel(t, false))
-				_, cmd := m.Update(tea.KeyMsg{Type: tea.KeyCtrlC})
+				_, cmd := m.Update(tea.KeyPressMsg{Code: 'c', Mod: tea.ModCtrl})
 				assertQuitCmd(t, cmd, "ctrl+c in "+tc.name)
 			})
 		}
@@ -872,11 +868,11 @@ func TestEscFromSubSourceRestoresSourceMetadata(t *testing.T) {
 	m.annots["alpha"] = "main"
 	m.dirty["alpha"] = true
 
-	updated, _ = m.Update(tea.KeyMsg{Type: tea.KeyCtrlO})
+	updated, _ = m.Update(tea.KeyPressMsg{Code: 'o', Mod: tea.ModCtrl})
 	m = updated.(model)
 	updated, _ = m.Update(itemsMsg{generation: m.loadGeneration, src: srcCommands, items: []string{"cmd"}, sourceTopology: "child"})
 	m = updated.(model)
-	updated, cmd := m.Update(tea.KeyMsg{Type: tea.KeyEsc})
+	updated, cmd := m.Update(tea.KeyPressMsg{Code: tea.KeyEsc})
 	m = updated.(model)
 
 	if m.sessionPaths["beta"] != "/tmp/b/work" || m.sessionInfo["alpha"].path != "/tmp/a/work" {
@@ -900,9 +896,9 @@ func TestEscFromSubSourceRestartsInterruptedParentLoad(t *testing.T) {
 	m := newNavTestModel(t, false)
 	updated, _ := m.reload(srcPanes)
 	m = updated.(model)
-	updated, _ = m.Update(tea.KeyMsg{Type: tea.KeyCtrlO})
+	updated, _ = m.Update(tea.KeyPressMsg{Code: 'o', Mod: tea.ModCtrl})
 	m = updated.(model)
-	updated, cmd := m.Update(tea.KeyMsg{Type: tea.KeyEsc})
+	updated, cmd := m.Update(tea.KeyPressMsg{Code: tea.KeyEsc})
 	m = updated.(model)
 
 	if m.src != srcPanes || !m.loading || cmd == nil {
@@ -923,14 +919,14 @@ func TestFailedSnippetPickerThenEscQuits(t *testing.T) {
 	m.resolvedCfg.Snippets = []SnippetConfig{{Name: "Continue", Commands: []string{"claude", "codex"}, Text: "continue"}}
 	m.resolvedCfg.DynamicSnippets = nil
 
-	for _, key := range []tea.KeyMsg{{Type: tea.KeySpace}, {Type: tea.KeyCtrlS}} {
+	for _, key := range []tea.KeyPressMsg{{Code: tea.KeySpace, Text: " "}, {Code: 's', Mod: tea.ModCtrl}} {
 		next, _ := m.Update(key)
 		m = next.(model)
 		if m.mode != modeList || !strings.Contains(m.errText, "no snippets") {
 			t.Fatalf("mode=%v errText=%q, want a failed picker open", m.mode, m.errText)
 		}
 	}
-	_, quit := m.Update(tea.KeyMsg{Type: tea.KeyEsc})
+	_, quit := m.Update(tea.KeyPressMsg{Code: tea.KeyEsc})
 	assertQuitCmd(t, quit, "Esc after failed snippet open")
 }
 
@@ -945,22 +941,22 @@ func openNoteThenLoad(m model) model {
 
 func TestSourceLoadUnderOverlayDropsItsReturnFrames(t *testing.T) {
 	m := openNoteThenLoad(newNavTestModel(t, false))
-	_, quit := m.Update(tea.KeyMsg{Type: tea.KeyEsc})
+	_, quit := m.Update(tea.KeyPressMsg{Code: tea.KeyEsc})
 	assertQuitCmd(t, quit, "Esc after load replaced overlay")
 
 	// The parent of a sub-source belongs to another source and must survive.
 	m = newNavTestModel(t, false)
-	next, _ := m.Update(tea.KeyMsg{Type: tea.KeyCtrlO})
+	next, _ := m.Update(tea.KeyPressMsg{Code: 'o', Mod: tea.ModCtrl})
 	m = next.(model)
 	next, _ = m.Update(itemsMsg{generation: m.loadGeneration, src: srcCommands, items: []string{"cmd"}})
 	m = openNoteThenLoad(next.(model))
-	next, back := m.Update(tea.KeyMsg{Type: tea.KeyEsc})
+	next, back := m.Update(tea.KeyPressMsg{Code: tea.KeyEsc})
 	m = next.(model)
 	assertNotQuitCmd(t, back, "Esc from commands")
 	if m.src != srcDefault {
 		t.Fatalf("src = %v, want srcDefault", m.src)
 	}
-	_, quit = m.Update(tea.KeyMsg{Type: tea.KeyEsc})
+	_, quit = m.Update(tea.KeyPressMsg{Code: tea.KeyEsc})
 	assertQuitCmd(t, quit, "outermost Esc")
 }
 
@@ -985,12 +981,12 @@ func TestEscFromSideSourceReturnsHomeBeforeQuitting(t *testing.T) {
 			if side.src != src {
 				t.Fatalf("activateSource(%v) left src=%v", src, side.src)
 			}
-			back, cmd := side.handleKey(tea.KeyMsg{Type: tea.KeyEsc})
+			back, cmd := side.handleKey(tea.KeyPressMsg{Code: tea.KeyEsc})
 			home := back.(model)
 			if isQuit(cmd) || home.src != srcDefault || home.mode != modeList {
 				t.Fatalf("vim=%v: Esc on %v: src=%v quit=%v, want Sessions without quitting", vim, src, home.src, isQuit(cmd))
 			}
-			if _, cmd := home.handleKey(tea.KeyMsg{Type: tea.KeyEsc}); !isQuit(cmd) {
+			if _, cmd := home.handleKey(tea.KeyPressMsg{Code: tea.KeyEsc}); !isQuit(cmd) {
 				t.Fatalf("vim=%v: Esc on the home list should quit", vim)
 			}
 		}
@@ -999,13 +995,13 @@ func TestEscFromSideSourceReturnsHomeBeforeQuitting(t *testing.T) {
 	// Sessions and All are one list: Esc on All exits.
 	m := newModel()
 	all, _ := m.activateSource(srcAll)
-	if _, cmd := all.(model).handleKey(tea.KeyMsg{Type: tea.KeyEsc}); !isQuit(cmd) {
+	if _, cmd := all.(model).handleKey(tea.KeyPressMsg{Code: tea.KeyEsc}); !isQuit(cmd) {
 		t.Fatal("Esc on All should quit when the picker started on Sessions")
 	}
 	// A picker that started on another list exits from that list.
 	m = newModel()
 	m.src, m.homeSrc = srcPanes, srcPanes
-	if _, cmd := m.handleKey(tea.KeyMsg{Type: tea.KeyEsc}); !isQuit(cmd) {
+	if _, cmd := m.handleKey(tea.KeyPressMsg{Code: tea.KeyEsc}); !isQuit(cmd) {
 		t.Fatal("Esc on the list the picker started on should quit")
 	}
 }

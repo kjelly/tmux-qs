@@ -121,7 +121,7 @@ func TestSessionPreviewStartsAtPaneTailAndKeepsManualScroll(t *testing.T) {
 	if strings.Contains(strings.Join(visible, "\n"), "Git Status:") {
 		t.Fatal("trailing Git details displaced the pane tail")
 	}
-	if view := m.View(); !strings.Contains(view, lines[paneEnd-1]) {
+	if view := m.View().Content; !strings.Contains(view, lines[paneEnd-1]) {
 		t.Fatalf("rendered preview does not show latest pane line: %q", lines[paneEnd-1])
 	}
 

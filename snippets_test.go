@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 )
 
 func TestMatchingSnippetsFiltersByForegroundCommand(t *testing.T) {
@@ -344,7 +344,7 @@ func TestSnippetEnterSendsAndClosesAfterSuccess(t *testing.T) {
 	m.snippetChoices = []SnippetConfig{{Name: "Continue", Text: "/continue", Submit: true}}
 	m.refilter()
 
-	next, sendCmd := m.handleKey(tea.KeyMsg{Type: tea.KeyEnter})
+	next, sendCmd := m.handleKey(tea.KeyPressMsg{Code: tea.KeyEnter})
 	got := next.(model)
 	if !got.loading || got.mode != modeSnippetSelect || sendCmd == nil {
 		t.Fatalf("Enter should start a closing send, got loading=%v mode=%v cmd=%v", got.loading, got.mode, sendCmd)
@@ -366,7 +366,7 @@ func TestSnippetSpaceSendsAndKeepsListOpen(t *testing.T) {
 	m.snippetChoices = []SnippetConfig{{Name: "Continue", Text: "/continue"}}
 	m.refilter()
 
-	next, sendCmd := m.handleKey(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{' '}})
+	next, sendCmd := m.handleKey(tea.KeyPressMsg{Code: ' ', Text: " "})
 	got := next.(model)
 	if !got.loading || sendCmd == nil {
 		t.Fatal("Space should start a non-closing send")
@@ -391,11 +391,11 @@ func TestSessionPickerSnippetTargets(t *testing.T) {
 		m.items = []string{m.currentSession, other}
 		m.refilter()
 		for _, tc := range []struct {
-			key  tea.KeyMsg
+			key  tea.KeyPressMsg
 			want string
 		}{
-			{tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{' '}}, m.currentSession},
-			{tea.KeyMsg{Type: tea.KeyCtrlS}, other},
+			{tea.KeyPressMsg{Code: ' ', Text: " "}, m.currentSession},
+			{tea.KeyPressMsg{Code: 's', Mod: tea.ModCtrl}, other},
 		} {
 			if got, _ := m.selected(); got != other {
 				t.Fatalf("selected %q", got)
@@ -405,7 +405,7 @@ func TestSessionPickerSnippetTargets(t *testing.T) {
 			if got.mode != modeSnippetSelect || got.snippetTarget.session != tc.want {
 				t.Fatalf("%v %q target = %q, want %q, error %q", src, tc.key.String(), got.snippetTarget.session, tc.want, got.errText)
 			}
-			back, _ := got.handleKey(tea.KeyMsg{Type: tea.KeyEsc})
+			back, _ := got.handleKey(tea.KeyPressMsg{Code: tea.KeyEsc})
 			m = back.(model)
 		}
 	}
@@ -598,9 +598,9 @@ func TestSnippetCategoryBracketKeysCycleWithoutMutatingQuery(t *testing.T) {
 	// Shift-Tab both go back. Two rounds cover one key each.
 	forward := []string{"Quick", "Blocks", "Agent", "All", "Quick", "Blocks", "Agent", "All"}
 	for i, want := range forward {
-		key := tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{']'}}
+		key := tea.KeyPressMsg{Code: ']', Text: "]"}
 		if i >= 4 {
-			key = tea.KeyMsg{Type: tea.KeyTab}
+			key = tea.KeyPressMsg{Code: tea.KeyTab}
 		}
 		cursor := m.cursor
 		next, cmd := m.handleKey(key)
@@ -611,7 +611,7 @@ func TestSnippetCategoryBracketKeysCycleWithoutMutatingQuery(t *testing.T) {
 		if m.snippetCategory != want {
 			t.Fatalf("after %s, category = %q, want %q", key, m.snippetCategory, want)
 		}
-		if key.Type == tea.KeyTab && m.cursor > cursor {
+		if key.Code == tea.KeyTab && m.cursor > cursor {
 			t.Fatalf("Tab moved the cursor down (%d → %d) instead of only changing category", cursor, m.cursor)
 		}
 		if m.input.Value() != "" {
@@ -624,9 +624,9 @@ func TestSnippetCategoryBracketKeysCycleWithoutMutatingQuery(t *testing.T) {
 
 	backward := []string{"Agent", "Blocks", "Quick", "All", "Agent", "Blocks", "Quick", "All"}
 	for i, want := range backward {
-		key := tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'['}}
+		key := tea.KeyPressMsg{Code: '[', Text: "["}
 		if i >= 4 {
-			key = tea.KeyMsg{Type: tea.KeyShiftTab}
+			key = tea.KeyPressMsg{Code: tea.KeyTab, Mod: tea.ModShift}
 		}
 		next, cmd := m.handleKey(key)
 		m = next.(model)
@@ -654,7 +654,7 @@ func TestSnippetCategorySwitchPreservesExistingSearchAndTarget(t *testing.T) {
 		t.Fatalf("All filtered for 'Fix' = %d, want 2", len(m.filtered))
 	}
 
-	next, _ := m.handleKey(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{']'}})
+	next, _ := m.handleKey(tea.KeyPressMsg{Code: ']', Text: "]"})
 	m = next.(model)
 	if m.snippetCategory != "Quick" || m.input.Value() != "Fix" || m.snippetTarget != wantTarget {
 		t.Fatalf("after ] with query: category=%q input=%q target=%+v", m.snippetCategory, m.input.Value(), m.snippetTarget)
@@ -663,7 +663,7 @@ func TestSnippetCategorySwitchPreservesExistingSearchAndTarget(t *testing.T) {
 		t.Fatalf("Quick filtered for 'Fix' = %v (items=%v), want [Fix: TestRun]", m.filtered, m.items)
 	}
 
-	next, _ = m.handleKey(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{']'}})
+	next, _ = m.handleKey(tea.KeyPressMsg{Code: ']', Text: "]"})
 	m = next.(model)
 	if m.snippetCategory != "Blocks" || m.input.Value() != "Fix" || m.snippetTarget != wantTarget {
 		t.Fatalf("after second ] with query: category=%q input=%q target=%+v", m.snippetCategory, m.input.Value(), m.snippetTarget)
@@ -672,7 +672,7 @@ func TestSnippetCategorySwitchPreservesExistingSearchAndTarget(t *testing.T) {
 		t.Fatalf("Blocks filtered for 'Fix' = %v (items=%v), want [Block: Prefix: Fix]", m.filtered, m.items)
 	}
 
-	next, _ = m.handleKey(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'['}})
+	next, _ = m.handleKey(tea.KeyPressMsg{Code: '[', Text: "["})
 	m = next.(model)
 	if m.snippetCategory != "Quick" || m.input.Value() != "Fix" || m.snippetTarget != wantTarget {
 		t.Fatalf("after [ with query: category=%q input=%q target=%+v", m.snippetCategory, m.input.Value(), m.snippetTarget)
@@ -688,19 +688,19 @@ func TestSnippetEmptyCategoryHandling(t *testing.T) {
 	m.snippetCategory = "All"
 	m.applySnippetCategory()
 
-	next, _ := m.handleKey(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{']'}})
+	next, _ := m.handleKey(tea.KeyPressMsg{Code: ']', Text: "]"})
 	m = next.(model)
 	if m.snippetCategory != "Quick" || len(m.filtered) != 0 {
 		t.Fatalf("empty Quick category: category=%q len(filtered)=%d", m.snippetCategory, len(m.filtered))
 	}
-	view := m.View()
+	view := m.View().Content
 	if !strings.Contains(view, "[Quick]") || !strings.Contains(view, "No snippets in Quick") {
 		t.Fatalf("empty Quick view missing active marker or hint:\n%s", view)
 	}
 
-	for _, key := range []tea.KeyMsg{
-		{Type: tea.KeyEnter},
-		{Type: tea.KeyRunes, Runes: []rune{' '}},
+	for _, key := range []tea.KeyPressMsg{
+		{Code: tea.KeyEnter},
+		{Code: ' ', Text: " "},
 	} {
 		next, cmd := m.handleKey(key)
 		m = next.(model)
@@ -709,7 +709,7 @@ func TestSnippetEmptyCategoryHandling(t *testing.T) {
 		}
 	}
 
-	next, _ = m.handleKey(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{']'}})
+	next, _ = m.handleKey(tea.KeyPressMsg{Code: ']', Text: "]"})
 	m = next.(model)
 	if m.snippetCategory != "Blocks" || len(m.filtered) != 1 {
 		t.Fatalf("cycling past empty category failed: category=%q len(filtered)=%d", m.snippetCategory, len(m.filtered))
@@ -721,13 +721,13 @@ func TestSnippetCategoryHighlightAndMouseClick(t *testing.T) {
 	m.inputPad = 2
 	wantTarget := m.snippetTarget
 
-	if !strings.Contains(m.View(), "[All]") {
-		t.Fatalf("initial view missing active [All] marker:\n%s", m.View())
+	if !strings.Contains(m.View().Content, "[All]") {
+		t.Fatalf("initial view missing active [All] marker:\n%s", m.View().Content)
 	}
 
 	// Clicking prefix and separator must not change category or cursor.
 	for _, x := range []int{2, 20} {
-		next, _ := m.Update(tea.MouseMsg{Action: tea.MouseActionPress, Button: tea.MouseButtonLeft, X: x, Y: m.inputPad + 1})
+		next, _ := m.Update(tea.MouseClickMsg{Button: tea.MouseLeft, X: x, Y: m.inputPad + 1})
 		m = next.(model)
 		if m.snippetCategory != "All" || m.cursor != 0 {
 			t.Fatalf("click at x=%d changed category=%q cursor=%d", x, m.snippetCategory, m.cursor)
@@ -740,9 +740,8 @@ func TestSnippetCategoryHighlightAndMouseClick(t *testing.T) {
 		clicked := false
 		for _, item := range snippetCategoryLayout(active, m.width) {
 			if item.name == targetCat {
-				next, _ := m.Update(tea.MouseMsg{
-					Action: tea.MouseActionPress,
-					Button: tea.MouseButtonLeft,
+				next, _ := m.Update(tea.MouseClickMsg{
+					Button: tea.MouseLeft,
 					X:      item.x,
 					Y:      m.inputPad + 1 + item.row,
 				})
@@ -757,8 +756,8 @@ func TestSnippetCategoryHighlightAndMouseClick(t *testing.T) {
 		if m.snippetCategory != targetCat {
 			t.Fatalf("click on %q resulted in category %q", targetCat, m.snippetCategory)
 		}
-		if !strings.Contains(m.View(), "["+targetCat+"]") {
-			t.Fatalf("view missing active [%s] marker:\n%s", targetCat, m.View())
+		if !strings.Contains(m.View().Content, "["+targetCat+"]") {
+			t.Fatalf("view missing active [%s] marker:\n%s", targetCat, m.View().Content)
 		}
 		if m.snippetTarget != wantTarget {
 			t.Fatalf("click changed snippet target to %+v, want %+v", m.snippetTarget, wantTarget)
@@ -766,7 +765,7 @@ func TestSnippetCategoryHighlightAndMouseClick(t *testing.T) {
 	}
 
 	// Clicking a list row below the category bar still selects that row.
-	next, _ := m.Update(tea.MouseMsg{Action: tea.MouseActionPress, Button: tea.MouseButtonLeft, X: 2, Y: m.listStartRow() + 1})
+	next, _ := m.Update(tea.MouseClickMsg{Button: tea.MouseLeft, X: 2, Y: m.listStartRow() + 1})
 	m = next.(model)
 	if m.cursor != 1 {
 		t.Fatalf("click on second list row set cursor=%d, want 1", m.cursor)
@@ -779,9 +778,8 @@ func TestSnippetCategoryHighlightAndMouseClick(t *testing.T) {
 	}
 	for _, item := range snippetCategoryLayout(m.activeSnippetCategory(), m.width) {
 		if item.name == "Agent" {
-			next, _ := m.Update(tea.MouseMsg{
-				Action: tea.MouseActionPress,
-				Button: tea.MouseButtonLeft,
+			next, _ := m.Update(tea.MouseClickMsg{
+				Button: tea.MouseLeft,
 				X:      item.x,
 				Y:      m.inputPad + 1 + item.row,
 			})
@@ -798,25 +796,25 @@ func TestListModeBracketKeysStillCycleSourceTabs(t *testing.T) {
 	m := newModel()
 	m.src = srcDefault
 
-	next, cmd := m.handleKey(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{']'}})
+	next, cmd := m.handleKey(tea.KeyPressMsg{Code: ']', Text: "]"})
 	m = next.(model)
 	if m.src != sourceTabs[1].src || cmd == nil || m.input.Value() != "" {
 		t.Fatalf("modeList ] with empty input: src=%v cmd=%v input=%q", m.src, cmd, m.input.Value())
 	}
 
-	next, cmd = m.handleKey(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'['}})
+	next, cmd = m.handleKey(tea.KeyPressMsg{Code: '[', Text: "["})
 	m = next.(model)
 	if m.src != srcDefault || cmd == nil || m.input.Value() != "" {
 		t.Fatalf("modeList [ with empty input: src=%v cmd=%v input=%q", m.src, cmd, m.input.Value())
 	}
 
 	m.input.SetValue("abc")
-	next, _ = m.handleKey(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{']'}})
+	next, _ = m.handleKey(tea.KeyPressMsg{Code: ']', Text: "]"})
 	m = next.(model)
 	if m.src != srcDefault || m.input.Value() != "abc]" {
 		t.Fatalf("modeList ] with non-empty input: src=%v input=%q, want srcDefault and 'abc]'", m.src, m.input.Value())
 	}
-	next, _ = m.handleKey(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'['}})
+	next, _ = m.handleKey(tea.KeyPressMsg{Code: '[', Text: "["})
 	m = next.(model)
 	if m.src != srcDefault || m.input.Value() != "abc][" {
 		t.Fatalf("modeList [ with non-empty input: src=%v input=%q, want srcDefault and 'abc]['", m.src, m.input.Value())
@@ -882,9 +880,8 @@ func clickSnippetTarget(t *testing.T, m model, kind snippetTargetKind) (model, t
 	targetStartY := m.inputPad + 1 + catRows
 	for _, item := range snippetTargetLayout(m.snippetCurrentOpt, m.snippetSelectedOpt, m.snippetTargetKind, m.width) {
 		if item.kind == kind {
-			next, cmd := m.Update(tea.MouseMsg{
-				Action: tea.MouseActionPress,
-				Button: tea.MouseButtonLeft,
+			next, cmd := m.Update(tea.MouseClickMsg{
+				Button: tea.MouseLeft,
 				X:      item.x,
 				Y:      targetStartY + item.row,
 			})
@@ -926,7 +923,7 @@ func TestSnippetTargetSwitchDifferentSessionsAndNarrowScreen(t *testing.T) {
 	m.resolvedCfg = cfg
 
 	// Space opens Current ("cur") with switcher pointing to Selected ("sel").
-	next, _ := m.handleKey(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{' '}})
+	next, _ := m.handleKey(tea.KeyPressMsg{Code: ' ', Text: " "})
 	m = next.(model)
 	if m.mode != modeSnippetSelect {
 		t.Fatalf("Space did not open snippet picker; err=%q", m.errText)
@@ -940,8 +937,8 @@ func TestSnippetTargetSwitchDifferentSessionsAndNarrowScreen(t *testing.T) {
 	if findSnippetIndex(m, "CurOnly") < 0 || findSnippetIndex(m, "SelOnly") >= 0 {
 		t.Fatalf("initial cur choices = %v, want CurOnly only", m.items)
 	}
-	if !strings.Contains(m.View(), "[Current: cur]") || !strings.Contains(m.View(), "Selected: sel") {
-		t.Fatalf("view missing target switcher buttons:\n%s", m.View())
+	if !strings.Contains(m.View().Content, "[Current: cur]") || !strings.Contains(m.View().Content, "Selected: sel") {
+		t.Fatalf("view missing target switcher buttons:\n%s", m.View().Content)
 	}
 
 	// Click Selected -> async load updates target, command, preview, and applicable snippets.
@@ -974,7 +971,7 @@ func TestSnippetTargetSwitchDifferentSessionsAndNarrowScreen(t *testing.T) {
 	if rows := m.snippetTargetRowCount(); rows < 2 {
 		t.Fatalf("expected target bar to wrap on width=36, got %d row(s)", rows)
 	}
-	narrowView := m.View()
+	narrowView := m.View().Content
 	if !strings.Contains(narrowView, "sel:") || !strings.Contains(narrowView, "cat") {
 		t.Fatalf("narrow view missing real target label or command:\n%s", narrowView)
 	}
@@ -993,17 +990,17 @@ func TestSnippetTargetSwitchDifferentSessionsAndNarrowScreen(t *testing.T) {
 
 	// Leave and open via Ctrl-s: opens directly on Selected ("sel").
 	m.leaveSnippetPicker()
-	next, _ = m.handleKey(tea.KeyMsg{Type: tea.KeyCtrlS})
+	next, _ = m.handleKey(tea.KeyPressMsg{Code: 's', Mod: tea.ModCtrl})
 	m = next.(model)
 	if m.mode != modeSnippetSelect || m.snippetTargetKind != snippetTargetSelected || m.snippetTarget.session != "sel" {
 		t.Fatalf("Ctrl-s did not open Selected: mode=%v kind=%v target=%+v err=%q", m.mode, m.snippetTargetKind, m.snippetTarget, m.errText)
 	}
-	if !strings.Contains(m.View(), "Current: cur") || !strings.Contains(m.View(), "[Selected: sel]") {
-		t.Fatalf("Ctrl-s view missing active Selected button:\n%s", m.View())
+	if !strings.Contains(m.View().Content, "Current: cur") || !strings.Contains(m.View().Content, "[Selected: sel]") {
+		t.Fatalf("Ctrl-s view missing active Selected button:\n%s", m.View().Content)
 	}
 
 	// Ctrl-s inside snippet picker toggles back to Current.
-	next, cmd = m.handleKey(tea.KeyMsg{Type: tea.KeyCtrlS})
+	next, cmd = m.handleKey(tea.KeyPressMsg{Code: 's', Mod: tea.ModCtrl})
 	m = next.(model)
 	if cmd == nil {
 		t.Fatalf("Ctrl-s toggle inside snippet picker returned nil cmd")
@@ -1040,9 +1037,9 @@ func TestSnippetExplicitPaneRowDisablesTargetSwitch(t *testing.T) {
 	cfg.Snippets = []SnippetConfig{{Name: "Ping", Text: "ping"}}
 	m.resolvedCfg = cfg
 
-	for _, key := range []tea.KeyMsg{
-		{Type: tea.KeyRunes, Runes: []rune{' '}},
-		{Type: tea.KeyCtrlS},
+	for _, key := range []tea.KeyPressMsg{
+		{Code: ' ', Text: " "},
+		{Code: 's', Mod: tea.ModCtrl},
 	} {
 		next, _ := m.handleKey(key)
 		m = next.(model)
@@ -1097,7 +1094,7 @@ func TestSnippetTargetSwitchSameSessionAcrossServers(t *testing.T) {
 	cfg.Snippets = []SnippetConfig{{Name: "Hello", Text: "HELLO_SRV2", Submit: true}}
 	m.resolvedCfg = cfg
 
-	next, _ := m.handleKey(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{' '}})
+	next, _ := m.handleKey(tea.KeyPressMsg{Code: ' ', Text: " "})
 	m = next.(model)
 	if !m.hasSnippetTargetSwitch() {
 		t.Fatalf("same session name on different servers must enable target switcher")
@@ -1129,7 +1126,7 @@ func TestSnippetTargetSwitchSameSessionAcrossServers(t *testing.T) {
 		t.Fatalf("Hello snippet not found in %v", m.items)
 	}
 	m.cursor = idx
-	next, cmd = m.handleKey(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{' '}})
+	next, cmd = m.handleKey(tea.KeyPressMsg{Code: ' ', Text: " "})
 	m = next.(model)
 	if cmd == nil {
 		t.Fatalf("send returned nil cmd")
@@ -1167,7 +1164,7 @@ func TestSnippetTargetSwitchDiscardsStaleResults(t *testing.T) {
 	cfg.Snippets = []SnippetConfig{{Name: "Ping", Text: "ping"}}
 	m.resolvedCfg = cfg
 
-	next, _ := m.handleKey(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{' '}})
+	next, _ := m.handleKey(tea.KeyPressMsg{Code: ' ', Text: " "})
 	m = next.(model)
 
 	// Trigger switch to Selected (gen N), then immediately switch back to Current (gen N+1).
@@ -1222,7 +1219,7 @@ func TestSnippetTargetSwitchDisappearedTarget(t *testing.T) {
 	cfg.Snippets = []SnippetConfig{{Name: "Ping", Text: "ping"}}
 	m.resolvedCfg = cfg
 
-	next, _ := m.handleKey(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{' '}})
+	next, _ := m.handleKey(tea.KeyPressMsg{Code: ' ', Text: " "})
 	m = next.(model)
 
 	// Kill "gone" before switching to it.
@@ -1245,7 +1242,7 @@ func TestSnippetTargetSwitchDisappearedTarget(t *testing.T) {
 		t.Fatalf("kill cur: %v", err)
 	}
 	m.cursor = findSnippetIndex(m, "Ping")
-	next, cmd = m.handleKey(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{' '}})
+	next, cmd = m.handleKey(tea.KeyPressMsg{Code: ' ', Text: " "})
 	m = next.(model)
 	next, _ = m.Update(cmd())
 	m = next.(model)
@@ -1280,7 +1277,7 @@ func TestSnippetTargetSwitchConsecutiveSendsSpaceKeepsEnterCloses(t *testing.T) 
 	}
 	m.resolvedCfg = cfg
 
-	next, _ := m.handleKey(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{' '}})
+	next, _ := m.handleKey(tea.KeyPressMsg{Code: ' ', Text: " "})
 	m = next.(model)
 	var cmd tea.Cmd
 	m, cmd = clickSnippetTarget(t, m, snippetTargetSelected)
@@ -1289,7 +1286,7 @@ func TestSnippetTargetSwitchConsecutiveSendsSpaceKeepsEnterCloses(t *testing.T) 
 
 	// Space sends FIRST_MSG and keeps picker open.
 	m.cursor = findSnippetIndex(m, "One")
-	next, cmd = m.handleKey(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{' '}})
+	next, cmd = m.handleKey(tea.KeyPressMsg{Code: ' ', Text: " "})
 	m = next.(model)
 	msg1 := cmd().(snippetSendMsg)
 	if msg1.closeAfter {
@@ -1304,7 +1301,7 @@ func TestSnippetTargetSwitchConsecutiveSendsSpaceKeepsEnterCloses(t *testing.T) 
 
 	// Consecutive Space sends SECOND_MSG and still keeps picker open.
 	m.cursor = findSnippetIndex(m, "Two")
-	next, cmd = m.handleKey(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{' '}})
+	next, cmd = m.handleKey(tea.KeyPressMsg{Code: ' ', Text: " "})
 	m = next.(model)
 	msg2 := cmd().(snippetSendMsg)
 	next, _ = m.Update(msg2)
@@ -1316,7 +1313,7 @@ func TestSnippetTargetSwitchConsecutiveSendsSpaceKeepsEnterCloses(t *testing.T) 
 
 	// Enter sends THIRD_MSG and returns tea.Quit.
 	m.cursor = findSnippetIndex(m, "Three")
-	next, cmd = m.handleKey(tea.KeyMsg{Type: tea.KeyEnter})
+	next, cmd = m.handleKey(tea.KeyPressMsg{Code: tea.KeyEnter})
 	m = next.(model)
 	msg3 := cmd().(snippetSendMsg)
 	if !msg3.closeAfter {
@@ -1354,19 +1351,19 @@ func TestSnippetTargetSwitchPreservedAcrossNoteReturnFrame(t *testing.T) {
 	cfg.Snippets = []SnippetConfig{{Name: "Ping", Text: "ping"}}
 	m.resolvedCfg = cfg
 
-	next, _ := m.handleKey(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{' '}})
+	next, _ := m.handleKey(tea.KeyPressMsg{Code: ' ', Text: " "})
 	m = next.(model)
 	var cmd tea.Cmd
 	m, cmd = clickSnippetTarget(t, m, snippetTargetSelected)
 	next, _ = m.Update(cmd())
 	m = next.(model)
 
-	next, _ = m.handleKey(tea.KeyMsg{Type: tea.KeyCtrlL})
+	next, _ = m.handleKey(tea.KeyPressMsg{Code: 'l', Mod: tea.ModCtrl})
 	m = next.(model)
 	if m.mode != modeSessionNote {
 		t.Fatalf("expected modeSessionNote, got %v", m.mode)
 	}
-	next, _ = m.handleKey(tea.KeyMsg{Type: tea.KeyEsc})
+	next, _ = m.handleKey(tea.KeyPressMsg{Code: tea.KeyEsc})
 	m = next.(model)
 	if m.mode != modeSnippetSelect {
 		t.Fatalf("expected return to modeSnippetSelect, got %v", m.mode)
@@ -1692,17 +1689,17 @@ func TestApprovalGuardGamepadYAWithRealTmux(t *testing.T) {
 	m.resolvedCfg = cfg
 
 	// Open picker (gamepad Y / Space).
-	next, _ := m.handleKey(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{' '}})
+	next, _ := m.handleKey(tea.KeyPressMsg{Code: ' ', Text: " "})
 	m = next.(model)
 	if m.mode != modeSnippetSelect || len(m.snippetChoices) == 0 || !m.snippetChoices[0].Inspect {
 		t.Fatalf("picker did not default to Inspect: mode=%v top=%v", m.mode, snippetNames(m.snippetChoices[:min(3, len(m.snippetChoices))]))
 	}
-	if !strings.Contains(m.View(), "approval") {
-		t.Fatalf("snippet view should indicate approval state:\n%s", m.View())
+	if !strings.Contains(m.View().Content, "approval") {
+		t.Fatalf("snippet view should indicate approval state:\n%s", m.View().Content)
 	}
 
 	// Pressing Y (Space) repeatedly keeps picker open and sends nothing.
-	next, cmd := m.handleKey(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{' '}})
+	next, cmd := m.handleKey(tea.KeyPressMsg{Code: ' ', Text: " "})
 	m = next.(model)
 	if m.mode != modeSnippetSelect || cmd == nil || m.loading {
 		t.Fatalf("Space on Inspect should stay in picker without sending: mode=%v loading=%v cmd=%v", m.mode, m.loading, cmd != nil)
@@ -1712,7 +1709,7 @@ func TestApprovalGuardGamepadYAWithRealTmux(t *testing.T) {
 	}
 
 	// Pressing A (Enter) focuses the pane and quits without sending keys.
-	next, cmd = m.handleKey(tea.KeyMsg{Type: tea.KeyEnter})
+	next, cmd = m.handleKey(tea.KeyPressMsg{Code: tea.KeyEnter})
 	m = next.(model)
 	if cmd == nil {
 		t.Fatal("Enter on Inspect should return tea.Quit")
@@ -1739,7 +1736,7 @@ func TestApprovalGuardGamepadYAWithRealTmux(t *testing.T) {
 		t.Fatalf("Approve Yes missing or not demoted: idx=%d", yesIdx)
 	}
 	m.cursor = yesIdx
-	next, cmd = m.handleKey(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{' '}})
+	next, cmd = m.handleKey(tea.KeyPressMsg{Code: ' ', Text: " "})
 	m = next.(model)
 	if cmd == nil {
 		t.Fatal("expected send cmd for explicit selection")
@@ -1874,14 +1871,14 @@ func TestAgentApprovalMenuGamepadYASendsNothing(t *testing.T) {
 			m.resolvedCfg = cfg
 			m.watchOpt.Commands = append(m.watchOpt.Commands, target.command)
 
-			next, _ := m.handleKey(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{' '}})
+			next, _ := m.handleKey(tea.KeyPressMsg{Code: ' ', Text: " "})
 			m = next.(model)
 			if len(m.snippetChoices) == 0 || !m.snippetChoices[0].Inspect {
 				t.Fatalf("picker did not default to Inspect: %v", snippetNames(m.snippetChoices))
 			}
-			next, _ = m.handleKey(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{' '}})
+			next, _ = m.handleKey(tea.KeyPressMsg{Code: ' ', Text: " "})
 			m = next.(model)
-			next, cmd := m.handleKey(tea.KeyMsg{Type: tea.KeyEnter})
+			next, cmd := m.handleKey(tea.KeyPressMsg{Code: tea.KeyEnter})
 			m = next.(model)
 			if m.loading || cmd == nil {
 				t.Fatalf("Y/A on the default entry started a send")

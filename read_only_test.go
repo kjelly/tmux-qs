@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 )
 
 func TestReadOnlySelection(t *testing.T) {
@@ -29,7 +29,7 @@ func TestReadOnlySelection(t *testing.T) {
 				sessionPaths:       map[string]string{"work": "/work", "[work] name": "/work/name"},
 				windowsServerLabel: "other",
 			}
-			updated, cmd := m.handleKey(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'l'}, Alt: true})
+			updated, cmd := m.handleKey(tea.KeyPressMsg{Code: 'l', Mod: tea.ModAlt})
 			got := updated.(model)
 			if tc.want == "" {
 				if cmd != nil || got.resultReadOnly || got.errText == "" {
@@ -56,10 +56,10 @@ func TestReadOnlyButtonReceivesClickAfterWrappedTabs(t *testing.T) {
 		sessionPaths: map[string]string{"work": "/work"},
 	}
 	row := m.listStartRow() - 1
-	if line := strings.Split(m.View(), "\n")[row]; !strings.Contains(line, readOnlyButton) {
+	if line := strings.Split(m.View().Content, "\n")[row]; !strings.Contains(line, readOnlyButton) {
 		t.Fatalf("header row %d = %q, want %s", row, line, readOnlyButton)
 	}
-	updated, cmd := m.handleMouse(tea.MouseMsg{X: 2, Y: row, Button: tea.MouseButtonLeft, Action: tea.MouseActionPress})
+	updated, cmd := m.handleMouse(tea.MouseClickMsg{X: 2, Y: row, Button: tea.MouseLeft})
 	if cmd == nil || !updated.(model).resultReadOnly {
 		t.Fatal("clicking Read-only should select read-only viewing")
 	}

@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 	"github.com/pelletier/go-toml/v2"
 )
 
@@ -285,7 +285,7 @@ func TestAltEnterSendsKeysToSession(t *testing.T) {
 	m.input.SetValue("")
 
 	// Open the Send editor with Alt-Enter.
-	updated, _ := m.Update(tea.KeyMsg{Type: tea.KeyEnter, Alt: true})
+	updated, _ := m.Update(tea.KeyPressMsg{Code: tea.KeyEnter, Mod: tea.ModAlt})
 	m2 := updated.(model)
 	if m2.mode != modeActionInput || m2.actionKind != actionSend {
 		t.Fatalf("expected modeActionInput/actionSend, got mode=%v kind=%v err=%q", m2.mode, m2.actionKind, m2.errText)
@@ -296,7 +296,7 @@ func TestAltEnterSendsKeysToSession(t *testing.T) {
 
 	// Typing text with spaces goes into the Send editor, leaving list search untouched.
 	m2.actionInput.SetValue("hello world")
-	updated, cmd := m2.Update(tea.KeyMsg{Type: tea.KeyEnter, Alt: true})
+	updated, cmd := m2.Update(tea.KeyPressMsg{Code: tea.KeyEnter, Mod: tea.ModAlt})
 	m3 := updated.(model)
 	if cmd == nil {
 		t.Fatal("expected send cmd from Alt-Enter in Send editor")
@@ -328,12 +328,12 @@ func TestAltEnterEmptyTextErrors(t *testing.T) {
 	m.filtered = []int{0}
 	m.input.SetValue("")
 
-	updated, _ := m.Update(tea.KeyMsg{Type: tea.KeyEnter, Alt: true})
+	updated, _ := m.Update(tea.KeyPressMsg{Code: tea.KeyEnter, Mod: tea.ModAlt})
 	m2 := updated.(model)
 	if m2.mode != modeActionInput || m2.actionKind != actionSend {
 		t.Fatalf("expected Send editor to open, got mode=%v err=%q", m2.mode, m2.errText)
 	}
-	updated, _ = m2.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	updated, _ = m2.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	m3 := updated.(model)
 	if m3.errText != "type a prompt first" {
 		t.Errorf("errText = %q, want %q", m3.errText, "type a prompt first")

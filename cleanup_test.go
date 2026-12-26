@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 )
 
 func TestCleanupSessionClassification(t *testing.T) {
@@ -118,12 +118,12 @@ func TestCleanupPickerSelectionConfirmationAndHiddenMarks(t *testing.T) {
 	if len(m.filtered) != 1 || m.items[m.filtered[0]] != old2 {
 		t.Fatalf("expected only old-2 filtered, got %v", m.filtered)
 	}
-	next, cmd := m.Update(tea.KeyMsg{Type: tea.KeyCtrlD})
+	next, cmd := m.Update(tea.KeyPressMsg{Code: 'd', Mod: tea.ModCtrl})
 	m = next.(model)
 	if cmd != nil || len(m.cleanup.targets) != 1 || m.cleanup.targets[0].name != old2 {
 		t.Fatalf("expected only old-2 in confirmation, got %+v", m.cleanup.targets)
 	}
-	confirmView := m.View()
+	confirmView := m.View().Content
 	for _, want := range []string{"Remove 1 stale session(s)?", "[s1] old-2 · missing path", "Alt-u restores windows/panes/layout & dirs only"} {
 		if !strings.Contains(confirmView, want) {
 			t.Errorf("confirmation missing %q:\n%s", want, confirmView)
@@ -132,7 +132,7 @@ func TestCleanupPickerSelectionConfirmationAndHiddenMarks(t *testing.T) {
 	if strings.Contains(confirmView, old1) || strings.Contains(confirmView, old3) {
 		t.Fatalf("confirmation leaked unfiltered sessions:\n%s", confirmView)
 	}
-	next, _ = m.Update(tea.KeyMsg{Type: tea.KeyEsc})
+	next, _ = m.Update(tea.KeyPressMsg{Code: tea.KeyEsc})
 	m = next.(model)
 	if len(m.cleanup.targets) != 0 {
 		t.Fatal("Esc did not cancel confirmation")
@@ -141,7 +141,7 @@ func TestCleanupPickerSelectionConfirmationAndHiddenMarks(t *testing.T) {
 	// Alt-a marks ONLY matching candidates.
 	m.input.SetValue("old-2")
 	m.refilter()
-	next, _ = m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'a'}, Alt: true})
+	next, _ = m.Update(tea.KeyPressMsg{Code: 'a', Mod: tea.ModAlt})
 	m = next.(model)
 	if len(m.cleanup.marked) != 1 || !m.cleanup.marked[old2] {
 		t.Fatalf("Alt-a marked unexpected set: %+v", m.cleanup.marked)
@@ -157,7 +157,7 @@ func TestCleanupPickerSelectionConfirmationAndHiddenMarks(t *testing.T) {
 			break
 		}
 	}
-	space := tea.KeyMsg{Type: tea.KeySpace}
+	space := tea.KeyPressMsg{Code: tea.KeySpace, Text: " "}
 	for _, mode := range []vimModeType{vimInsert, vimNormal} {
 		m.vimMode = mode
 		m.vimEnabled = mode == vimNormal
@@ -174,17 +174,17 @@ func TestCleanupPickerSelectionConfirmationAndHiddenMarks(t *testing.T) {
 	m = next.(model)
 	m.input.SetValue("old-2")
 	m.refilter()
-	if !strings.Contains(m.View(), "1 marked (1 hidden by filter)") {
-		t.Fatalf("header did not disclose hidden marked item:\n%s", m.View())
+	if !strings.Contains(m.View().Content, "1 marked (1 hidden by filter)") {
+		t.Fatalf("header did not disclose hidden marked item:\n%s", m.View().Content)
 	}
-	next, _ = m.Update(tea.KeyMsg{Type: tea.KeyCtrlD})
+	next, _ = m.Update(tea.KeyPressMsg{Code: 'd', Mod: tea.ModCtrl})
 	m = next.(model)
-	hiddenView := m.View()
+	hiddenView := m.View().Content
 	if !strings.Contains(hiddenView, "includes 1 marked session(s) hidden by current filter") ||
 		!strings.Contains(hiddenView, "[s1] old-1 · missing path (hidden by filter)") {
 		t.Fatalf("confirmation did not disclose hidden marked item:\n%s", hiddenView)
 	}
-	next, _ = m.Update(tea.KeyMsg{Type: tea.KeyEsc})
+	next, _ = m.Update(tea.KeyPressMsg{Code: tea.KeyEsc})
 	m = next.(model)
 
 	// Protected rows cannot be marked.
@@ -219,22 +219,21 @@ func TestCleanupPickerSelectionConfirmationAndHiddenMarks(t *testing.T) {
 		}
 	}
 	m.vimMode, m.vimEnabled = vimNormal, true
-	next, _ = m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'d'}})
+	next, _ = m.Update(tea.KeyPressMsg{Code: 'd', Text: "d"})
 	m = next.(model)
-	next, _ = m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'d'}})
+	next, _ = m.Update(tea.KeyPressMsg{Code: 'd', Text: "d"})
 	m = next.(model)
 	if len(m.cleanup.targets) != 1 || m.cleanup.targets[0].name != old3 {
 		t.Fatalf("vim dd did not confirm old-3: %+v", m.cleanup.targets)
 	}
-	next, _ = m.Update(tea.KeyMsg{Type: tea.KeyEsc})
+	next, _ = m.Update(tea.KeyPressMsg{Code: tea.KeyEsc})
 	m = next.(model)
 	m.vimMode, m.vimEnabled = vimInsert, false
 
 	click := func(label string) {
 		t.Helper()
-		next, cmd := m.Update(tea.MouseMsg{
-			Button: tea.MouseButtonLeft, Action: tea.MouseActionPress,
-			X: strings.Index(cleanupSessionsHeader, label), Y: m.listStartRow() - 1,
+		next, cmd := m.Update(tea.MouseClickMsg{
+			Button: tea.MouseLeft, X: strings.Index(cleanupSessionsHeader, label), Y: m.listStartRow() - 1,
 		})
 		if cmd != nil {
 			t.Fatalf("click %s unexpectedly dispatched a command", label)
@@ -316,12 +315,12 @@ func TestCleanupNativeSearchCancelAndUndo(t *testing.T) {
 	m.refilter()
 
 	// First Ctrl-d shows confirmation for only old-2; Esc cancels.
-	confirm, _ := m.Update(tea.KeyMsg{Type: tea.KeyCtrlD})
+	confirm, _ := m.Update(tea.KeyPressMsg{Code: 'd', Mod: tea.ModCtrl})
 	m = confirm.(model)
 	if len(m.cleanup.targets) != 1 || m.cleanup.targets[0].name != "old-2" {
 		t.Fatalf("expected only old-2 confirmed, got %+v", m.cleanup.targets)
 	}
-	cancelled, _ := m.Update(tea.KeyMsg{Type: tea.KeyEsc})
+	cancelled, _ := m.Update(tea.KeyPressMsg{Code: tea.KeyEsc})
 	m = cancelled.(model)
 	for _, name := range []string{"old-1", "old-2", "old-3"} {
 		if err := tmuxRunOn(server, "has-session", "-t", "="+name); err != nil {
@@ -330,8 +329,8 @@ func TestCleanupNativeSearchCancelAndUndo(t *testing.T) {
 	}
 
 	// Confirm and execute old-2 only.
-	confirm, _ = m.Update(tea.KeyMsg{Type: tea.KeyCtrlD})
-	started, runCmd := confirm.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	confirm, _ = m.Update(tea.KeyPressMsg{Code: 'd', Mod: tea.ModCtrl})
+	started, runCmd := confirm.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	if runCmd == nil {
 		t.Fatal("Enter did not start cleanup")
 	}
@@ -351,8 +350,8 @@ func TestCleanupNativeSearchCancelAndUndo(t *testing.T) {
 	// Alt-u rebuilds session layout (even though original process cannot be recovered).
 	after, reloadCmd := started.Update(res)
 	m = after.(model)
-	if reloadCmd == nil || !strings.Contains(m.View(), "Removed 1 · Skipped 0 · Failed 0") || !strings.Contains(m.View(), "undo layout only") {
-		t.Fatalf("unexpected result view:\n%s", m.View())
+	if reloadCmd == nil || !strings.Contains(m.View().Content, "Removed 1 · Skipped 0 · Failed 0") || !strings.Contains(m.View().Content, "undo layout only") {
+		t.Fatalf("unexpected result view:\n%s", m.View().Content)
 	}
 	if len(m.killedUndo) != 1 {
 		t.Fatalf("expected 1 undo snapshot, got %d", len(m.killedUndo))

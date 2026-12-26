@@ -7,9 +7,9 @@ import (
 	"strings"
 	"unicode"
 
-	"github.com/charmbracelet/bubbles/key"
-	"github.com/charmbracelet/bubbles/textarea"
-	tea "github.com/charmbracelet/bubbletea"
+	"charm.land/bubbles/v2/key"
+	"charm.land/bubbles/v2/textarea"
+	tea "charm.land/bubbletea/v2"
 )
 
 const (
@@ -275,8 +275,8 @@ func (m *model) saveCurrentSessionNote() (tea.Model, tea.Cmd) {
 	return *m, tea.Batch(previewCmd, saveSessionNoteCmd(key, note, previous, sequence))
 }
 
-func (m model) handleSessionNoteKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
-	switch msg.String() {
+func (m model) handleSessionNoteKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
+	switch keyName(msg) {
 	case "enter":
 		return m.saveCurrentSessionNote()
 	case "esc":

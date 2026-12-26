@@ -3,8 +3,8 @@ package main
 import (
 	"strings"
 
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 )
 
@@ -26,7 +26,7 @@ type hoverSpan struct {
 
 // trackHover records the pointer cell. E-ink clients redraw slowly, so they
 // get no hover at all.
-func (m *model) trackHover(msg tea.MouseMsg) {
+func (m *model) trackHover(msg tea.Mouse) {
 	m.hoverSet = !einkDisplay()
 	m.hoverX, m.hoverY = msg.X, msg.Y
 }

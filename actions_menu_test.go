@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 )
 
 func mockAgents(t *testing.T, available bool) {
@@ -64,20 +64,20 @@ func TestActionsButtonReceivesClickAfterWrappedTabs(t *testing.T) {
 		m.refilter()
 
 		row := m.listStartRow() - 1
-		line := strings.Split(m.View(), "\n")[row]
+		line := strings.Split(m.View().Content, "\n")[row]
 		if !strings.Contains(line, readOnlyButton) || !strings.Contains(line, actionsButton) {
 			t.Fatalf("width=%d header row %d = %q, want both %s and %s", width, row, line, readOnlyButton, actionsButton)
 		}
 
 		// Read-only button click at X=2 must still work.
-		ro, roCmd := m.handleMouse(tea.MouseMsg{X: 2, Y: row, Button: tea.MouseButtonLeft, Action: tea.MouseActionPress})
+		ro, roCmd := m.handleMouse(tea.MouseClickMsg{X: 2, Y: row, Button: tea.MouseLeft})
 		if roCmd == nil || !ro.(model).resultReadOnly {
 			t.Fatalf("width=%d clicking Read-only should trigger read-only view", width)
 		}
 
 		// Actions button click opens modeActions.
 		start := m.headerButtons()[1].x
-		act, _ := m.handleMouse(tea.MouseMsg{X: start + 1, Y: row, Button: tea.MouseButtonLeft, Action: tea.MouseActionPress})
+		act, _ := m.handleMouse(tea.MouseClickMsg{X: start + 1, Y: row, Button: tea.MouseLeft})
 		got := act.(model)
 		if got.mode != modeActions {
 			t.Fatalf("width=%d clicking Actions entered mode %v, want modeActions", width, got.mode)
@@ -96,7 +96,7 @@ func TestActionsButtonEmptyListOpensGeneralActions(t *testing.T) {
 	m.height = 24
 	row := m.listStartRow() - 1
 	start := m.headerButtons()[1].x
-	updated, _ := m.handleMouse(tea.MouseMsg{X: start, Y: row, Button: tea.MouseButtonLeft, Action: tea.MouseActionPress})
+	updated, _ := m.handleMouse(tea.MouseClickMsg{X: start, Y: row, Button: tea.MouseLeft})
 	got := updated.(model)
 	if got.mode != modeActions || got.errText != "" || got.actionsMenu.targetLabel != actionsNoTargetLabel {
 		t.Fatalf("empty list Actions: mode=%v err=%q target=%q", got.mode, got.errText, got.actionsMenu.targetLabel)
@@ -112,14 +112,14 @@ func TestActionsButtonEmptyListOpensGeneralActions(t *testing.T) {
 	if want := []actionMenuItemID{actionItemNewSession, actionItemTagFilter, actionItemGroupFilter, actionItemCleanup, actionItemHelp}; !slices.Equal(ids, want) {
 		t.Fatalf("empty list items = %v, want %v", ids, want)
 	}
-	if view := got.View(); !strings.Contains(view, actionsGeneralHdr) || strings.Contains(view, actionsDestructiveHdr) {
+	if view := got.View().Content; !strings.Contains(view, actionsGeneralHdr) || strings.Contains(view, actionsDestructiveHdr) {
 		t.Fatalf("empty list view:\n%s", view)
 	}
 
 	// New session opens its editor, so a controller can create a workspace.
 	idx, _, _ := findActionItem(got, actionItemNewSession)
 	got.actionsMenu.cursor = idx
-	created, _ := got.handleKey(tea.KeyMsg{Type: tea.KeyEnter})
+	created, _ := got.handleKey(tea.KeyPressMsg{Code: tea.KeyEnter})
 	if cm := created.(model); cm.mode != modeActionInput || cm.actionKind != actionNewSession {
 		t.Fatalf("New session: mode=%v kind=%v", cm.mode, cm.actionKind)
 	}
@@ -160,7 +160,7 @@ func TestActionsMenuGeneralSection(t *testing.T) {
 			t.Fatalf("target item %v = %+v ok=%v, want enabled target action", id, item, ok)
 		}
 	}
-	view := menu.View()
+	view := menu.View().Content
 	if g, d := strings.Index(view, actionsGeneralHdr), strings.Index(view, actionsDestructiveHdr); g < 0 || d < g {
 		t.Fatalf("headers out of order:\n%s", view)
 	}
@@ -168,18 +168,18 @@ func TestActionsMenuGeneralSection(t *testing.T) {
 	// Help opens over the menu and closes back to it.
 	idx, _, _ := findActionItem(menu, actionItemHelp)
 	menu.actionsMenu.cursor = idx
-	help, _ := menu.handleKey(tea.KeyMsg{Type: tea.KeyEnter})
+	help, _ := menu.handleKey(tea.KeyPressMsg{Code: tea.KeyEnter})
 	if help.(model).mode != modeHelp {
 		t.Fatalf("Help item: mode=%v", help.(model).mode)
 	}
-	if closed, _ := help.(model).handleKey(tea.KeyMsg{Type: tea.KeyEsc}); closed.(model).mode != modeActions {
+	if closed, _ := help.(model).handleKey(tea.KeyPressMsg{Code: tea.KeyEsc}); closed.(model).mode != modeActions {
 		t.Fatalf("closing Help: mode=%v, want the Actions menu", closed.(model).mode)
 	}
 
 	// Cleanup is reachable without its shortcut and Esc returns to the list.
 	idx, _, _ = findActionItem(menu, actionItemCleanup)
 	menu.actionsMenu.cursor = idx
-	cleanup, _ := menu.handleKey(tea.KeyMsg{Type: tea.KeyEnter})
+	cleanup, _ := menu.handleKey(tea.KeyPressMsg{Code: tea.KeyEnter})
 	if cm := cleanup.(model); cm.mode != modeList || cm.src != srcCleanup || len(cm.returnStack) == 0 {
 		t.Fatalf("Cleanup item: mode=%v src=%v stack=%d", cm.mode, cm.src, len(cm.returnStack))
 	}
@@ -193,7 +193,7 @@ func TestActionsMenuGeneralSection(t *testing.T) {
 		t.Fatalf("Undo item = %+v at %d ok=%v, want first General item at %d", item, idx, ok, generalAt)
 	}
 	menu.actionsMenu.cursor = idx
-	undone, cmd := menu.handleKey(tea.KeyMsg{Type: tea.KeyEnter})
+	undone, cmd := menu.handleKey(tea.KeyPressMsg{Code: tea.KeyEnter})
 	if um := undone.(model); cmd == nil || um.mode != modeList || len(um.killedUndo) != 0 {
 		t.Fatalf("Undo item: cmd=%v mode=%v killedUndo=%d", cmd != nil, um.mode, len(um.killedUndo))
 	}
@@ -222,8 +222,8 @@ func TestActionsMenuAvailabilityBySource(t *testing.T) {
 				t.Fatalf("expected %q enabled for running git session, got disabled (%q)", item.label, item.reason)
 			}
 		}
-		if !strings.Contains(got.View(), actionsDestructiveHdr) {
-			t.Fatalf("expected destructive section header in Actions view:\n%s", got.View())
+		if !strings.Contains(got.View().Content, actionsDestructiveHdr) {
+			t.Fatalf("expected destructive section header in Actions view:\n%s", got.View().Content)
 		}
 	})
 
@@ -341,13 +341,13 @@ func TestActionsMenuNoAgentsShowsDisabledReason(t *testing.T) {
 			t.Fatalf("item %v = (%+v, ok=%v), want disabled with agent reason", id, item, ok)
 		}
 		got.actionsMenu.cursor = idx
-		after, cmd := got.handleKey(tea.KeyMsg{Type: tea.KeyEnter})
+		after, cmd := got.handleKey(tea.KeyPressMsg{Code: tea.KeyEnter})
 		am := after.(model)
 		if cmd != nil || am.mode != modeActions || am.errText != item.reason {
 			t.Fatalf("pressing Enter on disabled %q: mode=%v cmd=%v err=%q", item.label, am.mode, cmd != nil, am.errText)
 		}
 		row := actionsItemRow(am, idx)
-		clicked, cmd := am.handleMouse(tea.MouseMsg{X: 4, Y: row, Button: tea.MouseButtonLeft, Action: tea.MouseActionPress})
+		clicked, cmd := am.handleMouse(tea.MouseClickMsg{X: 4, Y: row, Button: tea.MouseLeft})
 		cm := clicked.(model)
 		if cmd != nil || cm.mode != modeActions || cm.errText != item.reason {
 			t.Fatalf("clicking disabled %q: mode=%v cmd=%v err=%q", item.label, cm.mode, cmd != nil, cm.errText)
@@ -407,7 +407,7 @@ func TestActionsMenuPinLabelReflectsStateAndToggles(t *testing.T) {
 		t.Fatalf("pin label = %q, want Unpin workspace", pin.label)
 	}
 	row := actionsItemRow(got, idx)
-	click := tea.MouseMsg{X: 4, Y: row, Button: tea.MouseButtonLeft, Action: tea.MouseActionPress}
+	click := tea.MouseClickMsg{X: 4, Y: row, Button: tea.MouseLeft}
 	// The first click only selects; the second one runs the item.
 	selected, cmd := got.handleMouse(click)
 	if sm := selected.(model); cmd != nil || sm.mode != modeActions || sm.actionsMenu.cursor != idx {
@@ -448,20 +448,20 @@ func TestActionsMenuNavigationAndEscRestoresList(t *testing.T) {
 	}
 
 	// Wheel down and Down arrow move cursor forward.
-	w1, _ := got.handleMouse(tea.MouseMsg{Button: tea.MouseButtonWheelDown})
+	w1, _ := got.handleMouse(tea.MouseWheelMsg{Button: tea.MouseWheelDown})
 	if w1.(model).actionsMenu.cursor != 1 {
 		t.Fatalf("wheel down cursor = %d, want 1", w1.(model).actionsMenu.cursor)
 	}
-	k1, _ := w1.(model).handleKey(tea.KeyMsg{Type: tea.KeyDown})
+	k1, _ := w1.(model).handleKey(tea.KeyPressMsg{Code: tea.KeyDown})
 	if k1.(model).actionsMenu.cursor != 2 {
 		t.Fatalf("KeyDown cursor = %d, want 2", k1.(model).actionsMenu.cursor)
 	}
 	// Wheel up and Up arrow move cursor back.
-	w2, _ := k1.(model).handleMouse(tea.MouseMsg{Button: tea.MouseButtonWheelUp})
+	w2, _ := k1.(model).handleMouse(tea.MouseWheelMsg{Button: tea.MouseWheelUp})
 	if w2.(model).actionsMenu.cursor != 1 {
 		t.Fatalf("wheel up cursor = %d, want 1", w2.(model).actionsMenu.cursor)
 	}
-	k2, _ := w2.(model).handleKey(tea.KeyMsg{Type: tea.KeyUp})
+	k2, _ := w2.(model).handleKey(tea.KeyPressMsg{Code: tea.KeyUp})
 	if k2.(model).actionsMenu.cursor != 0 {
 		t.Fatalf("KeyUp cursor = %d, want 0", k2.(model).actionsMenu.cursor)
 	}
@@ -480,13 +480,13 @@ func TestActionsMenuNavigationAndEscRestoresList(t *testing.T) {
 	if headerRow < 0 {
 		t.Fatal("destructive section header not found")
 	}
-	afterHdr, cmd := m2.handleMouse(tea.MouseMsg{X: 4, Y: headerRow, Button: tea.MouseButtonLeft, Action: tea.MouseActionPress})
+	afterHdr, cmd := m2.handleMouse(tea.MouseClickMsg{X: 4, Y: headerRow, Button: tea.MouseLeft})
 	if cmd != nil || afterHdr.(model).mode != modeActions || afterHdr.(model).actionsMenu.confirmKill {
 		t.Fatal("clicking destructive section header should be a no-op")
 	}
 
 	// Esc (gamepad B) restores modeList with search, selection, and preview.
-	back, _ := afterHdr.(model).handleKey(tea.KeyMsg{Type: tea.KeyEsc})
+	back, _ := afterHdr.(model).handleKey(tea.KeyPressMsg{Code: tea.KeyEsc})
 	bm := back.(model)
 	if bm.mode != modeList || bm.input.Value() != "be" || bm.previewEntry != "beta" || bm.previewContent != m.previewContent || bm.previewOffset != 2 {
 		t.Fatalf("Esc did not restore list state: mode=%v input=%q preview=(%q,%d)", bm.mode, bm.input.Value(), bm.previewEntry, bm.previewOffset)
@@ -516,7 +516,7 @@ func TestActionsMenuKillConfirmationAndUndoOnTestServer(t *testing.T) {
 
 	// Enter confirmation via Enter key.
 	menu.actionsMenu.cursor = killIdx
-	conf, cmd := menu.handleKey(tea.KeyMsg{Type: tea.KeyEnter})
+	conf, cmd := menu.handleKey(tea.KeyPressMsg{Code: tea.KeyEnter})
 	cm := conf.(model)
 	if cmd != nil || cm.mode != modeActions || !cm.actionsMenu.confirmKill {
 		t.Fatalf("Kill should enter confirmation: mode=%v confirm=%v cmd=%v", cm.mode, cm.actionsMenu.confirmKill, cmd != nil)
@@ -526,7 +526,7 @@ func TestActionsMenuKillConfirmationAndUndoOnTestServer(t *testing.T) {
 	if cm.actionsMenu.confirmArmed {
 		t.Fatal("confirmation should open with [Cancel] focused")
 	}
-	kept, keptCmd := cm.handleKey(tea.KeyMsg{Type: tea.KeyEnter})
+	kept, keptCmd := cm.handleKey(tea.KeyPressMsg{Code: tea.KeyEnter})
 	if keptCmd != nil || kept.(model).actionsMenu.confirmKill || kept.(model).mode != modeActions {
 		t.Fatal("Enter on the default [Cancel] should return to the Actions menu")
 	}
@@ -534,16 +534,16 @@ func TestActionsMenuKillConfirmationAndUndoOnTestServer(t *testing.T) {
 		t.Fatalf("session was killed by a repeated Enter: %v", err)
 	}
 	// Down moves the focus to [Confirm]; Up moves it back.
-	armed, _ := cm.handleKey(tea.KeyMsg{Type: tea.KeyDown})
+	armed, _ := cm.handleKey(tea.KeyPressMsg{Code: tea.KeyDown})
 	if !armed.(model).actionsMenu.confirmArmed {
 		t.Fatal("Down should focus [Confirm]")
 	}
-	if back, _ := armed.(model).handleKey(tea.KeyMsg{Type: tea.KeyUp}); back.(model).actionsMenu.confirmArmed {
+	if back, _ := armed.(model).handleKey(tea.KeyPressMsg{Code: tea.KeyUp}); back.(model).actionsMenu.confirmArmed {
 		t.Fatal("Up should focus [Cancel] again")
 	}
 
 	// Esc cancels confirmation without killing.
-	cancelled, _ := armed.(model).handleKey(tea.KeyMsg{Type: tea.KeyEsc})
+	cancelled, _ := armed.(model).handleKey(tea.KeyPressMsg{Code: tea.KeyEsc})
 	if cancelled.(model).actionsMenu.confirmKill || cancelled.(model).mode != modeActions {
 		t.Fatal("Esc in confirmation should return to Actions menu")
 	}
@@ -553,18 +553,18 @@ func TestActionsMenuKillConfirmationAndUndoOnTestServer(t *testing.T) {
 
 	// Re-enter confirmation via click, then cancel via [Cancel] button click.
 	killRow := actionsItemRow(cancelled.(model), killIdx)
-	conf2, _ := cancelled.(model).handleMouse(tea.MouseMsg{X: 4, Y: killRow, Button: tea.MouseButtonLeft, Action: tea.MouseActionPress})
+	conf2, _ := cancelled.(model).handleMouse(tea.MouseClickMsg{X: 4, Y: killRow, Button: tea.MouseLeft})
 	if conf2.(model).actionsMenu.confirmArmed {
 		t.Fatal("a reopened confirmation should start on [Cancel] again")
 	}
-	canc2, _ := conf2.(model).handleMouse(tea.MouseMsg{X: 3, Y: 5, Button: tea.MouseButtonLeft, Action: tea.MouseActionPress})
+	canc2, _ := conf2.(model).handleMouse(tea.MouseClickMsg{X: 3, Y: 5, Button: tea.MouseLeft})
 	if canc2.(model).actionsMenu.confirmKill {
 		t.Fatal("clicking [Cancel] should exit confirmation")
 	}
 
 	// Re-enter confirmation, then confirm via [Confirm] button click.
-	conf3, _ := canc2.(model).handleMouse(tea.MouseMsg{X: 4, Y: killRow, Button: tea.MouseButtonLeft, Action: tea.MouseActionPress})
-	killed, reloadCmd := conf3.(model).handleMouse(tea.MouseMsg{X: 3, Y: 6, Button: tea.MouseButtonLeft, Action: tea.MouseActionPress})
+	conf3, _ := canc2.(model).handleMouse(tea.MouseClickMsg{X: 4, Y: killRow, Button: tea.MouseLeft})
+	killed, reloadCmd := conf3.(model).handleMouse(tea.MouseClickMsg{X: 3, Y: 6, Button: tea.MouseLeft})
 	km := killed.(model)
 	if reloadCmd == nil || km.mode != modeList || len(km.killedUndo) != 1 {
 		t.Fatalf("confirmed kill: reloadCmd=%v mode=%v killedUndo=%d err=%q", reloadCmd != nil, km.mode, len(km.killedUndo), km.errText)
@@ -592,7 +592,7 @@ func TestActionsMenuMarkedBatchKillLabel(t *testing.T) {
 		t.Fatalf("batch kill item = (%+v, ok=%v), want Kill 2 marked session(s)", killItem, ok)
 	}
 	menu.actionsMenu.cursor = killIdx
-	conf, _ := menu.handleKey(tea.KeyMsg{Type: tea.KeyEnter})
+	conf, _ := menu.handleKey(tea.KeyPressMsg{Code: tea.KeyEnter})
 	if !conf.(model).actionsMenu.confirmKill || conf.(model).actionsMenu.confirmLabel != "Kill 2 marked session(s)?" {
 		t.Fatalf("batch confirm = %+v", conf.(model).actionsMenu)
 	}
@@ -611,37 +611,37 @@ func TestActionsMenuSharedKeyboardShortcutsRegression(t *testing.T) {
 	m.refilter()
 
 	// Alt-l read-only
-	ro, cmd := m.handleKey(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'l'}, Alt: true})
+	ro, cmd := m.handleKey(tea.KeyPressMsg{Code: 'l', Mod: tea.ModAlt})
 	if cmd == nil || !ro.(model).resultReadOnly || ro.(model).result != "work" {
 		t.Fatalf("Alt-l regression: quit=%v ro=%v result=%q", cmd != nil, ro.(model).resultReadOnly, ro.(model).result)
 	}
 	// Alt-e e-ink toggle
-	ek, cmd := m.handleKey(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'e'}, Alt: true})
+	ek, cmd := m.handleKey(tea.KeyPressMsg{Code: 'e', Mod: tea.ModAlt})
 	if cmd == nil || ek.(model).resultEinkTarget != "work" {
 		t.Fatalf("Alt-e regression: quit=%v eink=%q", cmd != nil, ek.(model).resultEinkTarget)
 	}
 	// Alt-i pin toggle
-	_, cmd = m.handleKey(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'i'}, Alt: true})
+	_, cmd = m.handleKey(tea.KeyPressMsg{Code: 'i', Mod: tea.ModAlt})
 	if cmd == nil {
 		t.Fatal("Alt-i regression: expected togglePinCmd")
 	}
 	// Ctrl-l session note
-	nt, _ := m.handleKey(tea.KeyMsg{Type: tea.KeyCtrlL})
+	nt, _ := m.handleKey(tea.KeyPressMsg{Code: 'l', Mod: tea.ModCtrl})
 	if nt.(model).mode != modeSessionNote {
 		t.Fatalf("Ctrl-l regression: mode=%v, want modeSessionNote", nt.(model).mode)
 	}
 	// Alt-v agent select
-	ag, _ := m.handleKey(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'v'}, Alt: true})
+	ag, _ := m.handleKey(tea.KeyPressMsg{Code: 'v', Mod: tea.ModAlt})
 	if ag.(model).mode != modeAgentSelect {
 		t.Fatalf("Alt-v regression: mode=%v, want modeAgentSelect", ag.(model).mode)
 	}
 	// Ctrl-b git branches
-	br, cmd := m.handleKey(tea.KeyMsg{Type: tea.KeyCtrlB})
+	br, cmd := m.handleKey(tea.KeyPressMsg{Code: 'b', Mod: tea.ModCtrl})
 	if cmd == nil || !br.(model).loading {
 		t.Fatalf("Ctrl-b regression: cmd=%v loading=%v", cmd != nil, br.(model).loading)
 	}
 	// Ctrl-d first press arms confirmation
-	kd, cmd := m.handleKey(tea.KeyMsg{Type: tea.KeyCtrlD})
+	kd, cmd := m.handleKey(tea.KeyPressMsg{Code: 'd', Mod: tea.ModCtrl})
 	if cmd != nil || kd.(model).pendingKill != "work" {
 		t.Fatalf("Ctrl-d regression: cmd=%v pendingKill=%q", cmd != nil, kd.(model).pendingKill)
 	}
@@ -682,42 +682,42 @@ func TestKillServerCommandNeedsConfirmation(t *testing.T) {
 	m.refilter()
 	m.cursor = 1
 
-	conf, cmd := m.handleKey(tea.KeyMsg{Type: tea.KeyEnter})
+	conf, cmd := m.handleKey(tea.KeyPressMsg{Code: tea.KeyEnter})
 	cm := conf.(model)
 	if cmd != nil || cm.resultCommand != "" || cm.mode != modeActions || !cm.actionsMenu.confirmKill || cm.actionsMenu.confirmArmed {
 		t.Fatalf("Enter on Kill Server should ask first: mode=%v result=%q cmd=%v", cm.mode, cm.resultCommand, cmd != nil)
 	}
-	if view := cm.View(); !strings.Contains(view, "Kill the tmux server?") || strings.Contains(view, killUndoNote) {
+	if view := cm.View().Content; !strings.Contains(view, "Kill the tmux server?") || strings.Contains(view, killUndoNote) {
 		t.Fatalf("confirmation view = %q", view)
 	}
 
 	// A second Enter lands on [Cancel] and returns to the Commands list.
-	kept, _ := cm.handleKey(tea.KeyMsg{Type: tea.KeyEnter})
+	kept, _ := cm.handleKey(tea.KeyPressMsg{Code: tea.KeyEnter})
 	km := kept.(model)
 	if km.resultCommand != "" || km.mode != modeList || km.src != srcCommands {
 		t.Fatalf("default Enter should cancel: mode=%v src=%v result=%q", km.mode, km.src, km.resultCommand)
 	}
-	if esc, _ := cm.handleKey(tea.KeyMsg{Type: tea.KeyEsc}); esc.(model).mode != modeList || esc.(model).resultCommand != "" {
+	if esc, _ := cm.handleKey(tea.KeyPressMsg{Code: tea.KeyEsc}); esc.(model).mode != modeList || esc.(model).resultCommand != "" {
 		t.Fatal("Esc should cancel back to the Commands list")
 	}
 
 	// Without the note line the buttons sit one row higher: [Cancel] 4, [Confirm] 5.
-	if clicked, _ := cm.handleMouse(tea.MouseMsg{X: 3, Y: 4, Button: tea.MouseButtonLeft, Action: tea.MouseActionPress}); clicked.(model).mode != modeList || clicked.(model).resultCommand != "" {
+	if clicked, _ := cm.handleMouse(tea.MouseClickMsg{X: 3, Y: 4, Button: tea.MouseLeft}); clicked.(model).mode != modeList || clicked.(model).resultCommand != "" {
 		t.Fatal("clicking [Cancel] should return to the Commands list")
 	}
-	armed, _ := cm.handleKey(tea.KeyMsg{Type: tea.KeyDown})
-	done, cmd := armed.(model).handleKey(tea.KeyMsg{Type: tea.KeyEnter})
+	armed, _ := cm.handleKey(tea.KeyPressMsg{Code: tea.KeyDown})
+	done, cmd := armed.(model).handleKey(tea.KeyPressMsg{Code: tea.KeyEnter})
 	if cmd == nil || done.(model).resultCommand != killServerCommand {
 		t.Fatalf("confirmed Kill Server: result=%q cmd=%v", done.(model).resultCommand, cmd != nil)
 	}
-	done, cmd = cm.handleMouse(tea.MouseMsg{X: 3, Y: 5, Button: tea.MouseButtonLeft, Action: tea.MouseActionPress})
+	done, cmd = cm.handleMouse(tea.MouseClickMsg{X: 3, Y: 5, Button: tea.MouseLeft})
 	if cmd == nil || done.(model).resultCommand != killServerCommand {
 		t.Fatal("clicking [Confirm] should run Kill Server")
 	}
 
 	// Other commands still run on a single Enter.
 	m.cursor = 0
-	ran, cmd := m.handleKey(tea.KeyMsg{Type: tea.KeyEnter})
+	ran, cmd := m.handleKey(tea.KeyPressMsg{Code: tea.KeyEnter})
 	if cmd == nil || ran.(model).resultCommand != "Tmux: Detach Client" {
 		t.Fatalf("plain command: result=%q", ran.(model).resultCommand)
 	}
@@ -736,8 +736,8 @@ func TestActionsMenuCursorSkipsDisabledItems(t *testing.T) {
 		{id: actionItemKill, label: "off", disabled: true},
 	}
 	m.actionsMenu.cursor = 1
-	press := func(m model, key tea.KeyType) model {
-		next, _ := m.handleKey(tea.KeyMsg{Type: key})
+	press := func(m model, key rune) model {
+		next, _ := m.handleKey(tea.KeyPressMsg{Code: key})
 		return next.(model)
 	}
 	down := press(m, tea.KeyDown)
@@ -754,13 +754,13 @@ func TestActionsMenuCursorSkipsDisabledItems(t *testing.T) {
 	if top := press(up, tea.KeyUp); top.actionsMenu.cursor != 1 {
 		t.Fatalf("Up past the first enabled item moved to %d", top.actionsMenu.cursor)
 	}
-	wheel, _ := m.handleMouse(tea.MouseMsg{Button: tea.MouseButtonWheelDown, Action: tea.MouseActionPress})
+	wheel, _ := m.handleMouse(tea.MouseWheelMsg{Button: tea.MouseWheelDown})
 	if wheel.(model).actionsMenu.cursor != 4 {
 		t.Fatalf("wheel down = %d, want 4", wheel.(model).actionsMenu.cursor)
 	}
 
 	// A click on a disabled item explains it and leaves the cursor alone.
-	clicked, cmd := m.handleMouse(tea.MouseMsg{X: 4, Y: actionsItemRow(m, 2), Button: tea.MouseButtonLeft, Action: tea.MouseActionPress})
+	clicked, cmd := m.handleMouse(tea.MouseClickMsg{X: 4, Y: actionsItemRow(m, 2), Button: tea.MouseLeft})
 	if cm := clicked.(model); cmd != nil || cm.actionsMenu.cursor != 1 || cm.errText != "needs git" {
 		t.Fatalf("click on disabled: cursor=%d err=%q", cm.actionsMenu.cursor, cm.errText)
 	}
@@ -781,7 +781,7 @@ func TestActionsMenuOpensOnFirstEnabledItem(t *testing.T) {
 	}
 	// Walking the whole menu never rests on a disabled item.
 	for range menu.actionsMenu.items {
-		next, _ := menu.handleKey(tea.KeyMsg{Type: tea.KeyDown})
+		next, _ := menu.handleKey(tea.KeyPressMsg{Code: tea.KeyDown})
 		menu = next.(model)
 		if item := menu.actionsMenu.items[menu.actionsMenu.cursor]; item.disabled {
 			t.Fatalf("cursor rests on disabled %q", item.label)

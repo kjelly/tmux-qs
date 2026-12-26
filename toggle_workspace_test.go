@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 )
 
 func TestAltQKeepsPickerWhenNoWorkspaceExists(t *testing.T) {
@@ -28,7 +28,7 @@ func TestAltQKeepsPickerWhenNoWorkspaceExists(t *testing.T) {
 	m.filtered = []int{0, 1}
 	m.cursor = 1
 	m.input.SetValue("search")
-	key := tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'q'}, Alt: true}
+	key := tea.KeyPressMsg{Code: 'q', Mod: tea.ModAlt}
 	updated, cmd := m.Update(key)
 	m = updated.(model)
 	if cmd == nil || !m.toggleSwitchPending {
@@ -83,9 +83,9 @@ toggle-close = ["M-q", "ctrl+q"]
 	}
 	t.Setenv("TMUX_QS_CONFIG", path)
 
-	keys := []tea.KeyMsg{
-		{Type: tea.KeyRunes, Runes: []rune{'q'}, Alt: true},
-		{Type: tea.KeyCtrlQ},
+	keys := []tea.KeyPressMsg{
+		{Code: 'q', Mod: tea.ModAlt},
+		{Code: 'q', Mod: tea.ModCtrl},
 	}
 	for i, key := range keys {
 		m := newModel()

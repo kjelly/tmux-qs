@@ -14,8 +14,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/charmbracelet/bubbles/textinput"
-	tea "github.com/charmbracelet/bubbletea"
+	"charm.land/bubbles/v2/textinput"
+	tea "charm.land/bubbletea/v2"
 )
 
 // fuzzyParallelThreshold is the entry count at/above which refilter fans
@@ -803,13 +803,13 @@ func copyToClipboardCmd(path string) tea.Cmd {
 func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if m.mode == modeHelp {
 		switch msg.(type) {
-		case tea.KeyMsg, tea.MouseMsg:
+		case tea.KeyPressMsg, tea.MouseMsg, tea.PasteMsg:
 		default:
 			return m.updateBehindHelp(msg)
 		}
 	}
 	switch msg.(type) {
-	case tea.KeyMsg, tea.MouseMsg:
+	case tea.KeyPressMsg, tea.MouseMsg, tea.PasteMsg:
 		m.orderHeld = true
 	}
 	switch msg := msg.(type) {
@@ -964,9 +964,9 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m.handlePinMsg(msg)
 
 	case tea.MouseMsg:
-		m.trackHover(msg)
-		if msg.Action == tea.MouseActionMotion {
-			// Moving the pointer only moves the hover underline.
+		m.trackHover(msg.Mouse())
+		switch msg.(type) {
+		case tea.MouseMotionMsg, tea.MouseReleaseMsg:
 			return m, nil
 		}
 		prevCursor := m.cursor
@@ -978,7 +978,31 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return m, cmd
 
-	case tea.KeyMsg:
+	case tea.PasteMsg:
+		// Pasted text must never trigger a binding or edit a hidden input.
+		switch m.mode {
+		case modeHelp:
+			if m.helpSearching {
+				var cmd tea.Cmd
+				m.helpInput, cmd = m.helpInput.Update(msg)
+				m.helpOffset = 0
+				return m, cmd
+			}
+			return m, nil
+		case modeSessionNote:
+			return m, m.noteEditor.update(msg)
+		case modeActionInput:
+			if m.actionPending {
+				return m, nil
+			}
+		case modeActions:
+			return m, nil
+		case modeList:
+			if m.inListConfirmation() {
+				return m, nil
+			}
+		}
+	case tea.KeyPressMsg:
 		m.rememberSelection()
 		prevCursor := m.cursor
 		prevFilteredLen := len(m.filtered)

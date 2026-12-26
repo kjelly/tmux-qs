@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 	"github.com/pelletier/go-toml/v2"
 )
 
@@ -204,7 +204,7 @@ func TestSnippetRejectsLateSourceEnrichment(t *testing.T) {
 	if !slices.Contains(got.savedItems, "/late/path") {
 		t.Fatal("late source results lost from saved list")
 	}
-	next, _ = got.Update(tea.KeyMsg{Type: tea.KeyEsc})
+	next, _ = got.Update(tea.KeyPressMsg{Code: tea.KeyEsc})
 	if next.(model).mode != modeList || !slices.Contains(next.(model).items, "/late/path") {
 		t.Fatal("return to Sessions lost zoxide item")
 	}

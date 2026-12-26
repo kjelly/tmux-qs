@@ -9,8 +9,7 @@ import (
 	"testing"
 	"time"
 
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
+	tea "charm.land/bubbletea/v2"
 )
 
 func TestInputPadCentering(t *testing.T) {
@@ -95,7 +94,7 @@ func TestViewPrependsPadding(t *testing.T) {
 	updated, _ := m.Update(tea.WindowSizeMsg{Width: 80, Height: 20})
 	m = updated.(model)
 
-	view := m.View()
+	view := m.View().Content
 	leading := 0
 	for view != "" && view[0] == '\n' {
 		leading++
@@ -139,10 +138,10 @@ func TestPopupViewFitsTerminalAfterCursorMove(t *testing.T) {
 
 	updated, _ := m.Update(tea.WindowSizeMsg{Width: 80, Height: 20})
 	m = updated.(model)
-	updated, _ = m.Update(tea.KeyMsg{Type: tea.KeyDown})
+	updated, _ = m.Update(tea.KeyPressMsg{Code: tea.KeyDown})
 	m = updated.(model)
 
-	if got := strings.Count(m.View(), "\n") + 1; got != m.height {
+	if got := strings.Count(m.View().Content, "\n") + 1; got != m.height {
 		t.Errorf("View renders %d rows, want exactly terminal height %d", got, m.height)
 	}
 }
@@ -490,7 +489,7 @@ func TestCtrlDRequiresConfirmation(t *testing.T) {
 	m.items = []string{"victim", "other"}
 	m.refilter()
 
-	updated, cmd := m.handleKey(tea.KeyMsg{Type: tea.KeyCtrlD})
+	updated, cmd := m.handleKey(tea.KeyPressMsg{Code: 'd', Mod: tea.ModCtrl})
 	m = updated.(model)
 	if m.pendingKill != "victim" {
 		t.Fatalf("first Ctrl-d should arm pendingKill, got %q", m.pendingKill)
@@ -516,9 +515,9 @@ func TestVimDDKillsSelectedSessionAfterConfirmation(t *testing.T) {
 	m.filtered = []int{0}
 	m.sessionPaths = map[string]string{"vim-dd-victim": "/tmp"}
 
-	updated, _ := m.handleVimNormal(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'d'}})
+	updated, _ := m.handleVimNormal(tea.KeyPressMsg{Code: 'd', Text: "d"})
 	m = updated.(model)
-	updated, _ = m.handleVimNormal(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'d'}})
+	updated, _ = m.handleVimNormal(tea.KeyPressMsg{Code: 'd', Text: "d"})
 	m = updated.(model)
 	if m.pendingKill != "" {
 		t.Fatalf("second d left confirmation armed: %q", m.pendingKill)
@@ -542,12 +541,12 @@ func TestCtrlDBulkCleanupStaleSessions(t *testing.T) {
 	m.filtered = []int{0, 1}
 	m.cursor = 0
 
-	updated, cmd := m.handleKey(tea.KeyMsg{Type: tea.KeyCtrlD})
+	updated, cmd := m.handleKey(tea.KeyPressMsg{Code: 'd', Mod: tea.ModCtrl})
 	m = updated.(model)
 	if cmd != nil || len(m.cleanup.targets) != 1 || m.cleanup.targets[0].name != "stale1" {
 		t.Fatalf("expected confirmation for only stale1, got targets=%+v cmd=%v err=%q", m.cleanup.targets, cmd, m.errText)
 	}
-	view := m.View()
+	view := m.View().Content
 	if !strings.Contains(view, "Remove 1 stale session(s)?") || !strings.Contains(view, "stale1") || strings.Contains(view, "stale2") {
 		t.Fatalf("unexpected confirmation view:\n%s", view)
 	}
@@ -625,7 +624,7 @@ func TestAgentSelectionSubMenu(t *testing.T) {
 	m.cursor = 0 // selected "workspace-a"
 
 	// Press Alt-v
-	updated, _ := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'v'}, Alt: true})
+	updated, _ := m.Update(tea.KeyPressMsg{Code: 'v', Mod: tea.ModAlt})
 	m2 := updated.(model)
 
 	if m2.mode != modeAgentSelect {
@@ -645,7 +644,7 @@ func TestAgentSelectionSubMenu(t *testing.T) {
 	m2.cursor = 0
 
 	// Press Enter to confirm agent selection
-	updated3, cmd := m2.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	updated3, cmd := m2.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	m3 := updated3.(model)
 
 	if m3.result != "workspace-a" {
@@ -677,7 +676,7 @@ func TestAgentSelectionOffersWorktreeForGitWorkspace(t *testing.T) {
 	m.items = []string{"work"}
 	m.sessionPaths = map[string]string{"work": repo}
 	m.refilter()
-	updated, _ := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'v'}, Alt: true})
+	updated, _ := m.Update(tea.KeyPressMsg{Code: 'v', Mod: tea.ModAlt})
 	menu := updated.(model)
 	var index = -1
 	for i, item := range menu.items {
@@ -715,7 +714,7 @@ func TestAgentSelectionSubMenuNoAgents(t *testing.T) {
 	m.cursor = 0 // selected "workspace-a"
 
 	// Press Alt-v
-	updated, _ := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'v'}, Alt: true})
+	updated, _ := m.Update(tea.KeyPressMsg{Code: 'v', Mod: tea.ModAlt})
 	m2 := updated.(model)
 
 	if m2.mode == modeAgentSelect {
@@ -1281,9 +1280,9 @@ func TestWatcherKeepsSessionPreviewWhenEinkWindowChanges(t *testing.T) {
 }
 
 func TestThemeChangeKeepsSessionPreview(t *testing.T) {
-	previousDark := lipgloss.HasDarkBackground()
+	previousDark := darkBackground.Load()
 	t.Cleanup(func() {
-		lipgloss.SetHasDarkBackground(previousDark)
+		darkBackground.Store(previousDark)
 		einkActive.Store(false)
 	})
 	m := newModel()
@@ -1351,8 +1350,8 @@ func TestCurrentWorkspaceBrowseAndSearch(t *testing.T) {
 		if got, _ := m.selected(); got != "fresh-other" {
 			t.Fatalf("%v default selection = %q", src, got)
 		}
-		if !strings.Contains(m.View(), "Current: fresh") || !strings.Contains(m.renderEntry(0, false), "[current] fresh") {
-			t.Fatalf("missing current markers in %q", m.View())
+		if !strings.Contains(m.View().Content, "Current: fresh") || !strings.Contains(m.renderEntry(0, false), "[current] fresh") {
+			t.Fatalf("missing current markers in %q", m.View().Content)
 		}
 		m.input.SetValue("fresh")
 		m.refilter()

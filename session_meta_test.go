@@ -4,7 +4,7 @@ import (
 	"testing"
 	"time"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 )
 
 func TestIsEinkSessionName(t *testing.T) {
@@ -30,7 +30,7 @@ func TestAltETogglesSelectedRunningSession(t *testing.T) {
 		filtered:     []int{0},
 		sessionPaths: map[string]string{"work": "/tmp/work"},
 	}
-	updated, cmd := m.handleKey(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'e'}, Alt: true})
+	updated, cmd := m.handleKey(tea.KeyPressMsg{Code: 'e', Mod: tea.ModAlt})
 	if cmd == nil {
 		t.Fatal("alt+e should return a quit command")
 	}
@@ -48,7 +48,7 @@ func TestAltEKeepsAllServerEndpoint(t *testing.T) {
 		filtered:     []int{0},
 		sessionPaths: map[string]string{row: "/tmp/work"},
 	}
-	updated, _ := m.handleKey(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'e'}, Alt: true})
+	updated, _ := m.handleKey(tea.KeyPressMsg{Code: 'e', Mod: tea.ModAlt})
 	got := updated.(model)
 	if got.resultEinkTarget != "work" || got.resultServer != "other" {
 		t.Fatalf("alt+e target=%q server=%q, want work on other", got.resultEinkTarget, got.resultServer)
@@ -62,7 +62,7 @@ func TestAltERejectsNonSessionEntry(t *testing.T) {
 		filtered:     []int{0},
 		sessionPaths: map[string]string{},
 	}
-	updated, _ := m.handleKey(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'e'}, Alt: true})
+	updated, _ := m.handleKey(tea.KeyPressMsg{Code: 'e', Mod: tea.ModAlt})
 	got := updated.(model)
 	if got.resultEinkTarget != "" {
 		t.Fatalf("non-session entry unexpectedly got eink target %q", got.resultEinkTarget)
@@ -219,12 +219,12 @@ func TestAltMCreatesNewSession(t *testing.T) {
 	m := newModel()
 	m.items = []string{"anything"}
 	m.filtered = []int{0}
-	updated, _ := m.handleKey(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'m'}, Alt: true})
+	updated, _ := m.handleKey(tea.KeyPressMsg{Code: 'm', Mod: tea.ModAlt})
 	m2 := updated.(model)
 	if m2.mode != modeActionInput || m2.actionKind != actionNewSession {
 		t.Fatalf("alt+m should open New session editor, got mode=%v kind=%v", m2.mode, m2.actionKind)
 	}
-	_, cmd := m2.handleKey(tea.KeyMsg{Type: tea.KeyEnter})
+	_, cmd := m2.handleKey(tea.KeyPressMsg{Code: tea.KeyEnter})
 	if cmd == nil {
 		t.Fatal("Enter in New session editor should return a non-nil cmd")
 	}
@@ -249,13 +249,13 @@ func TestCtrlRRenamesSession(t *testing.T) {
 	m := newModel()
 	m.items = []string{"qs-rename-src"}
 	m.filtered = []int{0}
-	updated, _ := m.handleKey(tea.KeyMsg{Type: tea.KeyCtrlR})
+	updated, _ := m.handleKey(tea.KeyPressMsg{Code: 'r', Mod: tea.ModCtrl})
 	m2 := updated.(model)
 	if m2.mode != modeActionInput || m2.actionKind != actionRename {
 		t.Fatalf("ctrl+r should open Rename editor, got mode=%v kind=%v err=%q", m2.mode, m2.actionKind, m2.errText)
 	}
 	m2.actionInput.SetValue("qs-rename-dst")
-	updated, cmd := m2.handleKey(tea.KeyMsg{Type: tea.KeyEnter})
+	updated, cmd := m2.handleKey(tea.KeyPressMsg{Code: tea.KeyEnter})
 	if cmd == nil {
 		t.Fatal("Enter in Rename editor should return a non-nil cmd")
 	}
@@ -291,12 +291,12 @@ func TestCtrlREmptyNameErrors(t *testing.T) {
 	m.items = []string{"work"}
 	m.sessionPaths = map[string]string{"work": "/home/u/work"}
 	m.filtered = []int{0}
-	updated, _ := m.handleKey(tea.KeyMsg{Type: tea.KeyCtrlR})
+	updated, _ := m.handleKey(tea.KeyPressMsg{Code: 'r', Mod: tea.ModCtrl})
 	m2 := updated.(model)
 	if m2.mode != modeActionInput || m2.actionKind != actionRename {
 		t.Fatalf("expected Rename editor to open, got mode=%v err=%q", m2.mode, m2.errText)
 	}
-	updated, _ = m2.handleKey(tea.KeyMsg{Type: tea.KeyEnter})
+	updated, _ = m2.handleKey(tea.KeyPressMsg{Code: tea.KeyEnter})
 	m3 := updated.(model)
 	if m3.errText != "type a new name first" {
 		t.Errorf("errText = %q, want %q", m3.errText, "type a new name first")

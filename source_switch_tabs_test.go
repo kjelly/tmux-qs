@@ -4,8 +4,8 @@ import (
 	"strings"
 	"testing"
 
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 )
 
 var issue49PaneRows = []string{
@@ -16,7 +16,7 @@ var issue49PaneRows = []string{
 
 func requireFrameFits(t *testing.T, m model) {
 	t.Helper()
-	view := m.View()
+	view := m.View().Content
 	if strings.Contains(view, "\t") {
 		t.Fatalf("frame contains a raw tab:\n%q", view)
 	}
@@ -45,7 +45,7 @@ func loadedSourceModel(t *testing.T, src sourceKind, items []string, width, heig
 // frame may show rows of the previous source's format.
 func TestSourceSwitchFrameHasNoPaneFields(t *testing.T) {
 	sessions := []string{"alpha", "beta", "ui"}
-	tab := tea.KeyMsg{Type: tea.KeyTab}
+	tab := tea.KeyPressMsg{Code: tea.KeyTab}
 	key := func(msg tea.Msg) func(*testing.T, model) (model, tea.Cmd) {
 		return func(_ *testing.T, m model) (model, tea.Cmd) {
 			next, cmd := m.Update(msg)
@@ -61,9 +61,9 @@ func TestSourceSwitchFrameHasNoPaneFields(t *testing.T) {
 	}{
 		{"Tab from Panes", srcPanes, issue49PaneRows, key(tab), srcDefault},
 		{"Tab from Sessions", srcDefault, sessions, key(tab), srcPanes},
-		{"ctrl+a from Panes", srcPanes, issue49PaneRows, key(tea.KeyMsg{Type: tea.KeyCtrlA}), srcAll},
-		{"ctrl+t from Sessions", srcDefault, sessions, key(tea.KeyMsg{Type: tea.KeyCtrlT}), srcPanes},
-		{"ctrl+e from Sessions", srcDefault, sessions, key(tea.KeyMsg{Type: tea.KeyCtrlE}), srcPanes},
+		{"ctrl+a from Panes", srcPanes, issue49PaneRows, key(tea.KeyPressMsg{Code: 'a', Mod: tea.ModCtrl}), srcAll},
+		{"ctrl+t from Sessions", srcDefault, sessions, key(tea.KeyPressMsg{Code: 't', Mod: tea.ModCtrl}), srcPanes},
+		{"ctrl+e from Sessions", srcDefault, sessions, key(tea.KeyPressMsg{Code: 'e', Mod: tea.ModCtrl}), srcPanes},
 		{"click Sessions from Panes", srcPanes, issue49PaneRows, func(t *testing.T, m model) (model, tea.Cmd) { return clickSourceTab(t, m, srcDefault) }, srcDefault},
 		{"click Panes from Sessions", srcDefault, sessions, func(t *testing.T, m model) (model, tea.Cmd) { return clickSourceTab(t, m, srcPanes) }, srcPanes},
 		{"click Config from Panes", srcPanes, issue49PaneRows, func(t *testing.T, m model) (model, tea.Cmd) { return clickSourceTab(t, m, srcConfigs) }, srcConfigs},
@@ -79,7 +79,7 @@ func TestSourceSwitchFrameHasNoPaneFields(t *testing.T) {
 				t.Fatalf("%s at %dx%d: %d rows of the previous source remain", tc.name, size[0], size[1], len(m.items))
 			}
 			requireFrameFits(t, m)
-			if view := m.View(); strings.Contains(view, "%1") || !strings.Contains(view, "… Loading") {
+			if view := m.View().Content; strings.Contains(view, "%1") || !strings.Contains(view, "… Loading") {
 				t.Fatalf("%s at %dx%d: transition frame:\n%s", tc.name, size[0], size[1], view)
 			}
 		}
@@ -89,7 +89,7 @@ func TestSourceSwitchFrameHasNoPaneFields(t *testing.T) {
 // Switching between two pane sources keeps the rows: both cut the fields off.
 func TestSourceSwitchKeepsRowsOfSameFormat(t *testing.T) {
 	m := loadedSourceModel(t, srcPanes, issue49PaneRows, 60, 12)
-	next, _ := m.Update(tea.KeyMsg{Type: tea.KeyCtrlE})
+	next, _ := m.Update(tea.KeyPressMsg{Code: 'e', Mod: tea.ModCtrl})
 	m = next.(model)
 	if m.src != srcPanes || len(m.items) != len(issue49PaneRows) {
 		t.Fatalf("src=%v rows=%d, want Panes with the previous rows", m.src, len(m.items))

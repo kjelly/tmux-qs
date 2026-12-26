@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 )
 
 // finishLoad runs a source load and its follow-up work to completion, so the
@@ -97,7 +97,7 @@ func aliasFixture(t *testing.T) (gitDir, plainDir string) {
 // entry point and checks rows, order and branch search each time.
 func requireSameThroughEveryEntry(t *testing.T, m model, want []string, gitDir string, servers ...string) {
 	t.Helper()
-	key := func(msg tea.KeyMsg) func(model) (model, tea.Cmd) {
+	key := func(msg tea.KeyPressMsg) func(model) (model, tea.Cmd) {
 		return func(m model) (model, tea.Cmd) {
 			next, cmd := m.Update(msg)
 			return next.(model), cmd
@@ -113,11 +113,11 @@ func requireSameThroughEveryEntry(t *testing.T, m model, want []string, gitDir s
 		src  sourceKind
 	}{
 		{"startup", nil, srcDefault},
-		{"Ctrl-a", key(tea.KeyMsg{Type: tea.KeyCtrlA}), srcAll},
+		{"Ctrl-a", key(tea.KeyPressMsg{Code: 'a', Mod: tea.ModCtrl}), srcAll},
 		{"click Sessions", click(srcDefault), srcDefault},
 		{"click All", click(srcAll), srcAll},
-		{"[", key(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'['}}), srcDefault},
-		{"]", key(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{']'}}), srcAll},
+		{"[", key(tea.KeyPressMsg{Code: '[', Text: "["}), srcDefault},
+		{"]", key(tea.KeyPressMsg{Code: ']', Text: "]"}), srcAll},
 	} {
 		if step.do != nil {
 			var cmd tea.Cmd

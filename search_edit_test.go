@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 )
 
 func newSearchEditTestModel() model {
@@ -34,20 +34,20 @@ func newSearchEditTestModel() model {
 	return m
 }
 
-func sendKey(m model, msg tea.KeyMsg) (model, tea.Cmd) {
+func sendKey(m model, msg tea.Msg) (model, tea.Cmd) {
 	next, cmd := m.Update(msg)
 	return next.(model), cmd
 }
 
 func typeRune(m model, r rune) model {
-	next, _ := sendKey(m, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{r}})
+	next, _ := sendKey(m, tea.KeyPressMsg{Code: r, Text: string(r)})
 	return next
 }
 
 func typeText(m model, s string) model {
 	for _, r := range s {
 		if r == ' ' {
-			m, _ = sendKey(m, tea.KeyMsg{Type: tea.KeySpace})
+			m, _ = sendKey(m, tea.KeyPressMsg{Code: tea.KeySpace, Text: " "})
 			continue
 		}
 		m = typeRune(m, r)
@@ -56,7 +56,7 @@ func typeText(m model, s string) model {
 }
 
 func enterSearchEdit(m model) model {
-	next, _ := sendKey(m, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'/'}, Alt: true})
+	next, _ := sendKey(m, tea.KeyPressMsg{Code: '/', Mod: tea.ModAlt})
 	return next
 }
 
@@ -71,7 +71,7 @@ func filteredItems(m model) []string {
 func TestSearchEditDiscoverabilityAndDefaultSpacePreserved(t *testing.T) {
 	m := newSearchEditTestModel()
 
-	view := m.View()
+	view := m.View().Content
 	if !strings.Contains(view, "Alt-/ search") {
 		t.Fatalf("expected default header to advertise 'Alt-/ search', got:\n%s", view)
 	}
@@ -80,13 +80,13 @@ func TestSearchEditDiscoverabilityAndDefaultSpacePreserved(t *testing.T) {
 	}
 
 	// Default Space still attempts to open the snippet picker (not inserting space).
-	afterSpace, _ := sendKey(m, tea.KeyMsg{Type: tea.KeySpace})
+	afterSpace, _ := sendKey(m, tea.KeyPressMsg{Code: tea.KeySpace, Text: " "})
 	if afterSpace.input.Value() != "" {
 		t.Fatalf("default Space leaked into input: %q", afterSpace.input.Value())
 	}
 
 	// Ctrl-Space toggles detail panel outside search-edit mode.
-	afterDetail, _ := sendKey(m, tea.KeyMsg{Type: tea.KeyCtrlAt})
+	afterDetail, _ := sendKey(m, tea.KeyPressMsg{Code: tea.KeySpace, Mod: tea.ModCtrl})
 	if !afterDetail.showDetail {
 		t.Fatal("expected Ctrl-Space to toggle showDetail on in default mode")
 	}
@@ -97,7 +97,7 @@ func TestSearchEditDiscoverabilityAndDefaultSpacePreserved(t *testing.T) {
 	cm.cleanups = map[string]cleanupSession{"Agent-Main": {id: "$1", name: "Agent-Main"}}
 	cm.items = []string{"Agent-Main"}
 	cm.refilterFromTop()
-	cm, _ = sendKey(cm, tea.KeyMsg{Type: tea.KeySpace})
+	cm, _ = sendKey(cm, tea.KeyPressMsg{Code: tea.KeySpace, Text: " "})
 	if !cm.cleanup.marked["Agent-Main"] {
 		t.Fatal("expected Space in srcCleanup to mark the selected row")
 	}
@@ -107,7 +107,7 @@ func TestSearchEditDiscoverabilityAndDefaultSpacePreserved(t *testing.T) {
 	lm.loops = map[string]loopSession{"Agent-Main": {id: "$1", name: "Agent-Main"}}
 	lm.items = []string{"Agent-Main"}
 	lm.refilterFromTop()
-	lm, _ = sendKey(lm, tea.KeyMsg{Type: tea.KeySpace})
+	lm, _ = sendKey(lm, tea.KeyPressMsg{Code: tea.KeySpace, Text: " "})
 	if !lm.loopCleanup.marked["Agent-Main"] {
 		t.Fatal("expected Space in srcLoopSessions to mark the selected row")
 	}
@@ -127,7 +127,7 @@ func TestSearchEditDiscoverabilityAndDefaultSpacePreserved(t *testing.T) {
 	if m.input.Value() != "" {
 		t.Fatalf("entering searchEdit via Alt-/ should not insert '/', got %q", m.input.Value())
 	}
-	searchView := m.View()
+	searchView := m.View().Content
 	if !strings.Contains(searchView, "-- SEARCH --") {
 		t.Fatalf("expected '-- SEARCH --' in searchEdit view, got:\n%s", searchView)
 	}
@@ -136,7 +136,7 @@ func TestSearchEditDiscoverabilityAndDefaultSpacePreserved(t *testing.T) {
 	}
 
 	// Ctrl-Space still toggles detail panel inside search-edit mode without inserting text.
-	m, _ = sendKey(m, tea.KeyMsg{Type: tea.KeyCtrlAt})
+	m, _ = sendKey(m, tea.KeyPressMsg{Code: tea.KeySpace, Mod: tea.ModCtrl})
 	if !m.showDetail {
 		t.Fatal("expected Ctrl-Space to toggle showDetail inside searchEdit mode")
 	}
@@ -163,7 +163,7 @@ func TestSearchEditMultiWordAndSmartCase(t *testing.T) {
 	m2 := newSearchEditTestModel()
 	m2 = enterSearchEdit(m2)
 	m2 = typeRune(m2, 'a')
-	m2, _ = sendKey(m2, tea.KeyMsg{Type: tea.KeySpace, Runes: []rune{' '}})
+	m2, _ = sendKey(m2, tea.KeyPressMsg{Code: tea.KeySpace, Text: " "})
 	m2 = typeRune(m2, 'm')
 	if m2.input.Value() != "a m" {
 		t.Fatalf("KeySpace with rune input = %q, want %q", m2.input.Value(), "a m")
@@ -181,9 +181,9 @@ func TestSearchEditMultiWordAndSmartCase(t *testing.T) {
 }
 
 func TestSearchEditAltSlashAndCtrlSlashKeepExistingInput(t *testing.T) {
-	for _, enterKey := range []tea.KeyMsg{
-		{Type: tea.KeyRunes, Runes: []rune{'/'}, Alt: true},
-		{Type: tea.KeyCtrlUnderscore},
+	for _, enterKey := range []tea.KeyPressMsg{
+		{Code: '/', Mod: tea.ModAlt},
+		{Code: '_', Mod: tea.ModCtrl},
 	} {
 		m := newSearchEditTestModel()
 		m = typeText(m, "agent")
@@ -212,7 +212,7 @@ func TestSearchEditVimNormalEntries(t *testing.T) {
 	m.vimEnabled = true
 	m.vimMode = vimNormal
 	m.input.SetValue("old")
-	m, _ = sendKey(m, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'/'}})
+	m, _ = sendKey(m, tea.KeyPressMsg{Code: '/', Text: "/"})
 	if m.vimMode != vimInsert || !m.searchEdit || m.input.Value() != "" {
 		t.Fatalf("after vimNormal '/': vimMode=%v searchEdit=%v input=%q", m.vimMode, m.searchEdit, m.input.Value())
 	}
@@ -226,7 +226,7 @@ func TestSearchEditVimNormalEntries(t *testing.T) {
 	m2.vimEnabled = true
 	m2.vimMode = vimNormal
 	m2.input.SetValue("agent")
-	m2, _ = sendKey(m2, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'/'}, Alt: true})
+	m2, _ = sendKey(m2, tea.KeyPressMsg{Code: '/', Mod: tea.ModAlt})
 	if m2.vimMode != vimInsert || !m2.searchEdit || m2.input.Value() != "agent" {
 		t.Fatalf("after vimNormal Alt-/: vimMode=%v searchEdit=%v input=%q", m2.vimMode, m2.searchEdit, m2.input.Value())
 	}
@@ -252,7 +252,7 @@ func TestSearchEditDeleteAndLiteralPunctuation(t *testing.T) {
 
 	// Backspace deletes the last rune and refilters.
 	for range 3 {
-		m, _ = sendKey(m, tea.KeyMsg{Type: tea.KeyBackspace})
+		m, _ = sendKey(m, tea.KeyPressMsg{Code: tea.KeyBackspace})
 	}
 	if m.input.Value() != "docs/" {
 		t.Fatalf("after backspace input = %q, want %q", m.input.Value(), "docs/")
@@ -262,7 +262,7 @@ func TestSearchEditDeleteAndLiteralPunctuation(t *testing.T) {
 	}
 
 	// Ctrl-u clears the query and restores all items.
-	m, _ = sendKey(m, tea.KeyMsg{Type: tea.KeyCtrlU})
+	m, _ = sendKey(m, tea.KeyPressMsg{Code: 'u', Mod: tea.ModCtrl})
 	if m.input.Value() != "" {
 		t.Fatalf("after Ctrl-u input = %q, want empty", m.input.Value())
 	}
@@ -274,7 +274,7 @@ func TestSearchEditDeleteAndLiteralPunctuation(t *testing.T) {
 func TestSearchEditPasteMultiWord(t *testing.T) {
 	// Pasting multi-word text works directly in default modeList without opening snippets.
 	m := newSearchEditTestModel()
-	m, _ = sendKey(m, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("agent main"), Paste: true})
+	m, _ = sendKey(m, tea.PasteMsg{Content: "agent main"})
 	if m.mode != modeList {
 		t.Fatalf("paste changed mode to %v", m.mode)
 	}
@@ -289,7 +289,7 @@ func TestSearchEditPasteMultiWord(t *testing.T) {
 
 	// Newlines in pasted queries are sanitized to spaces by bubbles/textinput.
 	m2 := newSearchEditTestModel()
-	m2, _ = sendKey(m2, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("agent\nmain"), Paste: true})
+	m2, _ = sendKey(m2, tea.PasteMsg{Content: "agent\nmain"})
 	if m2.input.Value() != "agent main" {
 		t.Fatalf("newline paste input = %q, want %q", m2.input.Value(), "agent main")
 	}
@@ -297,14 +297,14 @@ func TestSearchEditPasteMultiWord(t *testing.T) {
 	// Pasting inside searchEdit mode also appends cleanly.
 	m3 := newSearchEditTestModel()
 	m3 = enterSearchEdit(m3)
-	m3, _ = sendKey(m3, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("Agent main"), Paste: true})
+	m3, _ = sendKey(m3, tea.PasteMsg{Content: "Agent main"})
 	if !slices.Equal(filteredItems(m3), []string{"Agent-Main"}) {
 		t.Fatalf("searchEdit paste filtered = %v, want [Agent-Main]", filteredItems(m3))
 	}
 
 	// Pasting punctuation in default modeList inserts literally instead of opening help or switching tabs.
 	m4 := newSearchEditTestModel()
-	m4, _ = sendKey(m4, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("? [ ]"), Paste: true})
+	m4, _ = sendKey(m4, tea.PasteMsg{Content: "? [ ]"})
 	if m4.mode != modeList || m4.src != srcAll || m4.input.Value() != "? [ ]" {
 		t.Fatalf("punctuation paste triggered action: mode=%v src=%v input=%q", m4.mode, m4.src, m4.input.Value())
 	}
@@ -320,7 +320,7 @@ func TestSearchEditEscExitsAndPreservesStateAndEnterSelects(t *testing.T) {
 
 	// Esc exits search-edit mode without quitting or popping returnStack.
 	var cmd tea.Cmd
-	m, cmd = sendKey(m, tea.KeyMsg{Type: tea.KeyEsc})
+	m, cmd = sendKey(m, tea.KeyPressMsg{Code: tea.KeyEsc})
 	if cmd != nil {
 		t.Fatalf("Esc in searchEdit returned unexpected cmd: %v", cmd)
 	}
@@ -335,7 +335,7 @@ func TestSearchEditEscExitsAndPreservesStateAndEnterSelects(t *testing.T) {
 	}
 
 	// Space now returns to default behavior instead of inserting a space.
-	afterSpace, _ := sendKey(m, tea.KeyMsg{Type: tea.KeySpace})
+	afterSpace, _ := sendKey(m, tea.KeyPressMsg{Code: tea.KeySpace, Text: " "})
 	if afterSpace.input.Value() != "agent main" {
 		t.Fatalf("Space after exiting searchEdit modified query: %q", afterSpace.input.Value())
 	}
@@ -344,7 +344,7 @@ func TestSearchEditEscExitsAndPreservesStateAndEnterSelects(t *testing.T) {
 	m2 := newSearchEditTestModel()
 	m2 = enterSearchEdit(m2)
 	m2 = typeText(m2, "Agent main")
-	m2, cmd = sendKey(m2, tea.KeyMsg{Type: tea.KeyEnter})
+	m2, cmd = sendKey(m2, tea.KeyPressMsg{Code: tea.KeyEnter})
 	if m2.searchEdit {
 		t.Fatal("Enter should exit searchEdit mode")
 	}
@@ -358,7 +358,7 @@ func TestNoMatchesVsLoadFailure(t *testing.T) {
 	m := newSearchEditTestModel()
 	m = enterSearchEdit(m)
 	m = typeText(m, "zzz nonexistent")
-	view := m.View()
+	view := m.View().Content
 	if !strings.Contains(view, "No matches") {
 		t.Fatalf("expected 'No matches' for unmatched query, got:\n%s", view)
 	}
@@ -373,7 +373,7 @@ func TestNoMatchesVsLoadFailure(t *testing.T) {
 	if !m.loadFailed || len(m.items) != 0 || len(m.filtered) != 0 {
 		t.Fatalf("loadErrMsg did not reset list state: loadFailed=%v items=%v filtered=%v", m.loadFailed, m.items, m.filtered)
 	}
-	errView := m.View()
+	errView := m.View().Content
 	if !strings.Contains(errView, "Load failed: tmux unreachable") {
 		t.Fatalf("expected 'Load failed: tmux unreachable' in list area, got:\n%s", errView)
 	}
@@ -401,7 +401,7 @@ func TestNoMatchesVsLoadFailure(t *testing.T) {
 	fm.input.SetValue("missing")
 	next, _ = fm.Update(loadFilesCmd(filepath.Join(t.TempDir(), "gone"), 2)())
 	fm = next.(model)
-	filesView := fm.View()
+	filesView := fm.View().Content
 	if !fm.loadFailed || !strings.Contains(filesView, "Load failed: ") || strings.Contains(filesView, "No matches") {
 		t.Fatalf("failed Files load wrong state/view: loadFailed=%v\n%s", fm.loadFailed, filesView)
 	}
@@ -433,7 +433,7 @@ func TestSearchEditKeepsCleanupHeaderButtonsVisible(t *testing.T) {
 		m.src = src
 		m.width = 200
 		m = enterSearchEdit(m)
-		view := m.View()
+		view := m.View().Content
 		if !strings.Contains(view, header) || !strings.Contains(view, "-- SEARCH --") {
 			t.Fatalf("source %v search-edit must keep its clickable header and show the indicator:\n%s", src, view)
 		}
@@ -448,10 +448,39 @@ func TestSearchEditVimEscReturnsToNormal(t *testing.T) {
 	m.refilterFromTop()
 
 	m = typeText(m, "/agent")
-	m, _ = sendKey(m, tea.KeyMsg{Type: tea.KeyEsc})
+	m, _ = sendKey(m, tea.KeyPressMsg{Code: tea.KeyEsc})
 	m = typeRune(m, 'j')
 	if m.searchEdit || m.vimMode != vimNormal || m.input.Value() != "agent" || len(m.filtered) != 2 || m.cursor != 1 {
 		t.Fatalf("after '/agent' Esc j: searchEdit=%v vimMode=%v input=%q matches=%d cursor=%d",
 			m.searchEdit, m.vimMode, m.input.Value(), len(m.filtered), m.cursor)
+	}
+}
+
+// Terminals that honor Bubble Tea v2's enhanced key reports name these keys
+// differently from the control bytes other terminals send.
+func TestEnhancedKeyReportsKeepTheirBindings(t *testing.T) {
+	for want, keys := range map[string][]tea.KeyPressMsg{
+		"ctrl+_": {{Code: '_', Mod: tea.ModCtrl}, {Code: '/', Mod: tea.ModCtrl}},
+		" ":      {{Code: tea.KeySpace, Text: " "}, {Code: tea.KeySpace, Text: " ", Mod: tea.ModShift}},
+		"ctrl+@": {{Code: tea.KeySpace, Mod: tea.ModCtrl}},
+		"esc":    {{Code: tea.KeyEsc}, {Code: '[', Mod: tea.ModCtrl}, {Code: tea.KeyEsc, Mod: tea.ModShift}},
+		"tab":    {{Code: tea.KeyTab}, {Code: 'i', Mod: tea.ModCtrl}},
+		"enter":  {{Code: tea.KeyEnter}, {Code: 'm', Mod: tea.ModCtrl}, {Code: tea.KeyEnter, Mod: tea.ModCtrl}, {Code: tea.KeyEnter, Mod: tea.ModShift}},
+	} {
+		for _, key := range keys {
+			if got := keyName(key); got != want {
+				t.Errorf("keyName(%s) = %q, want %q", key, got, want)
+			}
+		}
+	}
+
+	m := newLayoutTestModel(t, 102, 12)
+	m, _ = sendKey(m, tea.KeyPressMsg{Code: '/', Mod: tea.ModCtrl})
+	if !m.searchEdit {
+		t.Fatal("Ctrl-/ did not open search editing")
+	}
+	m, _ = sendKey(m, tea.KeyPressMsg{Code: '[', Mod: tea.ModCtrl})
+	if m.searchEdit {
+		t.Fatal("Ctrl-[ did not leave search editing")
 	}
 }

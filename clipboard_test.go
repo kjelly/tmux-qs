@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 )
 
 // captureStdout swaps os.Stdout for a pipe, runs fn, restores stdout, and
@@ -81,7 +81,7 @@ func TestCtrlYCopiesPath(t *testing.T) {
 	m.items = []string{"~/github/sesh"}
 	m.filtered = []int{0}
 	m.refilter()
-	updated, _ := m.Update(tea.KeyMsg{Type: tea.KeyCtrlY})
+	updated, _ := m.Update(tea.KeyPressMsg{Code: 'y', Mod: tea.ModCtrl})
 	m2 := updated.(model)
 	if m2.errText != "" {
 		t.Errorf("expected no error, got %q", m2.errText)
@@ -111,7 +111,7 @@ func TestCtrlYNoDirectorySetsError(t *testing.T) {
 	m.items = []string{"totally-bogus"}
 	m.filtered = []int{0}
 	m.refilter()
-	updated, _ := m.Update(tea.KeyMsg{Type: tea.KeyCtrlY})
+	updated, _ := m.Update(tea.KeyPressMsg{Code: 'y', Mod: tea.ModCtrl})
 	m2 := updated.(model)
 	if m2.errText != "no directory for this entry" {
 		t.Errorf("errText = %q, want %q", m2.errText, "no directory for this entry")
@@ -126,7 +126,7 @@ func TestCtrlYInBranchModeNoop(t *testing.T) {
 	m.mode = modeBranch
 	m.branches = []branchEntry{{name: "main"}}
 	prevErr := m.errText
-	updated, _ := m.Update(tea.KeyMsg{Type: tea.KeyCtrlY})
+	updated, _ := m.Update(tea.KeyPressMsg{Code: 'y', Mod: tea.ModCtrl})
 	m2 := updated.(model)
 	if m2.errText != prevErr {
 		t.Errorf("errText should not change in branch mode, got %q (was %q)", m2.errText, prevErr)
@@ -170,7 +170,7 @@ func TestViewShowsCopyConfirm(t *testing.T) {
 	m.width = 80
 	m.copyConfirm = "/home/u/work"
 	m.errText = "stale error"
-	view := m.View()
+	view := m.View().Content
 	if !strings.Contains(view, "copied /home/u/work") {
 		t.Errorf("View should show copyConfirm, got %q", view)
 	}

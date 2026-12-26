@@ -4,7 +4,7 @@ import (
 	"testing"
 	"time"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 )
 
 // TestIsWaitingSignalClassification verifies each signal type fires
@@ -150,12 +150,12 @@ func TestCtrlSpaceTogglesShowDetail(t *testing.T) {
 	if m.showDetail {
 		t.Fatal("showDetail should default to false")
 	}
-	updated, _ := m.Update(tea.KeyMsg{Type: tea.KeyCtrlAt})
+	updated, _ := m.Update(tea.KeyPressMsg{Code: tea.KeySpace, Mod: tea.ModCtrl})
 	m2 := updated.(model)
 	if !m2.showDetail {
 		t.Errorf("ctrl+@ should toggle showDetail on, got %v", m2.showDetail)
 	}
-	updated, _ = m2.Update(tea.KeyMsg{Type: tea.KeyCtrlAt})
+	updated, _ = m2.Update(tea.KeyPressMsg{Code: tea.KeySpace, Mod: tea.ModCtrl})
 	m3 := updated.(model)
 	if m3.showDetail {
 		t.Errorf("ctrl+@ again should toggle showDetail off, got %v", m3.showDetail)

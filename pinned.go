@@ -2,7 +2,7 @@ package main
 
 import (
 	"bufio"
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 	"os"
 	"path/filepath"
 	"strings"

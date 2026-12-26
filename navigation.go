@@ -4,7 +4,7 @@ import (
 	"maps"
 	"slices"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 )
 
 // returnFrame snapshots the state of a view before entering a nested view or

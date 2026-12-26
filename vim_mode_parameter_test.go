@@ -3,7 +3,7 @@ package main
 import (
 	"testing"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 )
 
 func TestVimModeDisabledByDefault(t *testing.T) {
@@ -14,7 +14,7 @@ func TestVimModeDisabledByDefault(t *testing.T) {
 
 	// Without --vim, Esc quits instead of entering vim normal mode.
 	m.vimMode = vimInsert
-	_, cmd := m.handleKey(tea.KeyMsg{Type: tea.KeyEsc})
+	_, cmd := m.handleKey(tea.KeyPressMsg{Code: tea.KeyEsc})
 	if cmd == nil {
 		t.Fatal("expected Esc to return a quit command")
 	}
@@ -23,7 +23,7 @@ func TestVimModeDisabledByDefault(t *testing.T) {
 func TestVimModeEnabledExplicitly(t *testing.T) {
 	m := newModel(false, false, true)
 	m.vimMode = vimInsert
-	res, cmd := m.handleKey(tea.KeyMsg{Type: tea.KeyEsc})
+	res, cmd := m.handleKey(tea.KeyPressMsg{Code: tea.KeyEsc})
 	if res.(model).vimMode != vimNormal {
 		t.Error("expected Esc to enter vim normal mode when --vim is enabled")
 	}
@@ -41,7 +41,7 @@ func TestVimModeDisabledExplicitly(t *testing.T) {
 
 	// Pressing esc should quit instead of toggling to vimNormal
 	m.vimMode = vimInsert
-	_, cmd := m.handleKey(tea.KeyMsg{Type: tea.KeyEsc})
+	_, cmd := m.handleKey(tea.KeyPressMsg{Code: tea.KeyEsc})
 	if cmd == nil {
 		t.Fatal("expected a cmd to be returned")
 	}

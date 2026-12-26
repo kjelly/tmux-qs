@@ -1,11 +1,12 @@
 package main
 
 import (
+	tea "charm.land/bubbletea/v2"
 	"fmt"
 	"strings"
 	"unicode/utf8"
 
-	"github.com/charmbracelet/lipgloss"
+	"charm.land/lipgloss/v2"
 )
 
 // layout constants used by View(). Kept here so view-related magic
@@ -22,8 +23,11 @@ func previewColumnWidthFor(total int) int {
 	return min(max(39, total*45/100), total-23)
 }
 
-func (m model) View() string {
-	return m.applyHover(m.renderView())
+func (m model) View() tea.View {
+	v := tea.NewView(m.applyHover(m.renderView()))
+	v.AltScreen = true
+	v.MouseMode = tea.MouseModeAllMotion
+	return v
 }
 
 func (m model) renderView() string {

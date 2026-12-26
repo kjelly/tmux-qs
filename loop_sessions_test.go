@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 )
 
 func TestLoopSessionCandidateClassification(t *testing.T) {
@@ -70,11 +70,11 @@ func TestLoopSessionsPickerConfirmation(t *testing.T) {
 		t.Fatalf("first entry = %q", sel)
 	}
 	for _, want := range []string{"CANDIDATE", "KEEP · pinned", "KEEP · runner active"} {
-		if !strings.Contains(m.View(), want) {
+		if !strings.Contains(m.View().Content, want) {
 			t.Errorf("view missing %q", want)
 		}
 	}
-	space := tea.KeyMsg{Type: tea.KeySpace}
+	space := tea.KeyPressMsg{Code: tea.KeySpace, Text: " "}
 	for _, mode := range []vimModeType{vimInsert, vimNormal} {
 		m.vimMode = mode
 		m.vimEnabled = mode == vimNormal
@@ -100,8 +100,7 @@ func TestLoopSessionsPickerConfirmation(t *testing.T) {
 	}
 	click := func(label string) {
 		t.Helper()
-		next, cmd := m.Update(tea.MouseMsg{Button: tea.MouseButtonLeft, Action: tea.MouseActionPress,
-			X: strings.Index(loopSessionsHeader, label), Y: m.listStartRow() - 1})
+		next, cmd := m.Update(tea.MouseClickMsg{Button: tea.MouseLeft, X: strings.Index(loopSessionsHeader, label), Y: m.listStartRow() - 1})
 		if cmd != nil {
 			t.Fatalf("click %s unexpectedly dispatched a command", label)
 		}
@@ -113,17 +112,17 @@ func TestLoopSessionsPickerConfirmation(t *testing.T) {
 	}
 	click("[Clean]")
 	if targets := m.loopCleanup.targets; len(targets) != 1 || targets[0].name != candidate ||
-		!strings.Contains(m.View(), candidate) || strings.Contains(m.View(), pinned) {
-		t.Fatalf("unexpected confirmation: %s", m.View())
+		!strings.Contains(m.View().Content, candidate) || strings.Contains(m.View().Content, pinned) {
+		t.Fatalf("unexpected confirmation: %s", m.View().Content)
 	}
-	cancelled, cmd := m.Update(tea.KeyMsg{Type: tea.KeyEsc})
+	cancelled, cmd := m.Update(tea.KeyPressMsg{Code: tea.KeyEsc})
 	m = cancelled.(model)
 	if cmd != nil || len(m.loopCleanup.targets) != 0 || m.loopCleanup.running {
 		t.Fatal("Esc did not cancel")
 	}
-	confirmed, _ := m.Update(tea.KeyMsg{Type: tea.KeyCtrlD})
+	confirmed, _ := m.Update(tea.KeyPressMsg{Code: 'd', Mod: tea.ModCtrl})
 	m = confirmed.(model)
-	started, cmd := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	started, cmd := m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	if cmd == nil || !started.(model).loopCleanup.running {
 		t.Fatal("Enter did not start confirmed cleanup")
 	}
@@ -187,8 +186,8 @@ func TestLoopSessionsNativeCleanup(t *testing.T) {
 	shown, _ := m.Update(loaded)
 	m = shown.(model)
 	m.markVisibleLoops()
-	confirm, _ := m.Update(tea.KeyMsg{Type: tea.KeyCtrlD})
-	started, clean := confirm.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	confirm, _ := m.Update(tea.KeyPressMsg{Code: 'd', Mod: tea.ModCtrl})
+	started, clean := confirm.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	if clean == nil {
 		t.Fatal("confirmed batch did not start")
 	}
@@ -199,8 +198,8 @@ func TestLoopSessionsNativeCleanup(t *testing.T) {
 	}
 	reloading, reload := started.Update(result)
 	if next := reloading.(model); reload == nil || !next.loading || next.loopCleanup.running ||
-		len(next.killedUndo) != 1 || !strings.Contains(next.View(), "Removed 1 · Skipped 3 · Failed 0") {
-		t.Fatalf("cleanup result was not displayed before reloading: %s", next.View())
+		len(next.killedUndo) != 1 || !strings.Contains(next.View().Content, "Removed 1 · Skipped 3 · Failed 0") {
+		t.Fatalf("cleanup result was not displayed before reloading: %s", next.View().Content)
 	}
 	for _, name := range []string{restarted, replaced, pinned, "qs-test-root"} {
 		if err := tmuxRun("has-session", "-t", "="+name); err != nil {

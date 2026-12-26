@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 )
 
 func TestWatchSourceSignaturesMatchDisplayedFields(t *testing.T) {
@@ -103,7 +103,7 @@ func TestWatchRefreshKeepsSelectionThroughLateAnnotations(t *testing.T) {
 	if selected != "/a/nongit" {
 		t.Fatalf("late sorting moved selection to %q", selected)
 	}
-	next, _ = m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	next, _ = m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	if next.(model).result != "/a/nongit" {
 		t.Fatal("Enter connected to a different directory")
 	}
@@ -165,7 +165,7 @@ func TestWatchRefreshPreservesDirectoryThroughRealLoader(t *testing.T) {
 				if selected, _ := m.selected(); selected != dirs[0] {
 					t.Fatalf("refresh moved selected directory to %q", selected)
 				}
-				chosen, _ := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+				chosen, _ := m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 				if chosen.(model).result != dirs[0] {
 					t.Fatal("Enter connected to a different target")
 				}
@@ -211,7 +211,7 @@ func TestWatchRefreshPreservesPaneIdentityAndBoundsReloads(t *testing.T) {
 	if selected, _ := m.selected(); selected != updated {
 		t.Fatalf("changed title moved selection: %q", selected)
 	}
-	chosen, _ := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	chosen, _ := m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	if chosen.(model).result != "work" || chosen.(model).resultPaneID != "%2" {
 		t.Fatal("Enter targeted another pane")
 	}
@@ -230,7 +230,7 @@ func TestWatchStaleRefreshDoesNotWedgeAfterBranches(t *testing.T) {
 	m.items = []string{"/work/repo"}
 	m.refilter()
 	m.loadGeneration, m.watchSourceGeneration, m.watchSourceLoading = 7, 7, true
-	next, _ := m.Update(tea.KeyMsg{Type: tea.KeyCtrlB})
+	next, _ := m.Update(tea.KeyPressMsg{Code: 'b', Mod: tea.ModCtrl})
 	m = next.(model)
 	if m.loadGeneration != 8 {
 		t.Fatal("Ctrl-b did not supersede background load")
@@ -242,7 +242,7 @@ func TestWatchStaleRefreshDoesNotWedgeAfterBranches(t *testing.T) {
 	if m.watchSourceLoading || m.items[0] != "/work/repo" || m.mode != modeBranch {
 		t.Fatal("stale refresh wedged loading or replaced branches")
 	}
-	next, _ = m.Update(tea.KeyMsg{Type: tea.KeyEsc})
+	next, _ = m.Update(tea.KeyPressMsg{Code: tea.KeyEsc})
 	m = next.(model)
 	next, _ = m.Update(watchMsg{info: waitingInfo{sourceTopologies: map[sourceKind]string{srcDefault: "changed"}}})
 	if !next.(model).watchSourceLoading {

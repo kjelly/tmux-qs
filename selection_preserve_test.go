@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 )
 
 func newPreserveTestModel(width, height int, src sourceKind, current string, items []string) model {
@@ -69,7 +69,7 @@ func TestPinAndUnpinPreserveSelectionAndCurrentAtBottom(t *testing.T) {
 	}
 
 	// Select beta (row 1).
-	updated, _ := m.Update(tea.KeyMsg{Type: tea.KeyDown})
+	updated, _ := m.Update(tea.KeyPressMsg{Code: tea.KeyDown})
 	m = updated.(model)
 	sel, ok := m.selected()
 	if !ok || sel != "beta" || m.cursor != 1 {
@@ -124,7 +124,7 @@ func TestPinAndUnpinScrolledListSyncScrollAndPreview(t *testing.T) {
 	m := newPreserveTestModel(100, 11, srcDefault, "current", items)
 	// Scroll down to "target" (index 12).
 	for i := 0; i < 12; i++ {
-		updated, _ := m.Update(tea.KeyMsg{Type: tea.KeyDown})
+		updated, _ := m.Update(tea.KeyPressMsg{Code: tea.KeyDown})
 		m = updated.(model)
 	}
 	sel, _ := m.selected()
