@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/charmbracelet/lipgloss"
+	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 )
 
@@ -663,6 +663,9 @@ func (m model) rowTail(session string) string {
 		if !ref.IsZero() {
 			age = formatAge(time.Since(ref))
 		}
+	}
+	if age == "" {
+		return ""
 	}
 	return m.styles.dim.Render(age)
 }

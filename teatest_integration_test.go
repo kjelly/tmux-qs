@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/x/exp/teatest"
+	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/exp/teatest/v2"
 )
 
 // ---------------------------------------------------------------------------
@@ -159,7 +159,7 @@ func TestTeatestStartAndQuitWithCtrlC(t *testing.T) {
 	})
 
 	// Send Ctrl-C to quit.
-	tm.Send(tea.KeyMsg{Type: tea.KeyCtrlC})
+	tm.Send(tea.KeyPressMsg{Code: 'c', Mod: tea.ModCtrl})
 
 	final := tm.FinalModel(t, teatest.WithFinalTimeout(3*time.Second))
 	if _, ok := final.(model); !ok {
@@ -176,7 +176,7 @@ func TestTeatestStartAndQuitWithEsc(t *testing.T) {
 		return strings.Contains(s, "[Sessions]")
 	})
 
-	tm.Send(tea.KeyMsg{Type: tea.KeyEsc})
+	tm.Send(tea.KeyPressMsg{Code: tea.KeyEsc})
 
 	final := tm.FinalModel(t, teatest.WithFinalTimeout(3*time.Second))
 	m, ok := final.(model)
@@ -200,14 +200,14 @@ func TestTeatestNavigationDownUp(t *testing.T) {
 	})
 
 	// Move down twice.
-	tm.Send(tea.KeyMsg{Type: tea.KeyDown})
-	tm.Send(tea.KeyMsg{Type: tea.KeyDown})
+	tm.Send(tea.KeyPressMsg{Code: tea.KeyDown})
+	tm.Send(tea.KeyPressMsg{Code: tea.KeyDown})
 
 	// Move back up once.
-	tm.Send(tea.KeyMsg{Type: tea.KeyUp})
+	tm.Send(tea.KeyPressMsg{Code: tea.KeyUp})
 
 	// Quit.
-	tm.Send(tea.KeyMsg{Type: tea.KeyCtrlC})
+	tm.Send(tea.KeyPressMsg{Code: 'c', Mod: tea.ModCtrl})
 
 	final := tm.FinalModel(t, teatest.WithFinalTimeout(3*time.Second))
 	m, ok := final.(model)
@@ -230,9 +230,9 @@ func TestTeatestNavigationWrapping(t *testing.T) {
 	})
 
 	// Press Up from the first item — should wrap to the last (index 2).
-	tm.Send(tea.KeyMsg{Type: tea.KeyUp})
+	tm.Send(tea.KeyPressMsg{Code: tea.KeyUp})
 
-	tm.Send(tea.KeyMsg{Type: tea.KeyCtrlC})
+	tm.Send(tea.KeyPressMsg{Code: 'c', Mod: tea.ModCtrl})
 
 	final := tm.FinalModel(t, teatest.WithFinalTimeout(3*time.Second))
 	m, ok := final.(model)
@@ -254,7 +254,7 @@ func TestTeatestHelpToggle(t *testing.T) {
 	})
 
 	// Press ? to open help.
-	tm.Send(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'?'}})
+	tm.Send(tea.KeyPressMsg{Code: '?', Text: "?"})
 
 	// Wait for help text to appear.
 	waitForOutput(t, tm, 3*time.Second, func(s string) bool {
@@ -262,10 +262,10 @@ func TestTeatestHelpToggle(t *testing.T) {
 	})
 
 	// Press ? again to close help.
-	tm.Send(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'?'}})
+	tm.Send(tea.KeyPressMsg{Code: '?', Text: "?"})
 
 	// Quit.
-	tm.Send(tea.KeyMsg{Type: tea.KeyCtrlC})
+	tm.Send(tea.KeyPressMsg{Code: 'c', Mod: tea.ModCtrl})
 
 	final := tm.FinalModel(t, teatest.WithFinalTimeout(3*time.Second))
 	m, ok := final.(model)
@@ -287,7 +287,7 @@ func TestTeatestEnterSelects(t *testing.T) {
 	})
 
 	// Press Enter to select the first item ("first").
-	tm.Send(tea.KeyMsg{Type: tea.KeyEnter})
+	tm.Send(tea.KeyPressMsg{Code: tea.KeyEnter})
 
 	final := tm.FinalModel(t, teatest.WithFinalTimeout(3*time.Second))
 	m, ok := final.(model)
@@ -309,9 +309,9 @@ func TestTeatestEnterAfterNavigation(t *testing.T) {
 	})
 
 	// Move down to "beta".
-	tm.Send(tea.KeyMsg{Type: tea.KeyDown})
+	tm.Send(tea.KeyPressMsg{Code: tea.KeyDown})
 	// Press Enter.
-	tm.Send(tea.KeyMsg{Type: tea.KeyEnter})
+	tm.Send(tea.KeyPressMsg{Code: tea.KeyEnter})
 
 	final := tm.FinalModel(t, teatest.WithFinalTimeout(3*time.Second))
 	m, ok := final.(model)
@@ -347,7 +347,7 @@ func TestTeatestResizeNoCrash(t *testing.T) {
 	}
 
 	// Quit cleanly.
-	tm.Send(tea.KeyMsg{Type: tea.KeyCtrlC})
+	tm.Send(tea.KeyPressMsg{Code: 'c', Mod: tea.ModCtrl})
 
 	final := tm.FinalModel(t, teatest.WithFinalTimeout(3*time.Second))
 	m, ok := final.(model)
@@ -370,11 +370,11 @@ func TestTeatestRapidKeystrokesNoPanic(t *testing.T) {
 
 	// Send 50 rapid down-arrow presses.
 	for i := 0; i < 50; i++ {
-		tm.Send(tea.KeyMsg{Type: tea.KeyDown})
+		tm.Send(tea.KeyPressMsg{Code: tea.KeyDown})
 	}
 
 	// Quit.
-	tm.Send(tea.KeyMsg{Type: tea.KeyCtrlC})
+	tm.Send(tea.KeyPressMsg{Code: 'c', Mod: tea.ModCtrl})
 
 	final := tm.FinalModel(t, teatest.WithFinalTimeout(3*time.Second))
 	m, ok := final.(model)
@@ -413,7 +413,7 @@ func TestTeatestItemsMsgSetsList(t *testing.T) {
 	})
 
 	// Quit.
-	tm.Send(tea.KeyMsg{Type: tea.KeyCtrlC})
+	tm.Send(tea.KeyPressMsg{Code: 'c', Mod: tea.ModCtrl})
 
 	final := tm.FinalModel(t, teatest.WithFinalTimeout(3*time.Second))
 	m2, ok := final.(model)
@@ -459,7 +459,7 @@ func TestTeatestErrorMsg(t *testing.T) {
 	})
 
 	// Quit.
-	tm.Send(tea.KeyMsg{Type: tea.KeyCtrlC})
+	tm.Send(tea.KeyPressMsg{Code: 'c', Mod: tea.ModCtrl})
 
 	final := tm.FinalModel(t, teatest.WithFinalTimeout(3*time.Second))
 	m2, ok := final.(model)
@@ -497,7 +497,7 @@ func TestTeatestCopyDoneConfirmation(t *testing.T) {
 	tm.Send(copyClearMsg{})
 
 	// Quit.
-	tm.Send(tea.KeyMsg{Type: tea.KeyCtrlC})
+	tm.Send(tea.KeyPressMsg{Code: 'c', Mod: tea.ModCtrl})
 
 	final := tm.FinalModel(t, teatest.WithFinalTimeout(3*time.Second))
 	m2, ok := final.(model)
@@ -523,13 +523,13 @@ func TestTeatestVimModeEscToggles(t *testing.T) {
 	time.Sleep(100 * time.Millisecond)
 
 	// Press Esc to enter vim normal mode.
-	tm.Send(tea.KeyMsg{Type: tea.KeyEsc})
+	tm.Send(tea.KeyPressMsg{Code: tea.KeyEsc})
 	waitForOutput(t, tm, 3*time.Second, func(s string) bool {
 		return strings.Contains(s, "NORMAL")
 	})
 
 	// Press Esc again in normal mode — this quits.
-	tm.Send(tea.KeyMsg{Type: tea.KeyEsc})
+	tm.Send(tea.KeyPressMsg{Code: tea.KeyEsc})
 
 	final := tm.FinalModel(t, teatest.WithFinalTimeout(3*time.Second))
 	m2, ok := final.(model)
@@ -555,20 +555,20 @@ func TestTeatestVimNormalJK(t *testing.T) {
 	time.Sleep(100 * time.Millisecond)
 
 	// Enter vim normal mode.
-	tm.Send(tea.KeyMsg{Type: tea.KeyEsc})
+	tm.Send(tea.KeyPressMsg{Code: tea.KeyEsc})
 	waitForOutput(t, tm, 3*time.Second, func(s string) bool {
 		return strings.Contains(s, "NORMAL")
 	})
 
 	// Press j (down) twice.
-	tm.Send(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'j'}})
-	tm.Send(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'j'}})
+	tm.Send(tea.KeyPressMsg{Code: 'j', Text: "j"})
+	tm.Send(tea.KeyPressMsg{Code: 'j', Text: "j"})
 
 	// Press k (up) once.
-	tm.Send(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'k'}})
+	tm.Send(tea.KeyPressMsg{Code: 'k', Text: "k"})
 
 	// Quit with Esc (in normal mode, Esc quits).
-	tm.Send(tea.KeyMsg{Type: tea.KeyEsc})
+	tm.Send(tea.KeyPressMsg{Code: tea.KeyEsc})
 
 	final := tm.FinalModel(t, teatest.WithFinalTimeout(3*time.Second))
 	m2, ok := final.(model)
@@ -594,23 +594,23 @@ func TestTeatestVimNormalGG(t *testing.T) {
 	time.Sleep(100 * time.Millisecond)
 
 	// Move cursor to index 3 first.
-	tm.Send(tea.KeyMsg{Type: tea.KeyDown})
-	tm.Send(tea.KeyMsg{Type: tea.KeyDown})
-	tm.Send(tea.KeyMsg{Type: tea.KeyDown})
+	tm.Send(tea.KeyPressMsg{Code: tea.KeyDown})
+	tm.Send(tea.KeyPressMsg{Code: tea.KeyDown})
+	tm.Send(tea.KeyPressMsg{Code: tea.KeyDown})
 	time.Sleep(50 * time.Millisecond)
 
 	// Enter vim normal mode.
-	tm.Send(tea.KeyMsg{Type: tea.KeyEsc})
+	tm.Send(tea.KeyPressMsg{Code: tea.KeyEsc})
 	waitForOutput(t, tm, 3*time.Second, func(s string) bool {
 		return strings.Contains(s, "NORMAL")
 	})
 
 	// Press g, then g again (gg = go to top).
-	tm.Send(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'g'}})
-	tm.Send(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'g'}})
+	tm.Send(tea.KeyPressMsg{Code: 'g', Text: "g"})
+	tm.Send(tea.KeyPressMsg{Code: 'g', Text: "g"})
 
 	// Quit.
-	tm.Send(tea.KeyMsg{Type: tea.KeyEsc})
+	tm.Send(tea.KeyPressMsg{Code: tea.KeyEsc})
 
 	final := tm.FinalModel(t, teatest.WithFinalTimeout(3*time.Second))
 	m2, ok := final.(model)
@@ -635,16 +635,16 @@ func TestTeatestVimNormalG(t *testing.T) {
 	time.Sleep(100 * time.Millisecond)
 
 	// Enter vim normal mode.
-	tm.Send(tea.KeyMsg{Type: tea.KeyEsc})
+	tm.Send(tea.KeyPressMsg{Code: tea.KeyEsc})
 	waitForOutput(t, tm, 3*time.Second, func(s string) bool {
 		return strings.Contains(s, "NORMAL")
 	})
 
 	// Press G (shift+g) to jump to the last item.
-	tm.Send(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'G'}})
+	tm.Send(tea.KeyPressMsg{Code: 'G', Text: "G"})
 
 	// Quit.
-	tm.Send(tea.KeyMsg{Type: tea.KeyEsc})
+	tm.Send(tea.KeyPressMsg{Code: tea.KeyEsc})
 
 	final := tm.FinalModel(t, teatest.WithFinalTimeout(3*time.Second))
 	m2, ok := final.(model)
@@ -670,16 +670,16 @@ func TestTeatestVimNormalEnterSelects(t *testing.T) {
 	time.Sleep(100 * time.Millisecond)
 
 	// Enter vim normal mode.
-	tm.Send(tea.KeyMsg{Type: tea.KeyEsc})
+	tm.Send(tea.KeyPressMsg{Code: tea.KeyEsc})
 	waitForOutput(t, tm, 3*time.Second, func(s string) bool {
 		return strings.Contains(s, "NORMAL")
 	})
 
 	// Move down to "second".
-	tm.Send(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'j'}})
+	tm.Send(tea.KeyPressMsg{Code: 'j', Text: "j"})
 
 	// Press Enter to select.
-	tm.Send(tea.KeyMsg{Type: tea.KeyEnter})
+	tm.Send(tea.KeyPressMsg{Code: tea.KeyEnter})
 
 	final := tm.FinalModel(t, teatest.WithFinalTimeout(5*time.Second))
 	m2, ok := final.(model)
@@ -705,17 +705,17 @@ func TestTeatestVimNormalCountPrefix(t *testing.T) {
 	time.Sleep(100 * time.Millisecond)
 
 	// Enter normal mode.
-	tm.Send(tea.KeyMsg{Type: tea.KeyEsc})
+	tm.Send(tea.KeyPressMsg{Code: tea.KeyEsc})
 	waitForOutput(t, tm, 3*time.Second, func(s string) bool {
 		return strings.Contains(s, "NORMAL")
 	})
 
 	// Type "3" then "j" — move down 3.
-	tm.Send(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'3'}})
-	tm.Send(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'j'}})
+	tm.Send(tea.KeyPressMsg{Code: '3', Text: "3"})
+	tm.Send(tea.KeyPressMsg{Code: 'j', Text: "j"})
 
 	// Quit.
-	tm.Send(tea.KeyMsg{Type: tea.KeyEsc})
+	tm.Send(tea.KeyPressMsg{Code: tea.KeyEsc})
 
 	final := tm.FinalModel(t, teatest.WithFinalTimeout(3*time.Second))
 	m2, ok := final.(model)
@@ -740,11 +740,11 @@ func TestTeatestSourceSwitch(t *testing.T) {
 	waitForOutput(t, tm, 3*time.Second, func(s string) bool {
 		return strings.Contains(s, "initial")
 	})
-	tm.Send(tea.KeyMsg{Type: tea.KeyCtrlA})
+	tm.Send(tea.KeyPressMsg{Code: 'a', Mod: tea.ModCtrl})
 	waitForOutput(t, tm, 3*time.Second, func(s string) bool {
 		return strings.Contains(s, "all-a") && strings.Contains(s, "all-b")
 	})
-	tm.Send(tea.KeyMsg{Type: tea.KeyCtrlC})
+	tm.Send(tea.KeyPressMsg{Code: 'c', Mod: tea.ModCtrl})
 	final := tm.FinalModel(t, teatest.WithFinalTimeout(3*time.Second)).(model)
 	if final.src != srcAll {
 		t.Errorf("src = %v, want srcAll after Ctrl-A", final.src)
@@ -761,11 +761,11 @@ func TestTeatestWaitingPaneSelection(t *testing.T) {
 		},
 	}
 	tm.Send(watchMsg{info: info})
-	tm.Send(tea.KeyMsg{Type: tea.KeyCtrlW})
+	tm.Send(tea.KeyPressMsg{Code: 'w', Mod: tea.ModCtrl})
 	waitForOutput(t, tm, 3*time.Second, func(s string) bool {
 		return strings.Contains(s, "approval needed") && strings.Contains(s, "possibly stalled")
 	})
-	tm.Send(tea.KeyMsg{Type: tea.KeyEnter})
+	tm.Send(tea.KeyPressMsg{Code: tea.KeyEnter})
 	final := tm.FinalModel(t, teatest.WithFinalTimeout(3*time.Second)).(model)
 	if final.result != "work" || final.resultPaneID != "%21" {
 		t.Fatalf("waiting selection = %q / %q", final.result, final.resultPaneID)
@@ -788,7 +788,7 @@ func TestTeatestTypingFiltersList(t *testing.T) {
 	time.Sleep(50 * time.Millisecond)
 
 	// Quit.
-	tm.Send(tea.KeyMsg{Type: tea.KeyCtrlC})
+	tm.Send(tea.KeyPressMsg{Code: 'c', Mod: tea.ModCtrl})
 
 	final := tm.FinalModel(t, teatest.WithFinalTimeout(3*time.Second))
 	m, ok := final.(model)
@@ -811,14 +811,14 @@ func TestTeatestEmptyListNoCrash(t *testing.T) {
 	})
 
 	// Try navigating (should be no-op on empty list).
-	tm.Send(tea.KeyMsg{Type: tea.KeyDown})
-	tm.Send(tea.KeyMsg{Type: tea.KeyUp})
+	tm.Send(tea.KeyPressMsg{Code: tea.KeyDown})
+	tm.Send(tea.KeyPressMsg{Code: tea.KeyUp})
 
 	// Try Enter (should be no-op on empty list).
-	tm.Send(tea.KeyMsg{Type: tea.KeyEnter})
+	tm.Send(tea.KeyPressMsg{Code: tea.KeyEnter})
 
 	// If Enter didn't quit (empty list), quit with Ctrl-C.
-	tm.Send(tea.KeyMsg{Type: tea.KeyCtrlC})
+	tm.Send(tea.KeyPressMsg{Code: 'c', Mod: tea.ModCtrl})
 
 	final := tm.FinalModel(t, teatest.WithFinalTimeout(3*time.Second))
 	m, ok := final.(model)
@@ -836,7 +836,7 @@ func TestTeatestFinalOutputContainsHeader(t *testing.T) {
 	tm := newTeatestModel(t, []string{"a", "b"})
 
 	// Don't drain the output — just quit and check the final output.
-	tm.Send(tea.KeyMsg{Type: tea.KeyCtrlC})
+	tm.Send(tea.KeyPressMsg{Code: 'c', Mod: tea.ModCtrl})
 
 	// Wait for the program to finish and get the final output.
 	tm.WaitFinished(t, teatest.WithFinalTimeout(3*time.Second))
@@ -867,17 +867,17 @@ func TestTeatestSessionNoteEditor(t *testing.T) {
 		return strings.Contains(s, "work")
 	})
 
-	tm.Send(tea.KeyMsg{Type: tea.KeyCtrlL})
+	tm.Send(tea.KeyPressMsg{Code: 'l', Mod: tea.ModCtrl})
 	waitForOutput(t, tm, 3*time.Second, func(s string) bool {
 		return strings.Contains(s, "Session note")
 	})
 	tm.Type("release checklist")
-	tm.Send(tea.KeyMsg{Type: tea.KeyEnter})
+	tm.Send(tea.KeyPressMsg{Code: tea.KeyEnter})
 	waitForOutput(t, tm, 3*time.Second, func(s string) bool {
 		return strings.Contains(s, "saved note for work")
 	})
 
-	tm.Send(tea.KeyMsg{Type: tea.KeyCtrlC})
+	tm.Send(tea.KeyPressMsg{Code: 'c', Mod: tea.ModCtrl})
 	final := tm.FinalModel(t, teatest.WithFinalTimeout(3*time.Second))
 	got, ok := final.(model)
 	if !ok {

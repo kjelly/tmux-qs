@@ -5,8 +5,8 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/charmbracelet/bubbles/textinput"
-	tea "github.com/charmbracelet/bubbletea"
+	"charm.land/bubbles/v2/textinput"
+	tea "charm.land/bubbletea/v2"
 )
 
 type actionInputKind int
@@ -40,7 +40,6 @@ type actionNewSessionErrMsg struct {
 func newActionInput() textinput.Model {
 	ti := textinput.New()
 	ti.Prompt = "> "
-	ti.Cursor.SetMode(inputCursorMode())
 	ti.Blur()
 	return ti
 }
@@ -59,7 +58,7 @@ func serverDisplayName(label string, server tmuxServerSpec) string {
 }
 
 func (m *model) resizeActionInput() {
-	m.actionInput.Width = max(20, m.width-6)
+	m.actionInput.SetWidth(max(20, m.width-6))
 }
 
 func (m *model) rememberSelection() {
@@ -238,7 +237,7 @@ func (m *model) recallActionHistory(delta int) {
 	m.actionInput.CursorEnd()
 }
 
-func (m model) handleActionInputKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
+func (m model) handleActionInputKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	switch msg.String() {
 	case "ctrl+c":
 		return m, tea.Quit

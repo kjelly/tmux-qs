@@ -4,8 +4,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/charmbracelet/bubbles/textinput"
-	tea "github.com/charmbracelet/bubbletea"
+	"charm.land/bubbles/v2/textinput"
+	tea "charm.land/bubbletea/v2"
 )
 
 func newSessionNoteTestModel(t *testing.T) model {
@@ -66,14 +66,14 @@ func TestSessionNoteKeySeparatesServers(t *testing.T) {
 func TestSessionNoteEditorSavesAndReportsInList(t *testing.T) {
 	m := newSessionNoteTestModel(t)
 
-	updated, _ := m.handleKey(tea.KeyMsg{Type: tea.KeyCtrlL})
+	updated, _ := m.handleKey(tea.KeyPressMsg{Code: 'l', Mod: tea.ModCtrl})
 	m = updated.(model)
 	if m.mode != modeSessionNote || m.noteSession != "work" {
 		t.Fatalf("Ctrl-l opened mode=%v session=%q, want note editor for work", m.mode, m.noteSession)
 	}
 
 	m.noteEditor.SetValue("remember the deploy window")
-	updated, cmd := m.handleKey(tea.KeyMsg{Type: tea.KeyEnter})
+	updated, cmd := m.handleKey(tea.KeyPressMsg{Code: tea.KeyEnter})
 	m = updated.(model)
 	if cmd == nil || m.mode != modeList {
 		t.Fatalf("Enter should save and return to list: mode=%v cmd=%v", m.mode, cmd)
@@ -110,11 +110,11 @@ func TestSessionNoteEditorEscCancelsAndRestoresFilter(t *testing.T) {
 	m := newSessionNoteTestModel(t)
 	m.input.SetValue("work")
 	m.refilter()
-	updated, _ := m.handleKey(tea.KeyMsg{Type: tea.KeyCtrlL})
+	updated, _ := m.handleKey(tea.KeyPressMsg{Code: 'l', Mod: tea.ModCtrl})
 	m = updated.(model)
 	m.noteEditor.SetValue("discard me")
 
-	updated, _ = m.handleKey(tea.KeyMsg{Type: tea.KeyEsc})
+	updated, _ = m.handleKey(tea.KeyPressMsg{Code: tea.KeyEsc})
 	m = updated.(model)
 	if m.mode != modeList || m.input.Value() != "work" {
 		t.Fatalf("Esc did not restore list/filter: mode=%v input=%q", m.mode, m.input.Value())
@@ -132,7 +132,7 @@ func TestSessionNoteSnippetActionUsesEnterPath(t *testing.T) {
 	m.snippetTarget = paneTarget{session: "work", server: tmuxServerSpec{}}
 	m.refilter()
 
-	updated, cmd := m.handleKey(tea.KeyMsg{Type: tea.KeyEnter})
+	updated, cmd := m.handleKey(tea.KeyPressMsg{Code: tea.KeyEnter})
 	m = updated.(model)
 	if cmd != nil || m.mode != modeSessionNote || m.noteSession != "work" {
 		t.Fatalf("snippet note action opened mode=%v session=%q cmd=%v", m.mode, m.noteSession, cmd)
@@ -145,7 +145,7 @@ func TestSessionNoteVisibleInRowAndPreview(t *testing.T) {
 	m.previewEntry = "work"
 	m.previewContent = "Pane Output:\n  ready"
 
-	view := m.View()
+	view := m.View().Content
 	if !strings.Contains(view, "📝") {
 		t.Fatalf("row should show note marker:\n%s", view)
 	}

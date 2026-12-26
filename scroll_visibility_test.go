@@ -6,11 +6,11 @@ import (
 	"testing"
 	"time"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 )
 
 func visibleCursorRows(m model) []string {
-	plain := stripANSIForPTY(m.View())
+	plain := stripANSIForPTY(m.View().Content)
 	lines := strings.Split(plain, "\n")
 	start := m.listStartRow()
 	end := min(len(lines), start+m.listHeight())
@@ -36,7 +36,7 @@ func assertSingleVisibleCursorRow(t *testing.T, m model, wantEntry string) {
 	}
 	rows := visibleCursorRows(m)
 	if len(rows) != 1 {
-		t.Fatalf("expected exactly 1 visible cursor row, got %d (%v)\nview:\n%s", len(rows), rows, stripANSIForPTY(m.View()))
+		t.Fatalf("expected exactly 1 visible cursor row, got %d (%v)\nview:\n%s", len(rows), rows, stripANSIForPTY(m.View().Content))
 	}
 	if !strings.HasPrefix(rows[0], wantEntry) {
 		t.Fatalf("visible cursor row = %q, want prefix %q", rows[0], wantEntry)
@@ -92,7 +92,7 @@ func TestSearchAfterWrapToBottomSelectsBestMatchAndKeepsCursorVisible(t *testing
 	}
 
 	// Press Up from row 0 to wrap to the last row (index 13).
-	updated, _ := m.Update(tea.KeyMsg{Type: tea.KeyUp})
+	updated, _ := m.Update(tea.KeyPressMsg{Code: tea.KeyUp})
 	m = updated.(model)
 	if m.cursor != 13 || m.offset != 7 {
 		t.Fatalf("after wrap up: cursor=%d offset=%d, want cursor=13 offset=7", m.cursor, m.offset)
@@ -104,7 +104,7 @@ func TestSearchAfterWrapToBottomSelectsBestMatchAndKeepsCursorVisible(t *testing
 	assertSingleVisibleCursorRow(t, m, lastSel)
 
 	// Type "p" to filter to the 13 project-* entries.
-	updated, _ = m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'p'}})
+	updated, _ = m.Update(tea.KeyPressMsg{Code: 'p', Text: "p"})
 	m = updated.(model)
 	if len(m.filtered) != 13 {
 		t.Fatalf("filtered len for 'p' = %d, want 13", len(m.filtered))
@@ -129,7 +129,7 @@ func TestCursorVisibleAcrossScrollResizeZeroFilterAndClear(t *testing.T) {
 	}
 
 	// Wrap to bottom.
-	updated, _ := m.Update(tea.KeyMsg{Type: tea.KeyUp})
+	updated, _ := m.Update(tea.KeyPressMsg{Code: tea.KeyUp})
 	m = updated.(model)
 	sel, _ := m.selected()
 	assertSingleVisibleCursorRow(t, m, sel)
@@ -167,7 +167,7 @@ func TestCursorVisibleAcrossScrollResizeZeroFilterAndClear(t *testing.T) {
 
 	// Filter to zero matches ("zzz").
 	for _, r := range "zzz" {
-		updated, _ = m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{r}})
+		updated, _ = m.Update(tea.KeyPressMsg{Code: r, Text: string(r)})
 		m = updated.(model)
 	}
 	if len(m.filtered) != 0 || m.cursor != 0 || m.offset != 0 {
@@ -176,7 +176,7 @@ func TestCursorVisibleAcrossScrollResizeZeroFilterAndClear(t *testing.T) {
 
 	// Clear query: cursor must remain visible at row 0.
 	for range 3 {
-		updated, _ = m.Update(tea.KeyMsg{Type: tea.KeyBackspace})
+		updated, _ = m.Update(tea.KeyPressMsg{Code: tea.KeyBackspace})
 		m = updated.(model)
 	}
 	if len(m.filtered) != 14 {
@@ -191,9 +191,9 @@ func TestCursorVisibleAcrossScrollResizeZeroFilterAndClear(t *testing.T) {
 	// Ctrl-Up / Ctrl-Down history recall from bottom resets to top best match.
 	m.inputHistory = []string{"project-1"}
 	m.historyPos = len(m.inputHistory)
-	updated, _ = m.Update(tea.KeyMsg{Type: tea.KeyUp})
+	updated, _ = m.Update(tea.KeyPressMsg{Code: tea.KeyUp})
 	m = updated.(model)
-	updated, _ = m.Update(tea.KeyMsg{Type: tea.KeyCtrlUp})
+	updated, _ = m.Update(tea.KeyPressMsg{Code: tea.KeyUp, Mod: tea.ModCtrl})
 	m = updated.(model)
 	if m.cursor != 0 || m.offset != 0 {
 		t.Fatalf("after Ctrl-Up history recall: cursor=%d offset=%d, want 0, 0", m.cursor, m.offset)
@@ -201,9 +201,9 @@ func TestCursorVisibleAcrossScrollResizeZeroFilterAndClear(t *testing.T) {
 	sel, _ = m.selected()
 	assertSingleVisibleCursorRow(t, m, sel)
 
-	updated, _ = m.Update(tea.KeyMsg{Type: tea.KeyUp})
+	updated, _ = m.Update(tea.KeyPressMsg{Code: tea.KeyUp})
 	m = updated.(model)
-	updated, _ = m.Update(tea.KeyMsg{Type: tea.KeyCtrlDown})
+	updated, _ = m.Update(tea.KeyPressMsg{Code: tea.KeyDown, Mod: tea.ModCtrl})
 	m = updated.(model)
 	if m.cursor != 0 || m.offset != 0 {
 		t.Fatalf("after Ctrl-Down history recall: cursor=%d offset=%d, want 0, 0", m.cursor, m.offset)
@@ -218,7 +218,7 @@ func TestCursorVisibleAcrossScrollResizeZeroFilterAndClear(t *testing.T) {
 	m.refilter()
 	m.cursor = len(m.filtered) - 1
 	m.clampScroll()
-	updated, _ = m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'/'}})
+	updated, _ = m.Update(tea.KeyPressMsg{Code: '/', Text: "/"})
 	m = updated.(model)
 	if m.cursor != 0 || m.offset != 0 || m.input.Value() != "" {
 		t.Fatalf("after vim '/': cursor=%d offset=%d input=%q, want 0, 0, \"\"", m.cursor, m.offset, m.input.Value())
@@ -279,9 +279,9 @@ func TestLongListPreviewEnterAndCtrlSMatchVisibleSelection(t *testing.T) {
 	base.refilter()
 
 	// Wrap to last row, then search "p".
-	updated, _ := base.Update(tea.KeyMsg{Type: tea.KeyUp})
+	updated, _ := base.Update(tea.KeyPressMsg{Code: tea.KeyUp})
 	m := updated.(model)
-	updated, _ = m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'p'}})
+	updated, _ = m.Update(tea.KeyPressMsg{Code: 'p', Text: "p"})
 	m = updated.(model)
 
 	verifyConsistent := func(label string, cur model) {
@@ -296,7 +296,7 @@ func TestLongListPreviewEnterAndCtrlSMatchVisibleSelection(t *testing.T) {
 		}
 
 		// Ctrl-s must target the same visible session.
-		snModel, _ := cur.Update(tea.KeyMsg{Type: tea.KeyCtrlS})
+		snModel, _ := cur.Update(tea.KeyPressMsg{Code: 's', Mod: tea.ModCtrl})
 		sm := snModel.(model)
 		if sm.mode != modeSnippetSelect {
 			t.Fatalf("%s: Ctrl-s mode=%v, want modeSnippetSelect (err=%q)", label, sm.mode, sm.errText)
@@ -306,7 +306,7 @@ func TestLongListPreviewEnterAndCtrlSMatchVisibleSelection(t *testing.T) {
 		}
 
 		// Enter must select the same visible session.
-		enModel, _ := cur.Update(tea.KeyMsg{Type: tea.KeyEnter})
+		enModel, _ := cur.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 		em := enModel.(model)
 		if em.result != sel {
 			t.Fatalf("%s: Enter result=%q, want %q", label, em.result, sel)
@@ -317,7 +317,7 @@ func TestLongListPreviewEnterAndCtrlSMatchVisibleSelection(t *testing.T) {
 
 	// Scroll down into the second half of the filtered list and verify again.
 	for range 9 {
-		updated, _ = m.Update(tea.KeyMsg{Type: tea.KeyDown})
+		updated, _ = m.Update(tea.KeyPressMsg{Code: tea.KeyDown})
 		m = updated.(model)
 	}
 	verifyConsistent("after scrolling down to row 9", m)

@@ -5,8 +5,8 @@ import (
 	"slices"
 	"strings"
 
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 )
 
 const (
@@ -599,13 +599,13 @@ func (m model) viewActionsMenu() string {
 	return b.String()
 }
 
-func (m model) handleActionsKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
-	switch m.remapKey(msg.String()) {
+func (m model) handleActionsKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
+	switch m.remapKey(keyName(msg)) {
 	case "ctrl+c":
 		return m, tea.Quit
 	}
 	if m.actionsMenu.confirmKill {
-		switch m.remapKey(msg.String()) {
+		switch m.remapKey(keyName(msg)) {
 		case "esc":
 			return m.cancelActionsConfirm()
 		case "up", "down", "left", "right", "tab", "shift+tab", "ctrl+p", "ctrl+n", "ctrl+k", "ctrl+j", "alt+p", "alt+n":
@@ -621,7 +621,7 @@ func (m model) handleActionsKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 	}
-	switch m.remapKey(msg.String()) {
+	switch m.remapKey(keyName(msg)) {
 	case "esc":
 		return m, m.leaveActionsMenu()
 	case "up", "ctrl+p", "ctrl+k", "alt+p", "shift+tab":
@@ -653,9 +653,9 @@ func actionsButtonHit(line, label string, x int) bool {
 	return x >= col && x < col+len(label)
 }
 
-func (m model) handleActionsMouse(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
+func (m model) handleActionsMouse(msg tea.Mouse) (tea.Model, tea.Cmd) {
 	if m.actionsMenu.confirmKill {
-		if msg.Button != tea.MouseButtonLeft || msg.Action != tea.MouseActionPress {
+		if msg.Button != tea.MouseLeft {
 			return m, nil
 		}
 		idx := msg.Y - m.actionsConfirmButtonRow()
@@ -672,14 +672,11 @@ func (m model) handleActionsMouse(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 		return m.cancelActionsConfirm()
 	}
 	switch msg.Button {
-	case tea.MouseButtonWheelUp:
+	case tea.MouseWheelUp:
 		m.moveActionsCursor(-1)
-	case tea.MouseButtonWheelDown:
+	case tea.MouseWheelDown:
 		m.moveActionsCursor(1)
-	case tea.MouseButtonLeft:
-		if msg.Action != tea.MouseActionPress {
-			return m, nil
-		}
+	case tea.MouseLeft:
 		row := msg.Y - 2
 		if row < 0 || row >= m.actionsViewportHeight() {
 			return m, nil

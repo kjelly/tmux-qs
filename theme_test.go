@@ -1,10 +1,6 @@
 package main
 
-import (
-	"testing"
-
-	"github.com/charmbracelet/lipgloss"
-)
+import "testing"
 
 func TestParseEinkWidths(t *testing.T) {
 	got := parseEinkWidths("167, 165,garbage,0,-1,167")
@@ -95,27 +91,27 @@ func TestParseEinkWidthsFallsBackToDefaults(t *testing.T) {
 func TestInitThemeDefaultsToDarkOutsideTmux(t *testing.T) {
 	t.Setenv("TMUX", "")
 	t.Setenv("TMUX_QS_THEME", "")
-	previous := lipgloss.HasDarkBackground()
-	t.Cleanup(func() { lipgloss.SetHasDarkBackground(previous) })
-	lipgloss.SetHasDarkBackground(false)
+	previous := darkBackground.Load()
+	t.Cleanup(func() { darkBackground.Store(previous) })
+	darkBackground.Store(false)
 
 	if watch := initTheme(); watch {
 		t.Fatal("outside tmux should not start the theme watcher")
 	}
-	if !lipgloss.HasDarkBackground() {
+	if !darkBackground.Load() {
 		t.Fatal("outside tmux should fall back to dark")
 	}
 }
 
 func TestInitThemeOverrideStillWins(t *testing.T) {
 	t.Setenv("TMUX_QS_THEME", "light")
-	previous := lipgloss.HasDarkBackground()
-	t.Cleanup(func() { lipgloss.SetHasDarkBackground(previous) })
+	previous := darkBackground.Load()
+	t.Cleanup(func() { darkBackground.Store(previous) })
 
 	if watch := initTheme(); watch {
 		t.Fatal("explicit override should disable watcher")
 	}
-	if lipgloss.HasDarkBackground() {
+	if darkBackground.Load() {
 		t.Fatal("light override did not apply")
 	}
 }

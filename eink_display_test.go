@@ -7,23 +7,19 @@ import (
 	"testing"
 	"time"
 
-	"github.com/charmbracelet/bubbles/cursor"
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
+	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
-	"github.com/muesli/termenv"
 )
 
 func useDisplay(t *testing.T, eink bool) {
 	t.Helper()
-	dark, profile := lipgloss.HasDarkBackground(), lipgloss.ColorProfile()
+	dark := darkBackground.Load()
 	t.Cleanup(func() {
-		lipgloss.SetHasDarkBackground(dark)
-		lipgloss.SetColorProfile(profile)
+		darkBackground.Store(dark)
 		einkActive.Store(false)
 	})
-	lipgloss.SetColorProfile(termenv.TrueColor)
-	lipgloss.SetHasDarkBackground(!eink)
+
+	darkBackground.Store(!eink)
 	einkActive.Store(eink)
 }
 
@@ -67,7 +63,7 @@ func TestEinkViewIsMonochromeText(t *testing.T) {
 	m.waiting = waitingInfo{totalWaiting: 1, bySession: map[string][]procCount{"work-04": {{name: "claude", count: 1}}}}
 	m.input.SetValue("work")
 	m.refilter()
-	view := m.View()
+	view := m.View().Content
 
 	if sgr := regexp.MustCompile(`\x1b\[(?:\d+;)*(?:3[0-8]|4[0-8]|9\d|10\d)[;m]`).FindString(view); sgr != "" {
 		t.Errorf("view uses color %q", sgr)
@@ -113,15 +109,15 @@ func TestEinkPreviewWaitsForCursorToRest(t *testing.T) {
 		m.previewCache[name] = previewCacheEntry{content: "cached " + name, at: time.Now()}
 	}
 	m.updatePreviewCmd()
-	m = update(m, tea.KeyMsg{Type: tea.KeyDown})
+	m = update(m, tea.KeyPressMsg{Code: tea.KeyDown})
 	stale := previewTickMsg{generation: m.loadGeneration, request: m.previewRequest, entry: m.previewEntry}
-	m = update(m, tea.KeyMsg{Type: tea.KeyDown})
+	m = update(m, tea.KeyPressMsg{Code: tea.KeyDown})
 	m = update(m, stale)
-	if view := m.View(); strings.Contains(view, "cached") || strings.Contains(view, "Path: ") {
+	if view := m.View().Content; strings.Contains(view, "cached") || strings.Contains(view, "Path: ") {
 		t.Fatal("preview was drawn while the cursor moved")
 	}
 	m = update(m, previewTickMsg{generation: m.loadGeneration, request: m.previewRequest, entry: m.previewEntry})
-	view := m.View()
+	view := m.View().Content
 	if !strings.Contains(view, "cached "+m.previewEntry) || !strings.Contains(view, "/srv/"+m.previewEntry) {
 		t.Fatal("preview did not appear after the cursor rested")
 	}
@@ -183,11 +179,11 @@ func TestSendConfirmationKeepsItsOwnReadingTime(t *testing.T) {
 func TestThemeChangeSwitchesDisplayMode(t *testing.T) {
 	m := displayModel(t, false)
 	m = update(m, msgThemeChecked{dark: false, ok: true})
-	if !einkDisplay() || !m.styles.selected.GetReverse() || m.input.Cursor.Mode() != cursor.CursorStatic {
+	if !einkDisplay() || !m.styles.selected.GetReverse() || m.input.Styles().Cursor.Blink {
 		t.Fatal("e-ink client did not switch the display mode on")
 	}
 	m = update(m, msgThemeChecked{dark: true, ok: true})
-	if einkDisplay() || m.styles.selected.GetReverse() || m.input.Cursor.Mode() != cursor.CursorBlink {
+	if einkDisplay() || m.styles.selected.GetReverse() || !m.input.Styles().Cursor.Blink {
 		t.Fatal("ordinary client did not switch the display mode off")
 	}
 	if m.applyDisplayMode() == nil {
@@ -199,7 +195,7 @@ func TestExplicitLightThemeKeepsStandardDisplay(t *testing.T) {
 	useDisplay(t, true)
 	t.Setenv("TMUX_QS_THEME", "light")
 	initTheme()
-	if einkDisplay() || lipgloss.HasDarkBackground() {
+	if einkDisplay() || darkBackground.Load() {
 		t.Fatal("TMUX_QS_THEME=light must only select the light colors")
 	}
 }
@@ -212,10 +208,10 @@ func playSequence(t *testing.T, eink bool) (count redraws, selected string) {
 	m := displayModel(t, eink)
 	m.updatePreviewCmd()
 	m = settlePreview(m)
-	last := strings.Split(m.View(), "\n")
+	last := strings.Split(m.View().Content, "\n")
 	step := func(next model) {
 		m = next
-		lines, changed := strings.Split(m.View(), "\n"), 0
+		lines, changed := strings.Split(m.View().Content, "\n"), 0
 		for i, line := range lines {
 			if i >= len(last) || line != last[i] {
 				changed++
@@ -229,12 +225,12 @@ func playSequence(t *testing.T, eink bool) (count redraws, selected string) {
 	}
 	// Visit five rows, then skim back and forth over them.
 	for range 5 {
-		step(update(m, tea.KeyMsg{Type: tea.KeyDown}))
+		step(update(m, tea.KeyPressMsg{Code: tea.KeyDown}))
 		step(settlePreview(m))
 	}
-	for _, key := range []tea.KeyType{tea.KeyUp, tea.KeyDown} {
+	for _, key := range []rune{tea.KeyUp, tea.KeyDown} {
 		for range 4 {
-			step(update(m, tea.KeyMsg{Type: key}))
+			step(update(m, tea.KeyPressMsg{Code: key}))
 		}
 	}
 	step(settlePreview(m))

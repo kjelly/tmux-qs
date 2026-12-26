@@ -12,7 +12,7 @@ import (
 	"strings"
 	"syscall"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 )
 
 // Notify HUP throughout Run and cleanup: tmux sends it when a pane/window

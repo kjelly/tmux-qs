@@ -6,10 +6,9 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/charmbracelet/bubbles/cursor"
-	"github.com/charmbracelet/bubbles/textinput"
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
+	"charm.land/bubbles/v2/textinput"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 )
 
 // helpEntry is one searchable item. Keys are never written as plain text when
@@ -330,9 +329,9 @@ func (m *model) openHelp() {
 		m.helpInput = textinput.New()
 		m.helpInput.Prompt = ""
 		// Ctrl-v's result would reach the screen behind Help (updateBehindHelp);
-		// a terminal paste still works, because it arrives as keys.
+		// a terminal paste still works, via tea.PasteMsg.
 		m.helpInput.KeyMap.Paste.SetEnabled(false)
-		m.helpInput.Cursor.SetMode(cursor.CursorStatic)
+		m.styleHelpInput()
 		m.sizeHelpInput()
 	}
 }
@@ -352,8 +351,14 @@ func (m *model) closeHelp() {
 
 const helpSearchPrompt = "  Search: "
 
+func (m *model) styleHelpInput() {
+	styles := inputStyles()
+	styles.Cursor.Blink = false
+	m.helpInput.SetStyles(styles)
+}
+
 func (m *model) sizeHelpInput() {
-	m.helpInput.Width = max(1, m.layoutWidth()-lipgloss.Width(helpSearchPrompt)-1)
+	m.helpInput.SetWidth(max(1, m.layoutWidth()-lipgloss.Width(helpSearchPrompt)-1))
 }
 
 func (m *model) startHelpSearch() {
@@ -379,8 +384,8 @@ func (m *model) setHelpCategory(category int) {
 
 // handleHelpKey owns every key while Help is open. Search is a separate state
 // because letters, "?" and Space are text there.
-func (m model) handleHelpKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
-	key := m.remapKey(msg.String())
+func (m model) handleHelpKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
+	key := m.remapKey(keyName(msg))
 	switch key {
 	case "ctrl+c":
 		return m, tea.Quit
@@ -444,14 +449,14 @@ func (m model) handleHelpKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
-func (m model) handleHelpMouse(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
+func (m model) handleHelpMouse(msg tea.Mouse) (tea.Model, tea.Cmd) {
 	switch msg.Button {
-	case tea.MouseButtonWheelUp:
+	case tea.MouseWheelUp:
 		m.scrollHelp(-1)
-	case tea.MouseButtonWheelDown:
+	case tea.MouseWheelDown:
 		m.scrollHelp(1)
-	case tea.MouseButtonLeft:
-		if msg.Action != tea.MouseActionPress || m.height < 3 {
+	case tea.MouseLeft:
+		if m.height < 3 {
 			return m, nil
 		}
 		if msg.Y == 0 {

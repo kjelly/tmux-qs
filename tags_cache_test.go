@@ -8,9 +8,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/charmbracelet/bubbles/textinput"
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/x/exp/teatest"
+	"charm.land/bubbles/v2/textinput"
+	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/exp/teatest/v2"
 )
 
 func performanceModel() model {
@@ -45,7 +45,7 @@ func TestTagsBackgroundLifecycle(t *testing.T) {
 	if got := m.entryTags("project"); len(got) != 0 {
 		t.Fatal("tag lookup synchronously scanned files")
 	}
-	updated, cmd := m.handleKey(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("ctrl+,")})
+	updated, cmd := m.handleKey(tea.KeyPressMsg{Code: ',', Mod: tea.ModCtrl})
 	m = updated.(model)
 	if cmd == nil || m.mode != modeTag || !m.tagsLoading {
 		t.Fatal("tag picker did not start background scan")
@@ -65,7 +65,7 @@ func TestTagsBackgroundLifecycle(t *testing.T) {
 	if m.updateTagsCmd(false) != nil {
 		t.Fatal("fresh tags were scanned again")
 	}
-	updated, _ = m.handleKey(tea.KeyMsg{Type: tea.KeyEnter})
+	updated, _ = m.handleKey(tea.KeyPressMsg{Code: tea.KeyEnter})
 	m = updated.(model)
 	if m.tagFilter != "go" || len(m.filtered) != 2 {
 		t.Fatal("Enter did not apply background tags")
@@ -105,7 +105,7 @@ func TestTagsStaleRepliesAndEsc(t *testing.T) {
 	if !m.tagsLoading || len(m.autoTags) != 0 {
 		t.Fatal("stale completion changed current tags")
 	}
-	updated, _ = m.handleKey(tea.KeyMsg{Type: tea.KeyEsc})
+	updated, _ = m.handleKey(tea.KeyPressMsg{Code: tea.KeyEsc})
 	m = updated.(model)
 	if m.mode != modeList || !slices.Equal(m.items, []string{"project"}) {
 		t.Fatal("Esc did not restore workspaces")
@@ -146,13 +146,14 @@ func TestTeatestBackgroundTagsPicker(t *testing.T) {
 	m.sessionPaths = map[string]string{"workspace": dir}
 	m.refilter()
 	tm := teatest.NewTestModel(t, tagsProgramModel{m}, teatest.WithInitialTermSize(70, 24))
-	tm.Send(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("ctrl+,")})
+	tm.Send(tea.KeyPressMsg{Code: ',', Mod: tea.ModCtrl})
 	waitForOutput(t, tm, 3*time.Second, func(s string) bool { return strings.Contains(s, "> go") })
-	tm.Send(tea.KeyMsg{Type: tea.KeyEnter})
-	waitForOutput(t, tm, 3*time.Second, func(s string) bool { return strings.Contains(s, "> workspace") })
-	tm.Send(tea.KeyMsg{Type: tea.KeyCtrlC})
+	tm.Send(tea.KeyPressMsg{Code: tea.KeyEnter})
+	// The v2 renderer can reuse the cursor cells from the selected tag.
+	waitForOutput(t, tm, 3*time.Second, func(s string) bool { return strings.Contains(s, "workspace") })
+	tm.Send(tea.KeyPressMsg{Code: 'c', Mod: tea.ModCtrl})
 	final := tm.FinalModel(t, teatest.WithFinalTimeout(3*time.Second)).(model)
-	if final.mode != modeList || final.tagFilter != "go" || len(final.filtered) != 1 {
+	if selected, ok := final.selected(); !ok || selected != "workspace" || final.mode != modeList || final.tagFilter != "go" || len(final.filtered) != 1 {
 		t.Fatal("async tag flow lost selection")
 	}
 }

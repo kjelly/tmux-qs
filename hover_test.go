@@ -4,13 +4,13 @@ import (
 	"strings"
 	"testing"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 )
 
 func hoverAt(t *testing.T, m model, x, y int) model {
 	t.Helper()
-	next, cmd := m.Update(tea.MouseMsg{X: x, Y: y, Action: tea.MouseActionMotion, Button: tea.MouseButtonNone})
+	next, cmd := m.Update(tea.MouseMotionMsg{X: x, Y: y, Button: tea.MouseNone})
 	if cmd != nil {
 		t.Fatal("pointer motion returned a command")
 	}
@@ -31,7 +31,7 @@ func underlined(view string) string {
 func TestHoverUnderlinesClickTargetsWithoutChangingState(t *testing.T) {
 	for _, width := range []int{48, 102} {
 		m := newLayoutTestModel(t, width, 12)
-		plain := m.View()
+		plain := m.View().Content
 		if strings.Contains(plain, hoverOn) {
 			t.Fatalf("width %d: underline without a pointer", width)
 		}
@@ -39,7 +39,7 @@ func TestHoverUnderlinesClickTargetsWithoutChangingState(t *testing.T) {
 		// Header button.
 		button := m.headerButtons()[1]
 		hover := hoverAt(t, m, button.x+1, m.listStartRow()-1)
-		view := hover.View()
+		view := hover.View().Content
 		if got := underlined(view); got != actionsButton {
 			t.Fatalf("width %d: hover on %s underlines %q", width, actionsButton, got)
 		}
@@ -50,13 +50,13 @@ func TestHoverUnderlinesClickTargetsWithoutChangingState(t *testing.T) {
 		// Source tab: the same cell a click would hit.
 		tab := m.sourceTabLayout()[2]
 		hover = hoverAt(t, m, tab.x, m.inputPad+1+tab.row)
-		if got := underlined(hover.View()); got != tab.text {
+		if got := underlined(hover.View().Content); got != tab.text {
 			t.Fatalf("width %d: hover on tab underlines %q, want %q", width, got, tab.text)
 		}
 
 		// List row: the row text is underlined, the cursor stays.
 		hover = hoverAt(t, m, 4, m.listStartRow()+2)
-		got := underlined(hover.View())
+		got := underlined(hover.View().Content)
 		line := strings.Split(ansi.Strip(plain), "\n")[m.listStartRow()+2]
 		if m.wideLayout() {
 			line = ansi.Truncate(line, m.listWidth(), "")
@@ -70,7 +70,7 @@ func TestHoverUnderlinesClickTargetsWithoutChangingState(t *testing.T) {
 			if cell[0] == width-2 && !m.wideLayout() {
 				continue
 			}
-			if got := underlined(hoverAt(t, m, cell[0], cell[1]).View()); got != "" {
+			if got := underlined(hoverAt(t, m, cell[0], cell[1]).View().Content); got != "" {
 				t.Fatalf("width %d: cell %v underlines %q", width, cell, got)
 			}
 		}
@@ -89,11 +89,11 @@ func TestHoverInActionsMenuAndOffOnEink(t *testing.T) {
 		}
 	}
 	enabled := hoverAt(t, menu, 6, actionsItemRow(menu, 0))
-	if got := underlined(enabled.View()); !strings.HasPrefix(got, menu.actionsMenu.items[0].label) || enabled.actionsMenu.cursor != menu.actionsMenu.cursor {
+	if got := underlined(enabled.View().Content); !strings.HasPrefix(got, menu.actionsMenu.items[0].label) || enabled.actionsMenu.cursor != menu.actionsMenu.cursor {
 		t.Fatalf("hover on first item underlines %q", got)
 	}
 	if disabled >= 0 {
-		if got := underlined(hoverAt(t, menu, 6, actionsItemRow(menu, disabled)).View()); got != "" {
+		if got := underlined(hoverAt(t, menu, 6, actionsItemRow(menu, disabled)).View().Content); got != "" {
 			t.Fatalf("hover on a disabled item underlines %q", got)
 		}
 	}
@@ -101,7 +101,7 @@ func TestHoverInActionsMenuAndOffOnEink(t *testing.T) {
 	// E-ink redraws slowly: no hover there.
 	einkActive.Store(true)
 	defer einkActive.Store(false)
-	if got := underlined(hoverAt(t, m, 4, m.listStartRow()+2).View()); got != "" {
+	if got := underlined(hoverAt(t, m, 4, m.listStartRow()+2).View().Content); got != "" {
 		t.Fatalf("e-ink hover underlines %q", got)
 	}
 }
@@ -110,20 +110,23 @@ func TestClickOnSelectedRowActsLikeEnter(t *testing.T) {
 	m := newLayoutTestModel(t, 102, 12)
 	m.cursor = 0
 	// First click on another row only selects it.
-	selected, cmd := clickAt(m, 4, m.listStartRow()+2)
+	selected, _ := clickAt(m, 4, m.listStartRow()+2)
 	if selected.cursor != 2 || selected.result != "" {
 		t.Fatalf("first click: cursor=%d result=%q, want row 2 selected only", selected.cursor, selected.result)
 	}
-	_ = cmd
-	enterModel, _ := selected.handleKey(tea.KeyMsg{Type: tea.KeyEnter})
-	clickModel, clickCmd := selected.handleMouse(tea.MouseMsg{X: 4, Y: m.listStartRow() + 2, Button: tea.MouseButtonLeft, Action: tea.MouseActionPress})
+	release, cmd := selected.Update(tea.MouseReleaseMsg{X: 4, Y: m.listStartRow() + 2, Button: tea.MouseLeft})
+	if cmd != nil || release.(model).result != "" || release.(model).cursor != selected.cursor {
+		t.Fatal("releasing the first click activated the selected row")
+	}
+	enterModel, _ := selected.handleKey(tea.KeyPressMsg{Code: tea.KeyEnter})
+	clickModel, clickCmd := selected.handleMouse(tea.MouseClickMsg{X: 4, Y: m.listStartRow() + 2, Button: tea.MouseLeft})
 	if want, got := enterModel.(model).result, clickModel.(model).result; got == "" || got != want || clickCmd == nil {
 		t.Fatalf("second click: result=%q cmd=%v, want Enter's result %q", got, clickCmd != nil, want)
 	}
 
 	// Pickers that send text stay select-only.
 	selected.mode = modeSnippetSelect
-	if again, cmd := selected.handleMouse(tea.MouseMsg{X: 4, Y: selected.listStartRow() + 2, Button: tea.MouseButtonLeft, Action: tea.MouseActionPress}); cmd != nil || again.(model).mode != modeSnippetSelect {
+	if again, cmd := selected.handleMouse(tea.MouseClickMsg{X: 4, Y: selected.listStartRow() + 2, Button: tea.MouseLeft}); cmd != nil || again.(model).mode != modeSnippetSelect {
 		t.Fatal("a click on the selected snippet row must not send it")
 	}
 }

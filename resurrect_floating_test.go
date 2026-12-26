@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 )
 
 func TestResurrectJSONLayoutExcludesPicker(t *testing.T) {
@@ -413,8 +413,8 @@ func TestKillAbortsWhenUndoSnapshotCannotBeCaptured(t *testing.T) {
 	m.src, m.mode = srcPanes, modeList
 	m.items = []string{"qs-test-root"}
 	m.refilter()
-	next, _ := m.Update(tea.KeyMsg{Type: tea.KeyCtrlD})
-	next, _ = next.(model).Update(tea.KeyMsg{Type: tea.KeyCtrlD})
+	next, _ := m.Update(tea.KeyPressMsg{Code: 'd', Mod: tea.ModCtrl})
+	next, _ = next.(model).Update(tea.KeyPressMsg{Code: 'd', Mod: tea.ModCtrl})
 	if !strings.Contains(next.(model).errText, "session was not killed") {
 		t.Fatalf("capture failure not shown: %q", next.(model).errText)
 	}
@@ -527,8 +527,8 @@ func TestKillUndoNativeFloatingAndZoomedSessions(t *testing.T) {
 			m.src, m.mode = srcDefault, modeList
 			m.items = []string{"undo-floating"}
 			m.refilter()
-			next, _ := m.Update(tea.KeyMsg{Type: tea.KeyCtrlD})
-			next, _ = next.(model).Update(tea.KeyMsg{Type: tea.KeyCtrlD})
+			next, _ := m.Update(tea.KeyPressMsg{Code: 'd', Mod: tea.ModCtrl})
+			next, _ = next.(model).Update(tea.KeyPressMsg{Code: 'd', Mod: tea.ModCtrl})
 			m = next.(model)
 			if len(m.killedUndo) != 1 {
 				t.Fatalf("kill did not save undo: %s", m.errText)

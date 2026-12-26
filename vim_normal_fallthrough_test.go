@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 )
 
 // makeVimNormalModel returns a fresh model in modeList / vimNormal
@@ -37,7 +37,7 @@ func makeVimNormalModel() model {
 func TestVimNormalAltUpScrollsPreview(t *testing.T) {
 	m := makeVimNormalModel()
 	m.previewOffset = 5 // start with some offset so we can observe the change
-	resModel, _ := m.handleVimNormal(tea.KeyMsg{Type: tea.KeyUp, Alt: true})
+	resModel, _ := m.handleVimNormal(tea.KeyPressMsg{Code: tea.KeyUp, Mod: tea.ModAlt})
 	m = resModel.(model)
 	if m.previewOffset != 4 {
 		t.Errorf("vimNormal alt+up should decrement preview offset (5→4), got %d", m.previewOffset)
@@ -52,7 +52,7 @@ func TestVimNormalAltUpScrollsPreview(t *testing.T) {
 // same way (symmetric to alt+up).
 func TestVimNormalAltDownScrollsPreview(t *testing.T) {
 	m := makeVimNormalModel()
-	resModel, _ := m.handleVimNormal(tea.KeyMsg{Type: tea.KeyDown, Alt: true})
+	resModel, _ := m.handleVimNormal(tea.KeyPressMsg{Code: tea.KeyDown, Mod: tea.ModAlt})
 	m = resModel.(model)
 	if m.previewOffset != 1 {
 		t.Errorf("vimNormal alt+down should scroll preview +1, got offset %d", m.previewOffset)
@@ -66,13 +66,13 @@ func TestVimNormalQuestionMarkTogglesHelp(t *testing.T) {
 	if m.mode == modeHelp {
 		t.Fatalf("precondition: mode should not already be modeHelp")
 	}
-	resModel, _ := m.handleVimNormal(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'?'}})
+	resModel, _ := m.handleVimNormal(tea.KeyPressMsg{Code: '?', Text: "?"})
 	m = resModel.(model)
 	if m.mode != modeHelp {
 		t.Errorf("vimNormal ? should toggle to modeHelp, got mode=%v", m.mode)
 	}
 	// Press ? again to toggle back.
-	resModel, _ = m.handleVimNormal(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'?'}})
+	resModel, _ = m.handleVimNormal(tea.KeyPressMsg{Code: '?', Text: "?"})
 	m = resModel.(model)
 	if m.mode != modeList {
 		t.Errorf("second ? should toggle back to modeList, got mode=%v", m.mode)
@@ -88,7 +88,7 @@ func TestVimNormalQuestionMarkTogglesHelp(t *testing.T) {
 // (i.e. the fall-through happened) and that m.src got changed.
 func TestVimNormalCtrlASwitchesToAll(t *testing.T) {
 	m := makeVimNormalModel()
-	resModel, cmd := m.handleVimNormal(tea.KeyMsg{Type: tea.KeyCtrlA})
+	resModel, cmd := m.handleVimNormal(tea.KeyPressMsg{Code: 'a', Mod: tea.ModCtrl})
 	m = resModel.(model)
 	if cmd == nil {
 		t.Fatal("vimNormal ctrl+a should produce a non-nil cmd (reload)")
@@ -102,12 +102,12 @@ func TestVimNormalCtrlASwitchesToAll(t *testing.T) {
 func TestVimNormalTabSwitchesSource(t *testing.T) {
 	m := makeVimNormalModel()
 	m.src = srcDefault
-	next, cmd := m.handleVimNormal(tea.KeyMsg{Type: tea.KeyTab})
+	next, cmd := m.handleVimNormal(tea.KeyPressMsg{Code: tea.KeyTab})
 	m = next.(model)
 	if m.src != srcPanes || cmd == nil {
 		t.Fatalf("Tab did not load pane view: src=%v cmd=%v", m.src, cmd)
 	}
-	next, cmd = m.handleVimNormal(tea.KeyMsg{Type: tea.KeyTab})
+	next, cmd = m.handleVimNormal(tea.KeyPressMsg{Code: tea.KeyTab})
 	m = next.(model)
 	if m.src != srcDefault || cmd == nil {
 		t.Fatalf("second Tab did not load sessions: src=%v cmd=%v", m.src, cmd)
@@ -125,7 +125,7 @@ func TestVimNormalCountPrefixResetsAfterFallthrough(t *testing.T) {
 
 	// Press "5" — handleVimNormal's count-prefix logic accumulates
 	// this into vimCount but doesn't move the cursor.
-	resModel, _ := m.handleVimNormal(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'5'}})
+	resModel, _ := m.handleVimNormal(tea.KeyPressMsg{Code: '5', Text: "5"})
 	m = resModel.(model)
 	if m.vimCount != "5" {
 		t.Fatalf("after pressing 5, vimCount should be %q, got %q", "5", m.vimCount)
@@ -134,14 +134,14 @@ func TestVimNormalCountPrefixResetsAfterFallthrough(t *testing.T) {
 	// Now press alt+up — falls through to insert handler. The
 	// fall-through should clear vimCount so it doesn't pollute the
 	// next motion.
-	resModel, _ = m.handleVimNormal(tea.KeyMsg{Type: tea.KeyUp, Alt: true})
+	resModel, _ = m.handleVimNormal(tea.KeyPressMsg{Code: tea.KeyUp, Mod: tea.ModAlt})
 	m = resModel.(model)
 	if m.vimCount != "" {
 		t.Errorf("after fall-through, vimCount should be cleared, got %q", m.vimCount)
 	}
 
 	// Now press j — should move cursor 1, not 5.
-	resModel, _ = m.handleVimNormal(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'j'}})
+	resModel, _ = m.handleVimNormal(tea.KeyPressMsg{Code: 'j', Text: "j"})
 	m = resModel.(model)
 	if m.cursor != 1 {
 		t.Errorf("after count-clear + j, cursor should be 1, got %d (would be 5 if count leaked)", m.cursor)
@@ -155,12 +155,12 @@ func TestVimNormalJKMovesCursor(t *testing.T) {
 	m := makeVimNormalModel()
 	m.cursor = 1
 
-	resModel, _ := m.handleVimNormal(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'j'}})
+	resModel, _ := m.handleVimNormal(tea.KeyPressMsg{Code: 'j', Text: "j"})
 	m = resModel.(model)
 	if m.cursor != 2 {
 		t.Errorf("vimNormal j should move cursor +1, got %d (want 2)", m.cursor)
 	}
-	resModel, _ = m.handleVimNormal(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'k'}})
+	resModel, _ = m.handleVimNormal(tea.KeyPressMsg{Code: 'k', Text: "k"})
 	m = resModel.(model)
 	if m.cursor != 1 {
 		t.Errorf("vimNormal k should move cursor -1, got %d (want 1)", m.cursor)
@@ -182,7 +182,7 @@ func TestVimNormalEnterStillChooses(t *testing.T) {
 	// enter: in normal mode this calls m.choose(), which sets
 	// m.result and returns tea.Quit (since m.items[0]="a" is in
 	// sessionPaths). We just need to confirm m.result was set.
-	resModel, cmd := m.handleVimNormal(tea.KeyMsg{Type: tea.KeyEnter})
+	resModel, cmd := m.handleVimNormal(tea.KeyPressMsg{Code: tea.KeyEnter})
 	m = resModel.(model)
 	if m.result != "a" {
 		t.Errorf("vimNormal enter should set m.result=%q, got %q", "a", m.result)
@@ -198,7 +198,7 @@ func TestVimNormalEnterStillChooses(t *testing.T) {
 // vimInsert — wrong behavior).
 func TestVimNormalEscStillQuits(t *testing.T) {
 	m := makeVimNormalModel()
-	_, cmd := m.handleVimNormal(tea.KeyMsg{Type: tea.KeyEsc})
+	_, cmd := m.handleVimNormal(tea.KeyPressMsg{Code: tea.KeyEsc})
 	if cmd == nil {
 		t.Fatal("vimNormal esc should return tea.Quit (non-nil cmd)")
 	}
@@ -221,7 +221,7 @@ func TestVimNormalDigitCountPrefix(t *testing.T) {
 	m := makeVimNormalModel()
 	m.cursor = 0
 
-	resModel, _ := m.handleVimNormal(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'5'}})
+	resModel, _ := m.handleVimNormal(tea.KeyPressMsg{Code: '5', Text: "5"})
 	m = resModel.(model)
 	if m.vimCount != "5" {
 		t.Errorf("after 5, vimCount = %q, want %q", m.vimCount, "5")
@@ -230,7 +230,7 @@ func TestVimNormalDigitCountPrefix(t *testing.T) {
 	if m.input.Value() != "" {
 		t.Errorf("count digit should not leak into input, got %q", m.input.Value())
 	}
-	resModel, _ = m.handleVimNormal(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'j'}})
+	resModel, _ = m.handleVimNormal(tea.KeyPressMsg{Code: 'j', Text: "j"})
 	m = resModel.(model)
 	// list wraps; from idx 0, +5 = idx 0 again (5 mod 5).
 	// But filtered has 5 items, so +5 lands on idx 0.

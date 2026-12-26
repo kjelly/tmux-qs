@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 )
 
 func TestWatchUnchangedMembershipKeepsListState(t *testing.T) {
@@ -77,12 +77,12 @@ func TestPreviewVisibleLinesPreservePaneTailAndIndicator(t *testing.T) {
 	}
 	m.previewContent = strings.Join(lines, "\n")
 	m.previewOffset = 400
-	view := m.View()
+	view := m.View().Content
 	if !strings.Contains(view, "visible-0400") || !strings.Contains(view, "visible-0407") || strings.Contains(view, "visible-0408") {
 		t.Fatal("preview processed wrong viewport")
 	}
 	m.previewOffset = 1000 - m.listHeight()
-	view = m.View()
+	view = m.View().Content
 	if !strings.Contains(view, "↓ 993/1000") {
 		t.Fatal("tail indicator changed")
 	}
@@ -148,7 +148,7 @@ func BenchmarkPreviewLongViewport(b *testing.B) {
 	m.previewContent = strings.Repeat(strings.Repeat("x", 200)+"\n", 1000)
 	b.ReportAllocs()
 	for b.Loop() {
-		_ = m.View()
+		_ = m.View().Content
 	}
 }
 

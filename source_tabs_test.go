@@ -3,7 +3,7 @@ package main
 import (
 	"testing"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 )
 
 func TestSourceTabAtMapsVisibleTabs(t *testing.T) {
@@ -54,11 +54,11 @@ func TestAdjacentSourceTabWraps(t *testing.T) {
 func TestArrowKeysDoNotChangeSource(t *testing.T) {
 	m := newModel()
 	m.src = srcDefault
-	updated, _ := m.Update(tea.KeyMsg{Type: tea.KeyRight})
+	updated, _ := m.Update(tea.KeyPressMsg{Code: tea.KeyRight})
 	if got := updated.(model).src; got != srcDefault {
 		t.Fatalf("right arrow changed source to %v", got)
 	}
-	updated, _ = updated.(model).Update(tea.KeyMsg{Type: tea.KeyLeft})
+	updated, _ = updated.(model).Update(tea.KeyPressMsg{Code: tea.KeyLeft})
 	if got := updated.(model).src; got != srcDefault {
 		t.Fatalf("left arrow changed source to %v", got)
 	}
@@ -67,7 +67,7 @@ func TestArrowKeysDoNotChangeSource(t *testing.T) {
 func TestCtrlFActivatesFilesSource(t *testing.T) {
 	m := newModel()
 	m.currentPath = t.TempDir()
-	updated, _ := m.Update(tea.KeyMsg{Type: tea.KeyCtrlF})
+	updated, _ := m.Update(tea.KeyPressMsg{Code: 'f', Mod: tea.ModCtrl})
 	got := updated.(model)
 	if got.src != srcFiles || got.fileSearchDir != m.currentPath {
 		t.Fatalf("Ctrl-f source=%v dir=%q, want files at %q", got.src, got.fileSearchDir, m.currentPath)

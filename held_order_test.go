@@ -5,12 +5,12 @@ import (
 	"strings"
 	"testing"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 )
 
 func TestHeldOrderAppendsNewRowsAndClosesRemovedGap(t *testing.T) {
 	m := newPreserveTestModel(100, 12, srcDefault, "current", []string{"alpha", "beta", "gamma", "current"})
-	updated, _ := m.Update(tea.KeyMsg{Type: tea.KeyDown})
+	updated, _ := m.Update(tea.KeyPressMsg{Code: tea.KeyDown})
 	m = updated.(model)
 
 	info := map[string]sessionInfo{}

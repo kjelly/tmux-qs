@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 )
 
 const (
@@ -50,7 +50,7 @@ func resizeTo(t *testing.T, m model, width, height int) model {
 }
 
 func clickAt(m model, x, y int) (model, tea.Cmd) {
-	next, cmd := m.handleMouse(tea.MouseMsg{X: x, Y: y, Button: tea.MouseButtonLeft, Action: tea.MouseActionPress})
+	next, cmd := m.handleMouse(tea.MouseClickMsg{X: x, Y: y, Button: tea.MouseLeft})
 	return next.(model), cmd
 }
 
@@ -58,7 +58,7 @@ func clickAt(m model, x, y int) (model, tea.Cmd) {
 // first and last column, and the columns just outside it.
 func requireClicksMatchText(t *testing.T, m model) {
 	t.Helper()
-	lines := strings.Split(stripANSIForPTY(m.View()), "\n")
+	lines := strings.Split(stripANSIForPTY(m.View().Content), "\n")
 	for _, item := range m.sourceTabLayout() {
 		row := m.inputPad + 1 + item.row
 		column := item.x
@@ -376,11 +376,11 @@ func TestEmptySearchOffersClearAndCreate(t *testing.T) {
 			}
 		}
 		// Both advertised keys work from this state.
-		create, _ := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'m'}, Alt: true})
+		create, _ := m.Update(tea.KeyPressMsg{Code: 'm', Mod: tea.ModAlt})
 		if create.(model).mode != modeActionInput {
 			t.Fatalf("Alt-m mode = %v", create.(model).mode)
 		}
-		cleared, _ := m.Update(tea.KeyMsg{Type: tea.KeyCtrlU})
+		cleared, _ := m.Update(tea.KeyPressMsg{Code: 'u', Mod: tea.ModCtrl})
 		if got := cleared.(model); got.input.Value() != "" || len(got.filtered) != 4 {
 			t.Fatalf("Ctrl-u left %q with %d rows", got.input.Value(), len(got.filtered))
 		}
@@ -404,19 +404,19 @@ func TestWheelOverPreviewScrollsPreviewNotList(t *testing.T) {
 	}
 	m.previewEntry, m.previewContent = "api", strings.Join(lines, "\n")
 	wheel := func(m model, x int, button tea.MouseButton) model {
-		next, _ := m.handleMouse(tea.MouseMsg{X: x, Y: m.listStartRow() + 2, Button: button, Action: tea.MouseActionPress})
+		next, _ := m.handleMouse(tea.MouseWheelMsg{X: x, Y: m.listStartRow() + 2, Button: button})
 		return next.(model)
 	}
 	over := m.listWidth() + 5
-	down := wheel(m, over, tea.MouseButtonWheelDown)
+	down := wheel(m, over, tea.MouseWheelDown)
 	if down.cursor != m.cursor || down.previewOffset != previewWheelLines {
 		t.Fatalf("wheel over preview: cursor %d→%d, offset %d", m.cursor, down.cursor, down.previewOffset)
 	}
-	if up := wheel(down, over, tea.MouseButtonWheelUp); up.cursor != m.cursor || up.previewOffset != 0 {
+	if up := wheel(down, over, tea.MouseWheelUp); up.cursor != m.cursor || up.previewOffset != 0 {
 		t.Fatalf("wheel up over preview: cursor %d, offset %d", up.cursor, up.previewOffset)
 	}
 	// Over the list the wheel still moves the cursor and leaves the preview alone.
-	if list := wheel(m, 4, tea.MouseButtonWheelDown); list.cursor != m.cursor+1 || list.previewOffset != 0 {
+	if list := wheel(m, 4, tea.MouseWheelDown); list.cursor != m.cursor+1 || list.previewOffset != 0 {
 		t.Fatalf("wheel over list: cursor %d, offset %d", list.cursor, list.previewOffset)
 	}
 }
@@ -493,7 +493,7 @@ func TestTableColumnsOnlyForWideLists(t *testing.T) {
 	if got, want := m.tableLayout().other, (tableColumns{cells: [4]int{20, 5}}); got != want {
 		t.Errorf("wide list columns = %+v, want %+v", got, want)
 	}
-	if row := m.renderEntry(0, false); !strings.HasPrefix(row, "  foo                 main*") {
+	if row := stripANSIForPTY(m.renderEntry(0, false)); !strings.HasPrefix(row, "  foo                 main*") {
 		t.Errorf("wide list row = %q, want aligned branch", row)
 	}
 	for _, width := range []int{50, 100} { // narrow terminal; list beside the preview
@@ -501,7 +501,7 @@ func TestTableColumnsOnlyForWideLists(t *testing.T) {
 		if got := m.tableLayout(); got != (tableLayout{}) {
 			t.Errorf("width %d: columns = %+v, want compact layout", width, got)
 		}
-		if row := m.renderEntry(0, false); !strings.HasPrefix(row, "  foo main*") {
+		if row := stripANSIForPTY(m.renderEntry(0, false)); !strings.HasPrefix(row, "  foo main*") {
 			t.Errorf("width %d: row = %q, want compact layout", width, row)
 		}
 	}

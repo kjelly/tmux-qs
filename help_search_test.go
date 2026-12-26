@@ -8,11 +8,11 @@ import (
 	"strings"
 	"testing"
 
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 )
 
-func runeKey(s string) tea.KeyMsg { return tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune(s)} }
+func runeKey(s string) tea.KeyPressMsg { return tea.KeyPressMsg{Code: []rune(s)[0], Text: s} }
 
 func sendKeys(t *testing.T, m model, msgs ...tea.Msg) model {
 	t.Helper()
@@ -48,7 +48,7 @@ func TestHelpFirstScreenCoversBasics(t *testing.T) {
 	for _, size := range [][2]int{{80, 16}, {40, 16}} {
 		t.Run(fmt.Sprintf("%dx%d", size[0], size[1]), func(t *testing.T) {
 			m := sendKeys(t, newHelpModel(t, size[0], size[1], nil), runeKey("?"))
-			view := stripANSIForPTY(m.View())
+			view := stripANSIForPTY(m.View().Content)
 			lines := strings.Split(view, "\n")
 			if len(lines) != size[1] {
 				t.Fatalf("got %d lines, want %d", len(lines), size[1])
@@ -101,19 +101,19 @@ func TestHelpCategorySwitching(t *testing.T) {
 	m := sendKeys(t, newHelpModel(t, 80, 16, nil), runeKey("?"))
 	last := len(helpCategories) - 1
 	for _, step := range []struct {
-		key  tea.KeyMsg
+		key  tea.KeyPressMsg
 		want int
 	}{
-		{tea.KeyMsg{Type: tea.KeyTab}, 1},
-		{tea.KeyMsg{Type: tea.KeyRight}, 2},
+		{tea.KeyPressMsg{Code: tea.KeyTab}, 1},
+		{tea.KeyPressMsg{Code: tea.KeyRight}, 2},
 		{runeKey("]"), 3},
 		{runeKey("["), 2},
-		{tea.KeyMsg{Type: tea.KeyLeft}, 1},
-		{tea.KeyMsg{Type: tea.KeyShiftTab}, 0},
-		{tea.KeyMsg{Type: tea.KeyShiftTab}, last},
-		{tea.KeyMsg{Type: tea.KeyTab}, 0},
+		{tea.KeyPressMsg{Code: tea.KeyLeft}, 1},
+		{tea.KeyPressMsg{Code: tea.KeyTab, Mod: tea.ModShift}, 0},
+		{tea.KeyPressMsg{Code: tea.KeyTab, Mod: tea.ModShift}, last},
+		{tea.KeyPressMsg{Code: tea.KeyTab}, 0},
 	} {
-		m = sendKeys(t, m, tea.KeyMsg{Type: tea.KeyDown}, step.key)
+		m = sendKeys(t, m, tea.KeyPressMsg{Code: tea.KeyDown}, step.key)
 		if m.helpCategory != step.want || m.helpOffset != 0 {
 			t.Fatalf("after %q: category=%d offset=%d, want %d/0", step.key, m.helpCategory, m.helpOffset, step.want)
 		}
@@ -124,7 +124,7 @@ func TestHelpMouseMatchesText(t *testing.T) {
 	for _, width := range []int{80, 40, 30} {
 		m := sendKeys(t, newHelpModel(t, width, 16, nil), runeKey("?"))
 		for i, category := range helpCategories {
-			lines := strings.Split(stripANSIForPTY(m.View()), "\n")
+			lines := strings.Split(stripANSIForPTY(m.View().Content), "\n")
 			found := false
 			for row := 1; row <= m.helpTabRows(); row++ {
 				x := strings.Index(lines[row], category.name)
@@ -159,8 +159,8 @@ func TestHelpSearch(t *testing.T) {
 	m := newHelpModel(t, 80, 16, nil)
 	m.input.SetValue("query")
 	m = sendKeys(t, m, runeKey("?"), runeKey("/"), runeKey("REMOTE"),
-		tea.KeyMsg{Type: tea.KeySpace, Runes: []rune{' '}}, runeKey("browser"))
-	view := stripANSIForPTY(m.View())
+		tea.KeyPressMsg{Code: tea.KeySpace, Text: " "}, runeKey("browser"))
+	view := stripANSIForPTY(m.View().Content)
 	if !strings.Contains(view, "Search: REMOTE browser") || !strings.Contains(view, "Git:") ||
 		!strings.Contains(view, "Alt-o") || strings.Contains(view, "Agent:") {
 		t.Fatalf("search should show only the Git match:\n%s", view)
@@ -171,21 +171,21 @@ func TestHelpSearch(t *testing.T) {
 	if m.mode != modeHelp || m.helpQuery() != "REMOTE browser?j" {
 		t.Fatalf("mode=%v query=%q", m.mode, m.helpQuery())
 	}
-	if view := m.View(); !strings.Contains(view, "No help matches") {
+	if view := m.View().Content; !strings.Contains(view, "No help matches") {
 		t.Fatalf("missing empty result:\n%s", view)
 	}
-	m = sendKeys(t, m, tea.KeyMsg{Type: tea.KeyBackspace}, tea.KeyMsg{Type: tea.KeyBackspace})
+	m = sendKeys(t, m, tea.KeyPressMsg{Code: tea.KeyBackspace}, tea.KeyPressMsg{Code: tea.KeyBackspace})
 
 	// Enter keeps the results, Esc clears them, the next Esc closes Help.
-	m = sendKeys(t, m, tea.KeyMsg{Type: tea.KeyEnter})
+	m = sendKeys(t, m, tea.KeyPressMsg{Code: tea.KeyEnter})
 	if m.helpSearching || m.helpQuery() != "REMOTE browser" {
 		t.Fatalf("Enter: searching=%v query=%q", m.helpSearching, m.helpQuery())
 	}
-	m = sendKeys(t, m, tea.KeyMsg{Type: tea.KeyEsc})
+	m = sendKeys(t, m, tea.KeyPressMsg{Code: tea.KeyEsc})
 	if m.mode != modeHelp || m.helpQuery() != "" || m.helpCategory != helpBasics {
 		t.Fatalf("Esc 1: mode=%v query=%q category=%d", m.mode, m.helpQuery(), m.helpCategory)
 	}
-	m = sendKeys(t, m, tea.KeyMsg{Type: tea.KeyEsc})
+	m = sendKeys(t, m, tea.KeyPressMsg{Code: tea.KeyEsc})
 	if m.mode != modeList || m.input.Value() != "query" {
 		t.Fatalf("Esc 2: mode=%v input=%q", m.mode, m.input.Value())
 	}
@@ -193,7 +193,7 @@ func TestHelpSearch(t *testing.T) {
 	// A new visit starts without the old search; Tab leaves a search.
 	m = sendKeys(t, m, runeKey("?"), runeKey("/"), runeKey("pane"))
 	m.scrollHelp(3)
-	m = sendKeys(t, m, tea.KeyMsg{Type: tea.KeyTab})
+	m = sendKeys(t, m, tea.KeyPressMsg{Code: tea.KeyTab})
 	if m.helpSearching || m.helpQuery() != "" || m.helpOffset != 0 || m.helpCategory != helpAgent {
 		t.Fatalf("Tab: searching=%v query=%q offset=%d category=%d", m.helpSearching, m.helpQuery(), m.helpOffset, m.helpCategory)
 	}
@@ -204,13 +204,13 @@ func TestHelpSearch(t *testing.T) {
 func TestHelpSearchPasteStaysInHelp(t *testing.T) {
 	m := newHelpModel(t, 80, 16, nil)
 	m = sendKeys(t, m, runeKey("?"), runeKey("/"))
-	_, cmd := m.Update(tea.KeyMsg{Type: tea.KeyCtrlV})
+	_, cmd := m.Update(tea.KeyPressMsg{Code: 'v', Mod: tea.ModCtrl})
 	if cmd != nil {
 		t.Fatal("Ctrl-v in Help search started a clipboard read")
 	}
 
 	// A terminal paste arrives as keys and still fills the search.
-	m = sendKeys(t, m, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("remote"), Paste: true})
+	m = sendKeys(t, m, tea.PasteMsg{Content: "remote"})
 	if m.helpQuery() != "remote" || m.input.Value() != "" {
 		t.Fatalf("query=%q input=%q", m.helpQuery(), m.input.Value())
 	}
@@ -224,7 +224,7 @@ func TestHelpSmallTerminalsFit(t *testing.T) {
 				if searching {
 					m = sendKeys(t, m, runeKey("/"), runeKey("a long search query"))
 				}
-				lines := strings.Split(stripANSIForPTY(m.View()), "\n")
+				lines := strings.Split(stripANSIForPTY(m.View().Content), "\n")
 				if len(lines) != height {
 					t.Fatalf("%dx%d searching=%v: %d lines", width, height, searching, len(lines))
 				}
@@ -341,7 +341,7 @@ func TestHelpAndHintsFollowKeybindings(t *testing.T) {
 		m.items = []string{"api", "web"}
 		m.sessionPaths = map[string]string{"api": "/tmp", "web": "/tmp"}
 		m.refilter()
-		m = sendKeys(t, m, tea.KeyMsg{Type: tea.KeyCtrlK})
+		m = sendKeys(t, m, tea.KeyPressMsg{Code: 'k', Mod: tea.ModCtrl})
 		if m.errText != "press Ctrl-k again to kill api" {
 			t.Fatalf("kill prompt = %q", m.errText)
 		}
@@ -399,8 +399,8 @@ func TestHelpReadsConfigFileAndReload(t *testing.T) {
 	}
 	m := newModel()
 	m.width, m.height = 80, 16
-	m = sendKeys(t, m, runeKey("?"), tea.KeyMsg{Type: tea.KeyTab})
-	if view := m.View(); !strings.Contains(view, "Ctrl-1") || strings.Contains(view, "Ctrl-w") {
+	m = sendKeys(t, m, runeKey("?"), tea.KeyPressMsg{Code: tea.KeyTab})
+	if view := m.View().Content; !strings.Contains(view, "Ctrl-1") || strings.Contains(view, "Ctrl-w") {
 		t.Fatalf("Help ignores the config file:\n%s", view)
 	}
 
@@ -411,7 +411,7 @@ func TestHelpReadsConfigFileAndReload(t *testing.T) {
 	cfg := m.resolvedCfg
 	cfg.Keybindings = map[string][]string{"waiting": {"alt+w"}}
 	m = sendKeys(t, m, configReloadMsg{cfg: cfg, mtime: info.ModTime()})
-	if view := m.View(); m.mode != modeHelp || !strings.Contains(view, "Alt-w") || strings.Contains(view, "Ctrl-1") {
+	if view := m.View().Content; m.mode != modeHelp || !strings.Contains(view, "Alt-w") || strings.Contains(view, "Ctrl-1") {
 		t.Fatalf("open Help ignores the reload:\n%s", view)
 	}
 }

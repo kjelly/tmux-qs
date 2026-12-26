@@ -7,7 +7,7 @@ import (
 	"strings"
 	"unicode"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 	"github.com/junegunn/fzf/src/algo"
 	"github.com/junegunn/fzf/src/util"
 )
@@ -251,13 +251,19 @@ func (q fuzzyQuery) sessionBonus(rawItem string, engine *fuzzyEngine) int {
 	return 0
 }
 
-// applySearchInput forwards a key or paste message to the search textinput,
-// treating KeySpace consistently even when Runes is empty, and refilters if
-// the query changed.
-func (m *model) applySearchInput(msg tea.KeyMsg) tea.Cmd {
-	if msg.Type == tea.KeySpace && len(msg.Runes) == 0 {
-		msg.Runes = []rune{' '}
+// keyName keeps the existing keymap spelling for Space and Ctrl-Space.
+func keyName(msg tea.KeyPressMsg) string {
+	switch name := msg.String(); name {
+	case "space":
+		return " "
+	case "ctrl+space":
+		return "ctrl+@"
+	default:
+		return name
 	}
+}
+
+func (m *model) applySearchInput(msg tea.KeyPressMsg) tea.Cmd {
 	var cmd tea.Cmd
 	before := m.input.Value()
 	m.input, cmd = m.input.Update(msg)
@@ -274,11 +280,8 @@ func (m *model) applySearchInput(msg tea.KeyMsg) tea.Cmd {
 // Space inserts a literal space for multi-word fuzzy AND queries instead of
 // opening snippets or toggling marks, while Esc exits search-edit mode and
 // preserves the query, filtered results, cursor, and preview.
-func (m model) handleSearchEditKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
-	if msg.Paste {
-		return m, m.applySearchInput(msg)
-	}
-	switch msg.String() {
+func (m model) handleSearchEditKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
+	switch keyName(msg) {
 	case "ctrl+c":
 		return m, tea.Quit
 	case "esc":
@@ -356,7 +359,7 @@ func (m model) killAgainPrompt(target string) string {
 // list. The huge switch is intentional — keeping all keybindings in
 // one place makes it easy to audit the keymap and to keep helpCategories
 // in help.go in sync.
-func (m model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
+func (m model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	if m.mode == modeHelp {
 		return m.handleHelpKey(msg)
 	}
@@ -376,7 +379,7 @@ func (m model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		if m.cursor >= 0 && m.cursor < len(m.filtered) {
 			idx = m.filtered[m.cursor]
 		}
-		switch msg.String() {
+		switch keyName(msg) {
 		case "enter":
 			if len(m.filtered) == 0 || idx < 0 {
 				return m, nil
@@ -411,12 +414,9 @@ func (m model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	if m.mode == modeList && m.searchEdit && !m.inListConfirmation() {
 		return m.handleSearchEditKey(msg)
 	}
-	if m.mode == modeList && m.vimMode == vimInsert && msg.Paste && !m.inListConfirmation() {
-		return m, m.applySearchInput(msg)
-	}
 	if m.mode == modeList && m.src == srcLoopSessions {
-		key := m.remapKey(msg.String())
-		if m.vimMode == vimNormal && msg.String() == "d" {
+		key := m.remapKey(keyName(msg))
+		if m.vimMode == vimNormal && keyName(msg) == "d" {
 			key = "d"
 		}
 		if next, cmd, handled := m.handleLoopKey(key); handled {
@@ -424,8 +424,8 @@ func (m model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		}
 	}
 	if m.mode == modeList && m.src == srcCleanup {
-		key := m.remapKey(msg.String())
-		if m.vimMode == vimNormal && msg.String() == "d" {
+		key := m.remapKey(keyName(msg))
+		if m.vimMode == vimNormal && keyName(msg) == "d" {
 			key = "d"
 		}
 		if next, cmd, handled := m.handleCleanupKey(key); handled {
@@ -443,7 +443,7 @@ func (m model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	// Translate the pressed key through the configurable keymap so the
 	// switch below can keep dispatching on canonical keys. With no
 	// [keybindings] overrides this is the identity.
-	switch m.remapKey(msg.String()) {
+	switch m.remapKey(keyName(msg)) {
 	case "alt+/", "ctrl+_":
 		if m.mode == modeList {
 			m.searchEdit = true
@@ -852,7 +852,7 @@ func (m model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return m.copySelectedPath()
 
 	case "ctrl+@":
-		// Ctrl-Space (which Bubble Tea reports as "ctrl+@") toggles
+		// Ctrl-Space toggles
 		// a per-pane detail panel for the cursor row.
 		if m.mode == modeList {
 			m.showDetail = !m.showDetail
@@ -866,10 +866,11 @@ func (m model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 
 // handleMouse translates a mouse click into a cursor move. We support
 // left-click in the list area to jump the cursor to the clicked row.
-// Scroll-wheel events (encoded as MouseButtonWheelUp/...) are mapped
+// Scroll-wheel events are mapped
 // to up/down moves. Middle-click is ignored (terminal compatibility
 // — many terminals send middle-click as paste).
-func (m model) handleMouse(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
+func (m model) handleMouse(event tea.MouseMsg) (tea.Model, tea.Cmd) {
+	msg := event.Mouse()
 	if m.mode == modeHelp {
 		return m.handleHelpMouse(msg)
 	}
@@ -885,14 +886,14 @@ func (m model) handleMouse(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 		}
 		if len(m.loopCleanup.targets) > 0 {
 			switch msg.Button {
-			case tea.MouseButtonWheelUp:
+			case tea.MouseWheelUp:
 				m.scrollLoopConfirmation(-1)
-			case tea.MouseButtonWheelDown:
+			case tea.MouseWheelDown:
 				m.scrollLoopConfirmation(1)
 			}
 			return m, nil
 		}
-		if msg.Button == tea.MouseButtonLeft && msg.Action == tea.MouseActionPress && msg.Y == m.listStartRow()-1 {
+		if msg.Button == tea.MouseLeft && msg.Y == m.listStartRow()-1 {
 			for _, label := range []string{"[Mark]", "[Mark visible]", "[Clean]", "[Refresh]"} {
 				x := strings.Index(loopSessionsHeader, label)
 				if msg.X < x || msg.X >= x+len(label) {
@@ -920,14 +921,14 @@ func (m model) handleMouse(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 		}
 		if len(m.cleanup.targets) > 0 {
 			switch msg.Button {
-			case tea.MouseButtonWheelUp:
+			case tea.MouseWheelUp:
 				m.scrollCleanupConfirmation(-1)
-			case tea.MouseButtonWheelDown:
+			case tea.MouseWheelDown:
 				m.scrollCleanupConfirmation(1)
 			}
 			return m, nil
 		}
-		if msg.Button == tea.MouseButtonLeft && msg.Action == tea.MouseActionPress && msg.Y == m.listStartRow()-1 {
+		if msg.Button == tea.MouseLeft && msg.Y == m.listStartRow()-1 {
 			for _, label := range []string{"[Mark]", "[Mark visible]", "[Clean]", "[Refresh]"} {
 				x := strings.Index(cleanupSessionsHeader, label)
 				if msg.X < x || msg.X >= x+len(label) {
@@ -953,75 +954,74 @@ func (m model) handleMouse(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 	// user expects; everywhere else it moves the list cursor.
 	overPreview := m.mode == modeList && m.wideLayout() && msg.X >= m.listWidth() && msg.Y >= m.listStartRow()
 	switch msg.Button {
-	case tea.MouseButtonWheelUp:
+	case tea.MouseWheelUp:
 		if overPreview {
 			m.scrollPreview(-previewWheelLines)
 		} else {
 			m.move(-1)
 		}
-	case tea.MouseButtonWheelDown:
+	case tea.MouseWheelDown:
 		if overPreview {
 			m.scrollPreview(previewWheelLines)
 		} else {
 			m.move(1)
 		}
-	case tea.MouseButtonLeft:
-		if msg.Action == tea.MouseActionPress {
-			// The source tabs occupy the line immediately below the
-			// prompt. A tab click reloads that source; Waiting is a
-			// snapshot backed by the watcher and therefore uses its
-			// dedicated in-memory transition.
-			if m.mode == modeList && msg.Y >= m.inputPad+1 && msg.Y < m.inputPad+1+m.sourceTabRowCount() {
-				if src, ok := m.sourceTabAtPosition(msg.X, msg.Y-m.inputPad-1); ok {
-					return m.activateSource(src)
+	case tea.MouseLeft:
+
+		// The source tabs occupy the line immediately below the
+		// prompt. A tab click reloads that source; Waiting is a
+		// snapshot backed by the watcher and therefore uses its
+		// dedicated in-memory transition.
+		if m.mode == modeList && msg.Y >= m.inputPad+1 && msg.Y < m.inputPad+1+m.sourceTabRowCount() {
+			if src, ok := m.sourceTabAtPosition(msg.X, msg.Y-m.inputPad-1); ok {
+				return m.activateSource(src)
+			}
+			return m, nil
+		}
+		if m.mode == modeSnippetSelect {
+			active := m.activeSnippetCategory()
+			catRows := snippetCategoryRowCount(active, m.width)
+			if msg.Y >= m.inputPad+1 && msg.Y < m.inputPad+1+catRows {
+				if cat, ok := snippetCategoryAtPosition(msg.X, msg.Y-m.inputPad-1, active, m.width); ok {
+					m.setSnippetCategory(cat)
 				}
 				return m, nil
 			}
-			if m.mode == modeSnippetSelect {
-				active := m.activeSnippetCategory()
-				catRows := snippetCategoryRowCount(active, m.width)
-				if msg.Y >= m.inputPad+1 && msg.Y < m.inputPad+1+catRows {
-					if cat, ok := snippetCategoryAtPosition(msg.X, msg.Y-m.inputPad-1, active, m.width); ok {
-						m.setSnippetCategory(cat)
+			if m.hasSnippetTargetSwitch() {
+				targetStartY := m.inputPad + 1 + catRows
+				targetRows := m.snippetTargetRowCount()
+				if msg.Y >= targetStartY && msg.Y < targetStartY+targetRows {
+					if kind, ok := snippetTargetAtPosition(msg.X, msg.Y-targetStartY, m.snippetCurrentOpt, m.snippetSelectedOpt, m.snippetTargetKind, m.width); ok {
+						return m.switchSnippetTarget(kind)
 					}
 					return m, nil
 				}
-				if m.hasSnippetTargetSwitch() {
-					targetStartY := m.inputPad + 1 + catRows
-					targetRows := m.snippetTargetRowCount()
-					if msg.Y >= targetStartY && msg.Y < targetStartY+targetRows {
-						if kind, ok := snippetTargetAtPosition(msg.X, msg.Y-targetStartY, m.snippetCurrentOpt, m.snippetSelectedOpt, m.snippetTargetKind, m.width); ok {
-							return m.switchSnippetTarget(kind)
-						}
-						return m, nil
-					}
-				}
 			}
-			// Translate the click Y into a visual list row. The shared
-			// layout helper accounts for wrapped source tabs, narrow snippet
-			// previews, and inline pane-detail rows.
-			row := msg.Y - m.listStartRow()
-			if row == -1 {
-				switch m.headerButtonAt(msg.X) {
-				case readOnlyButton:
-					return m.chooseReadOnly()
-				case actionsButton:
-					return m.openActionsMenu()
-				}
+		}
+		// Translate the click Y into a visual list row. The shared
+		// layout helper accounts for wrapped source tabs, narrow snippet
+		// previews, and inline pane-detail rows.
+		row := msg.Y - m.listStartRow()
+		if row == -1 {
+			switch m.headerButtonAt(msg.X) {
+			case readOnlyButton:
+				return m.chooseReadOnly()
+			case actionsButton:
+				return m.openActionsMenu()
 			}
-			// The preview column shows no list rows, so it selects none.
-			if m.wideLayout() && msg.X >= m.listWidth() {
-				return m, nil
+		}
+		// The preview column shows no list rows, so it selects none.
+		if m.wideLayout() && msg.X >= m.listWidth() {
+			return m, nil
+		}
+		if target, ok := m.listRowAt(msg.Y); ok {
+			// The first click selects; a click on the selected row acts
+			// like Enter, so a pointer alone can finish the job.
+			if target == m.cursor && m.clickActivatesRow() {
+				return m.choose()
 			}
-			if target, ok := m.listRowAt(msg.Y); ok {
-				// The first click selects; a click on the selected row acts
-				// like Enter, so a pointer alone can finish the job.
-				if target == m.cursor && m.clickActivatesRow() {
-					return m.choose()
-				}
-				m.cursor = target
-				m.clampScroll()
-			}
+			m.cursor = target
+			m.clampScroll()
 		}
 	}
 	return m, nil
@@ -1049,8 +1049,8 @@ func (m model) handleMouse(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 //
 // Digit keys accumulate into m.vimCount; a non-digit action key
 // consumes the count (default 1) and resets it.
-func (m model) handleVimNormal(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
-	key := msg.String()
+func (m model) handleVimNormal(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
+	key := keyName(msg)
 
 	// Always-allowed: quit and back-navigation keys.
 	if key == "ctrl+c" || key == ":q" {
@@ -1082,7 +1082,7 @@ func (m model) handleVimNormal(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return m, nil
 	}
 
-	// Double-key sequence detection: "dd" and "gg". msg.String()
+	// Double-key sequence detection: "dd" and "gg". keyName(msg)
 	// only ever returns a single key name, so we track the previous
 	// key in m.vimLastKey to detect these vim idioms.
 	if key == "d" && m.vimLastKey == "d" {
@@ -1377,7 +1377,7 @@ var vimNormalOwnKeys = map[string]bool{
 // Used by handleVimNormal's fall-through path: any key without a
 // dedicated normal-mode meaning should behave the same as it does
 // in insert mode.
-func (m model) dispatchAsInsert(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
+func (m model) dispatchAsInsert(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	savedMode := m.vimMode
 	m.vimMode = vimInsert
 	m.vimCount = ""

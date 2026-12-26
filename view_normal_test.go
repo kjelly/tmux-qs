@@ -19,7 +19,7 @@ func TestViewNormalModeRendersSeparator(t *testing.T) {
 	m.height = 24
 	m.input.SetValue("work")
 
-	view := m.View()
+	view := m.View().Content
 	if !strings.Contains(view, "-- NORMAL --") {
 		t.Errorf("expected '-- NORMAL --' in view, got:\n%s", view)
 	}
@@ -43,7 +43,7 @@ func TestViewNormalModeSeparatorComesAfterIndicator(t *testing.T) {
 	m.height = 24
 	m.input.SetValue("work")
 
-	view := m.View()
+	view := m.View().Content
 	// Take only the first line (the input row); later lines
 	// may legitimately contain other characters (e.g. the
 	// dim "│" rendered in the list, the header, etc.).
@@ -75,7 +75,7 @@ func TestViewNormalModeCountPrefixKeepsSeparator(t *testing.T) {
 	m.vimCount = "5"
 	m.input.SetValue("work")
 
-	view := m.View()
+	view := m.View().Content
 	firstLine := strings.SplitN(view, "\n", 2)[0]
 	if !strings.Contains(firstLine, "-- NORMAL 5 --") {
 		t.Errorf("expected '-- NORMAL 5 --' in first line, got:\n%s", firstLine)
@@ -105,7 +105,7 @@ func TestViewNormalModeEmptyInputShowsSeparator(t *testing.T) {
 	// No input set — empty query is the common case immediately
 	// after pressing Esc to enter normal mode.
 
-	view := m.View()
+	view := m.View().Content
 	firstLine := strings.SplitN(view, "\n", 2)[0]
 	if !strings.Contains(firstLine, "-- NORMAL --") {
 		t.Errorf("expected indicator in first line, got:\n%s", firstLine)
@@ -128,7 +128,7 @@ func TestViewInsertModeUnchanged(t *testing.T) {
 	m.height = 24
 	m.input.SetValue("work")
 
-	view := m.View()
+	view := m.View().Content
 	firstLine := strings.SplitN(view, "\n", 2)[0]
 	if strings.Contains(firstLine, "-- NORMAL --") {
 		t.Errorf("insert mode should not render -- NORMAL --, got:\n%s", firstLine)
@@ -151,7 +151,7 @@ func TestViewInsertModeUnchanged(t *testing.T) {
 // TestViewNormalModePreservesInputValue guards against a
 // refactor that accidentally puts the separator BETWEEN
 // characters of the input (e.g. by passing the wrong string
-// to m.input.View()). The input value must appear verbatim
+// to m.input.View().Content). The input value must appear verbatim
 // after the separator.
 func TestViewNormalModePreservesInputValue(t *testing.T) {
 	m := newModel()
@@ -161,7 +161,7 @@ func TestViewNormalModePreservesInputValue(t *testing.T) {
 	m.height = 24
 	m.input.SetValue("alpha beta")
 
-	view := m.View()
+	view := m.View().Content
 	firstLine := strings.SplitN(view, "\n", 2)[0]
 	if !strings.Contains(firstLine, "alpha beta") {
 		t.Errorf("expected 'alpha beta' verbatim in first line, got:\n%s", firstLine)

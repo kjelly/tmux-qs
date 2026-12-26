@@ -11,7 +11,7 @@ import (
 	"time"
 	"unicode"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 )
 
 // waitNotice is one pane-level notification candidate: a pane that newly

@@ -5,8 +5,8 @@ import (
 	"strings"
 	"testing"
 
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 )
 
 // TestHelpToggleEnterAndExit verifies `?` enters help mode and Esc
@@ -17,24 +17,24 @@ func TestHelpToggleEnterAndExit(t *testing.T) {
 	if m.mode == modeHelp {
 		t.Fatal("initial mode should not be help")
 	}
-	updated, _ := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'?'}})
+	updated, _ := m.Update(tea.KeyPressMsg{Code: '?', Text: "?"})
 	m2 := updated.(model)
 	if m2.mode != modeHelp {
 		t.Errorf("after '?', mode should be help, got %d", m2.mode)
 	}
 	// Esc returns to list.
-	updated, _ = m2.Update(tea.KeyMsg{Type: tea.KeyEsc})
+	updated, _ = m2.Update(tea.KeyPressMsg{Code: tea.KeyEsc})
 	m3 := updated.(model)
 	if m3.mode != modeList {
 		t.Errorf("after Esc, mode should be list, got %d", m3.mode)
 	}
 	// Toggle off: '?' from list also exits help if we're already in it.
-	updated, _ = m3.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'?'}})
+	updated, _ = m3.Update(tea.KeyPressMsg{Code: '?', Text: "?"})
 	m4 := updated.(model)
 	if m4.mode != modeHelp {
 		t.Errorf("'?' should re-enter help, got %d", m4.mode)
 	}
-	updated, _ = m4.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'?'}})
+	updated, _ = m4.Update(tea.KeyPressMsg{Code: '?', Text: "?"})
 	m5 := updated.(model)
 	if m5.mode != modeList {
 		t.Errorf("'?' should toggle help off, got %d", m5.mode)
@@ -52,7 +52,7 @@ func TestViewHelpRendersBindings(t *testing.T) {
 	for i := range helpCategories {
 		m.setHelpCategory(i)
 		for {
-			combined.WriteString(m.View())
+			combined.WriteString(m.View().Content)
 			combined.WriteByte('\n')
 			if m.helpOffset >= m.helpMaxOffset() {
 				break
@@ -84,17 +84,15 @@ func TestMouseWheelUpDownMovesCursor(t *testing.T) {
 	m.items = []string{"a", "b", "c", "d"}
 	m.filtered = []int{0, 1, 2, 3}
 	m.cursor = 0
-	updated, _ := m.Update(tea.MouseMsg{
-		Action: tea.MouseActionPress,
-		Button: tea.MouseButtonWheelDown,
+	updated, _ := m.Update(tea.MouseWheelMsg{
+		Button: tea.MouseWheelDown,
 	})
 	m2 := updated.(model)
 	if m2.cursor != 1 {
 		t.Errorf("wheel down should move cursor to 1, got %d", m2.cursor)
 	}
-	updated, _ = m2.Update(tea.MouseMsg{
-		Action: tea.MouseActionPress,
-		Button: tea.MouseButtonWheelUp,
+	updated, _ = m2.Update(tea.MouseWheelMsg{
+		Button: tea.MouseWheelUp,
 	})
 	m3 := updated.(model)
 	if m3.cursor != 0 {
@@ -122,9 +120,8 @@ func TestMouseLeftClickJumpsCursor(t *testing.T) {
 	//   Y=3   first list row (cursor idx 0)
 	//   Y=4   second list row (cursor idx 1)
 	// Clicking Y=4 should move cursor to idx 1.
-	updated, _ := m.Update(tea.MouseMsg{
-		Action: tea.MouseActionPress,
-		Button: tea.MouseButtonLeft,
+	updated, _ := m.Update(tea.MouseClickMsg{
+		Button: tea.MouseLeft,
 		Y:      4,
 	})
 	m2 := updated.(model)
@@ -141,7 +138,7 @@ func TestMouseClickAccountsForNarrowSnippetPreview(t *testing.T) {
 	m.snippetPreview = "one\ntwo\nthree"
 	m.items = []string{"a", "b", "c"}
 	m.filtered = []int{0, 1, 2}
-	updated, _ := m.Update(tea.MouseMsg{Action: tea.MouseActionPress, Button: tea.MouseButtonLeft, Y: m.listStartRow() + 1})
+	updated, _ := m.Update(tea.MouseClickMsg{Button: tea.MouseLeft, Y: m.listStartRow() + 1})
 	if got := updated.(model).cursor; got != 1 {
 		t.Fatalf("narrow snippet second-row click cursor = %d, want 1", got)
 	}
@@ -161,7 +158,7 @@ func TestMouseClickAccountsForInlineDetailRows(t *testing.T) {
 			{session: "a", paneID: "%2", cmd: "codex"},
 		},
 	}
-	updated, _ := m.Update(tea.MouseMsg{Action: tea.MouseActionPress, Button: tea.MouseButtonLeft, Y: m.listStartRow() + 3})
+	updated, _ := m.Update(tea.MouseClickMsg{Button: tea.MouseLeft, Y: m.listStartRow() + 3})
 	if got := updated.(model).cursor; got != 1 {
 		t.Fatalf("row below two detail lines cursor = %d, want 1", got)
 	}
@@ -174,13 +171,13 @@ func TestHelpShortViewportShowsStartEndAndPosition(t *testing.T) {
 	m.height = 16
 	m.inputPad = 4
 
-	updated, _ := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'?'}})
+	updated, _ := m.Update(tea.KeyPressMsg{Code: '?', Text: "?"})
 	m = updated.(model)
 	if m.mode != modeHelp {
 		t.Fatalf("mode = %v, want modeHelp", m.mode)
 	}
 
-	topView := m.View()
+	topView := m.View().Content
 	topLines := strings.Split(topView, "\n")
 	if len(topLines) != 16 {
 		t.Fatalf("top view line count = %d, want 16\n%s", len(topLines), topView)
@@ -198,21 +195,21 @@ func TestHelpShortViewportShowsStartEndAndPosition(t *testing.T) {
 	}
 
 	// Scroll down via Down and PgDn to reach the end.
-	updated, _ = m.Update(tea.KeyMsg{Type: tea.KeyDown})
+	updated, _ = m.Update(tea.KeyPressMsg{Code: tea.KeyDown})
 	m = updated.(model)
 	if m.helpOffset != 1 {
 		t.Fatalf("after Down helpOffset = %d, want 1", m.helpOffset)
 	}
-	updated, _ = m.Update(tea.KeyMsg{Type: tea.KeyPgDown})
+	updated, _ = m.Update(tea.KeyPressMsg{Code: tea.KeyPgDown})
 	m = updated.(model)
 	if m.helpOffset != 1+m.helpViewportHeight() {
 		t.Fatalf("after PgDn helpOffset = %d, want %d", m.helpOffset, 1+m.helpViewportHeight())
 	}
 
 	// Jump to End.
-	updated, _ = m.Update(tea.KeyMsg{Type: tea.KeyEnd})
+	updated, _ = m.Update(tea.KeyPressMsg{Code: tea.KeyEnd})
 	m = updated.(model)
-	endView := m.View()
+	endView := m.View().Content
 	if !strings.Contains(endView, "quit immediately") {
 		t.Errorf("end view should contain tail text, got:\n%s", endView)
 	}
@@ -222,12 +219,12 @@ func TestHelpShortViewportShowsStartEndAndPosition(t *testing.T) {
 
 	// Scroll back with PgUp, Up, and Home.
 	maxOff := m.helpMaxOffset()
-	updated, _ = m.Update(tea.KeyMsg{Type: tea.KeyPgUp})
+	updated, _ = m.Update(tea.KeyPressMsg{Code: tea.KeyPgUp})
 	m = updated.(model)
 	if m.helpOffset != max(0, maxOff-m.helpViewportHeight()) {
 		t.Fatalf("after PgUp helpOffset = %d, want %d", m.helpOffset, max(0, maxOff-m.helpViewportHeight()))
 	}
-	updated, _ = m.Update(tea.KeyMsg{Type: tea.KeyHome})
+	updated, _ = m.Update(tea.KeyPressMsg{Code: tea.KeyHome})
 	m = updated.(model)
 	if m.helpOffset != 0 {
 		t.Fatalf("after Home helpOffset = %d, want 0", m.helpOffset)
@@ -286,7 +283,7 @@ func TestHelpIsolatesKeysAndMouseEvents(t *testing.T) {
 	m.offset = 0
 	m.previewOffset = 3
 
-	updated, _ := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'?'}})
+	updated, _ := m.Update(tea.KeyPressMsg{Code: '?', Text: "?"})
 	m = updated.(model)
 	if m.mode != modeHelp {
 		t.Fatalf("mode = %v, want modeHelp", m.mode)
@@ -294,19 +291,19 @@ func TestHelpIsolatesKeysAndMouseEvents(t *testing.T) {
 
 	// Down twice, Up, PgDn, PgUp, Enter, Space, rune 'x', wheel down/up, click tabs & rows.
 	events := []tea.Msg{
-		tea.KeyMsg{Type: tea.KeyDown},
-		tea.KeyMsg{Type: tea.KeyDown},
-		tea.KeyMsg{Type: tea.KeyUp},
-		tea.KeyMsg{Type: tea.KeyPgDown},
-		tea.KeyMsg{Type: tea.KeyPgUp},
-		tea.KeyMsg{Type: tea.KeyEnter},
-		tea.KeyMsg{Type: tea.KeySpace},
-		tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'x'}},
-		tea.MouseMsg{Action: tea.MouseActionPress, Button: tea.MouseButtonWheelDown},
-		tea.MouseMsg{Action: tea.MouseActionPress, Button: tea.MouseButtonWheelDown},
-		tea.MouseMsg{Action: tea.MouseActionPress, Button: tea.MouseButtonWheelUp},
-		tea.MouseMsg{Action: tea.MouseActionPress, Button: tea.MouseButtonLeft, X: 15, Y: 1},
-		tea.MouseMsg{Action: tea.MouseActionPress, Button: tea.MouseButtonLeft, X: 4, Y: 5},
+		tea.KeyPressMsg{Code: tea.KeyDown},
+		tea.KeyPressMsg{Code: tea.KeyDown},
+		tea.KeyPressMsg{Code: tea.KeyUp},
+		tea.KeyPressMsg{Code: tea.KeyPgDown},
+		tea.KeyPressMsg{Code: tea.KeyPgUp},
+		tea.KeyPressMsg{Code: tea.KeyEnter},
+		tea.KeyPressMsg{Code: tea.KeySpace, Text: " "},
+		tea.KeyPressMsg{Code: 'x', Text: "x"},
+		tea.MouseWheelMsg{Button: tea.MouseWheelDown},
+		tea.MouseWheelMsg{Button: tea.MouseWheelDown},
+		tea.MouseWheelMsg{Button: tea.MouseWheelUp},
+		tea.MouseClickMsg{Button: tea.MouseLeft, X: 15, Y: 1},
+		tea.MouseClickMsg{Button: tea.MouseLeft, X: 4, Y: 5},
 	}
 	for _, ev := range events {
 		updated, cmd := m.Update(ev)
@@ -336,7 +333,7 @@ func TestHelpIsolatesKeysAndMouseEvents(t *testing.T) {
 	}
 
 	// Close with Esc and verify underlying selection stays on "alpha".
-	updated, cmd := m.Update(tea.KeyMsg{Type: tea.KeyEsc})
+	updated, cmd := m.Update(tea.KeyPressMsg{Code: tea.KeyEsc})
 	m = updated.(model)
 	if cmd != nil {
 		t.Errorf("Esc closing Help returned unexpected cmd %v", cmd)
@@ -359,12 +356,12 @@ func TestHelpRestoresPreviousModeAndState(t *testing.T) {
 		m.previewOffset = 2
 		m.input.SetValue("a")
 
-		for _, closeKey := range []tea.KeyMsg{{Type: tea.KeyEsc}, {Type: tea.KeyRunes, Runes: []rune{'?'}}} {
-			u, _ := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'?'}})
+		for _, closeKey := range []tea.KeyPressMsg{{Code: tea.KeyEsc}, {Code: '?', Text: "?"}} {
+			u, _ := m.Update(tea.KeyPressMsg{Code: '?', Text: "?"})
 			m = u.(model)
-			u, _ = m.Update(tea.KeyMsg{Type: tea.KeyDown})
+			u, _ = m.Update(tea.KeyPressMsg{Code: tea.KeyDown})
 			m = u.(model)
-			u, _ = m.Update(tea.KeyMsg{Type: tea.KeyDown})
+			u, _ = m.Update(tea.KeyPressMsg{Code: tea.KeyDown})
 			m = u.(model)
 			u, _ = m.Update(closeKey)
 			m = u.(model)
@@ -392,10 +389,10 @@ func TestHelpRestoresPreviousModeAndState(t *testing.T) {
 		m.offset = 0
 		m.input.SetValue("rev")
 
-		for _, closeKey := range []tea.KeyMsg{{Type: tea.KeyEsc}, {Type: tea.KeyRunes, Runes: []rune{'?'}}} {
-			u, _ := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'?'}})
+		for _, closeKey := range []tea.KeyPressMsg{{Code: tea.KeyEsc}, {Code: '?', Text: "?"}} {
+			u, _ := m.Update(tea.KeyPressMsg{Code: '?', Text: "?"})
 			m = u.(model)
-			u, _ = m.Update(tea.KeyMsg{Type: tea.KeyDown})
+			u, _ = m.Update(tea.KeyPressMsg{Code: tea.KeyDown})
 			m = u.(model)
 			u, _ = m.Update(closeKey)
 			m = u.(model)
@@ -409,7 +406,7 @@ func TestHelpRestoresPreviousModeAndState(t *testing.T) {
 			if m.cursor != 1 || m.input.Value() != "rev" || len(m.items) != 2 {
 				t.Fatalf("close %v: snippet state lost: cursor=%d input=%q items=%v", closeKey, m.cursor, m.input.Value(), m.items)
 			}
-			view := m.View()
+			view := m.View().Content
 			if !strings.Contains(view, "Snippets →") {
 				t.Fatalf("close %v: view should render snippet header, got:\n%s", closeKey, view)
 			}
@@ -431,10 +428,10 @@ func TestHelpRestoresPreviousModeAndState(t *testing.T) {
 		m.offset = 0
 		m.input.SetValue("feat")
 
-		for _, closeKey := range []tea.KeyMsg{{Type: tea.KeyEsc}, {Type: tea.KeyRunes, Runes: []rune{'?'}}} {
-			u, _ := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'?'}})
+		for _, closeKey := range []tea.KeyPressMsg{{Code: tea.KeyEsc}, {Code: '?', Text: "?"}} {
+			u, _ := m.Update(tea.KeyPressMsg{Code: '?', Text: "?"})
 			m = u.(model)
-			u, _ = m.Update(tea.KeyMsg{Type: tea.KeyPgDown})
+			u, _ = m.Update(tea.KeyPressMsg{Code: tea.KeyPgDown})
 			m = u.(model)
 			u, _ = m.Update(closeKey)
 			m = u.(model)
@@ -456,10 +453,10 @@ func TestHelpRestoresPreviousModeAndState(t *testing.T) {
 		m.input.SetValue("a")
 		m.vimMode = vimNormal
 
-		for _, closeKey := range []tea.KeyMsg{{Type: tea.KeyEsc}, {Type: tea.KeyRunes, Runes: []rune{'?'}}} {
-			u, _ := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'?'}})
+		for _, closeKey := range []tea.KeyPressMsg{{Code: tea.KeyEsc}, {Code: '?', Text: "?"}} {
+			u, _ := m.Update(tea.KeyPressMsg{Code: '?', Text: "?"})
 			m = u.(model)
-			u, _ = m.Update(tea.KeyMsg{Type: tea.KeyDown})
+			u, _ = m.Update(tea.KeyPressMsg{Code: tea.KeyDown})
 			m = u.(model)
 			u, cmd := m.Update(closeKey)
 			m = u.(model)
@@ -474,9 +471,9 @@ func TestHelpRestoresPreviousModeAndState(t *testing.T) {
 
 		// Also verify vimInsert does not flip to vimNormal when closing Help with Esc.
 		m.vimMode = vimInsert
-		u, _ := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'?'}})
+		u, _ := m.Update(tea.KeyPressMsg{Code: '?', Text: "?"})
 		m = u.(model)
-		u, cmd := m.Update(tea.KeyMsg{Type: tea.KeyEsc})
+		u, cmd := m.Update(tea.KeyPressMsg{Code: tea.KeyEsc})
 		m = u.(model)
 		if cmd != nil {
 			t.Fatalf("vimInsert Esc closing Help returned unexpected cmd %v", cmd)
@@ -508,7 +505,7 @@ func TestHelpResizeClampsOffset(t *testing.T) {
 
 // 非同步結果在 Help 開啟時必須套用到底層畫面，且不得關閉 Help。
 func TestHelpAppliesAsyncMessagesToUnderlyingMode(t *testing.T) {
-	help := tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'?'}}
+	help := tea.KeyPressMsg{Code: '?', Text: "?"}
 	update := func(m model, msg tea.Msg) model {
 		u, _ := m.Update(msg)
 		return u.(model)

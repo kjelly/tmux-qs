@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 )
 
 func newWaitingTestModel(t *testing.T, width, height int, info waitingInfo) model {
@@ -25,7 +25,7 @@ func newWaitingTestModel(t *testing.T, width, height int, info waitingInfo) mode
 
 func requireViewFits(t *testing.T, m model) string {
 	t.Helper()
-	view := m.View()
+	view := m.View().Content
 	lines := strings.Split(view, "\n")
 	if len(lines) > m.height {
 		t.Fatalf("view has %d lines, height %d:\n%s", len(lines), m.height, view)
@@ -166,7 +166,7 @@ func TestWaitingOverviewShowsStateAgeTargetAndQuestion(t *testing.T) {
 		}
 	}
 	// The detail row belongs to the row above it; the next line is the next pane.
-	next, _ := m.Update(tea.MouseMsg{Action: tea.MouseActionPress, Button: tea.MouseButtonLeft, X: 4, Y: m.listStartRow() + 2})
+	next, _ := m.Update(tea.MouseClickMsg{Button: tea.MouseLeft, X: 4, Y: m.listStartRow() + 2})
 	if got, _ := next.(model).selected(); paneLookupTarget(got) != "%2" {
 		t.Fatalf("click below detail selected %q", got)
 	}
@@ -239,13 +239,13 @@ func TestWaitingActionsReviewAndSnoozeExactPane(t *testing.T) {
 			if !ok {
 				t.Fatal("Waiting Actions menu lacks the item")
 			}
-			click := tea.MouseMsg{X: 4, Y: actionsItemRow(m, idx), Button: tea.MouseButtonLeft, Action: tea.MouseActionPress}
+			click := tea.MouseClickMsg{X: 4, Y: actionsItemRow(m, idx), Button: tea.MouseLeft}
 			// The first click selects the item, the second runs it.
-			next, cmd := m.handleActionsMouse(click)
+			next, cmd := m.handleActionsMouse(click.Mouse())
 			if cmd != nil || next.(model).actionsMenu.cursor != idx {
 				t.Fatal("first click should only select the item")
 			}
-			next, cmd = next.(model).handleActionsMouse(click)
+			next, cmd = next.(model).handleActionsMouse(click.Mouse())
 			if cmd == nil {
 				t.Fatal("click did not start the action")
 			}

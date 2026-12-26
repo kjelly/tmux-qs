@@ -12,7 +12,7 @@ import (
 	"strings"
 	"time"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 )
 
 const cleanupPaneFormat = "#{session_name}\t#{session_id}\t#{session_created}\t#{session_activity}\t#{pid}\t#{session_attached}\t#{socket_path}\t#{session_path}\t#{pane_dead}\t#{pane_current_command}\t#{pane_title}\t#{@tmux_qs}"

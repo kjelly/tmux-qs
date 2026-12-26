@@ -6,10 +6,10 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
+	tea "charm.land/bubbletea/v2"
 )
 
 // ─── 終端機主題偵測 ───────────────────────────────────────────────────────────
@@ -21,6 +21,8 @@ import (
 //  2. tmux 內：目前 client 的強制標記優先，否則精確比對 client_width
 //     與全域 @eink-widths，並持續追蹤。
 //  3. 其他環境或 tmux 查詢失敗：使用深色主題。
+
+var darkBackground atomic.Bool
 
 const defaultEinkWidths = "165,167"
 
@@ -127,17 +129,17 @@ func initTheme() (watch bool) {
 	einkActive.Store(false)
 	switch os.Getenv("TMUX_QS_THEME") {
 	case "light":
-		lipgloss.SetHasDarkBackground(false)
+		darkBackground.Store(false)
 	case "dark":
-		lipgloss.SetHasDarkBackground(true)
+		darkBackground.Store(true)
 	default:
 		if os.Getenv("TMUX") != "" {
 			dark, _ := tmuxHasDarkBackground()
-			lipgloss.SetHasDarkBackground(dark)
+			darkBackground.Store(dark)
 			einkActive.Store(!dark)
 			return true
 		}
-		lipgloss.SetHasDarkBackground(true)
+		darkBackground.Store(true)
 	}
 	return false
 }
@@ -182,10 +184,10 @@ func checkThemeNow() tea.Cmd {
 
 // applyTheme 套用偵測結果；主題確實變了才需要整頁重繪。
 func applyTheme(msg msgThemeChecked) (changed bool) {
-	if !msg.ok || msg.dark == lipgloss.HasDarkBackground() {
+	if !msg.ok || msg.dark == darkBackground.Load() {
 		return false
 	}
-	lipgloss.SetHasDarkBackground(msg.dark)
+	darkBackground.Store(msg.dark)
 	einkActive.Store(!msg.dark)
 	return true
 }

@@ -3,7 +3,7 @@ package main
 import (
 	"testing"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 )
 
 func TestTabTogglesSessionAndWindowModes(t *testing.T) {
@@ -11,7 +11,7 @@ func TestTabTogglesSessionAndWindowModes(t *testing.T) {
 	m.src = srcDefault
 	m.input.SetValue("keep no query")
 
-	next, cmd := m.handleKey(tea.KeyMsg{Type: tea.KeyTab})
+	next, cmd := m.handleKey(tea.KeyPressMsg{Code: tea.KeyTab})
 	m = next.(model)
 	if m.src != srcPanes || !m.loading || cmd == nil {
 		t.Fatalf("Tab from session mode = src=%v loading=%v cmd=%v; want window mode reload", m.src, m.loading, cmd)
@@ -20,7 +20,7 @@ func TestTabTogglesSessionAndWindowModes(t *testing.T) {
 		t.Fatalf("mode switch should clear filter, got %q", m.input.Value())
 	}
 
-	next, cmd = m.handleKey(tea.KeyMsg{Type: tea.KeyTab})
+	next, cmd = m.handleKey(tea.KeyPressMsg{Code: tea.KeyTab})
 	m = next.(model)
 	if m.src != srcDefault || !m.loading || cmd == nil {
 		t.Fatalf("Tab from window mode = src=%v loading=%v cmd=%v; want session mode reload", m.src, m.loading, cmd)
@@ -36,7 +36,7 @@ func TestTabMovesInTransientPickers(t *testing.T) {
 		m.items = []string{"one", "two"}
 		m.refilterFromTop()
 
-		next, _ := m.handleKey(tea.KeyMsg{Type: tea.KeyTab})
+		next, _ := m.handleKey(tea.KeyPressMsg{Code: tea.KeyTab})
 		if got := next.(model); got.cursor != 1 || got.src != srcDefault || got.mode != mode {
 			t.Fatalf("Tab in picker mode %v should move the cursor, got cursor=%d src=%v mode=%v", mode, got.cursor, got.src, got.mode)
 		}
