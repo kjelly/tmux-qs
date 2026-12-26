@@ -69,6 +69,11 @@ escape sequence（`ESC ] 52 ; c ; <base64-encoded-text> BEL`）直接寫到 term
 - **路徑提示**在 session 名稱與資料夾名稱不同時顯示，格式為 `上層/資料夾`。
   例如 `foo` 使用 `~/work/foo`、`demo` 使用 `~/personal/foo`，只有 `demo` 會標示 `personal/foo`。
   可在 `[naming]` 設定 `show_path_when_duplicate = false` 關閉。
+- **終端標題**：session 列在其他標示之後以 `「…」` 顯示該 session 目前 window 中作用中 pane 的終端標題，
+  例如 Agent 設定的任務描述。只在其他欄位排完後還有 12 欄以上時顯示，過長以 `…` 截斷。
+  標題是路徑（shell 預設）、主機名稱（tmux 預設）、前景指令或 session 名稱時不顯示；
+  開頭的狀態符號（如 Agent 的 spinner）會去掉。標題不納入搜尋。
+  可在 `[ui]` 設定 `session_title = false` 關閉。
 - **寬畫面（≥ 80 欄）**右側另顯示選取項目的路徑、Git 分支與 window／pane 數，下方是預覽。
 - **窄畫面**採單欄顯示，空間足夠時在分支後列出 window／pane 數。
 - **沒有結果**：清單會提示用 `Ctrl-u` 清除搜尋，並在工作區來源提示用 `Alt-m` 建立工作區。

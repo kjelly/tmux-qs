@@ -393,15 +393,24 @@ func (m model) emptyListLines() []string {
 	return lines
 }
 
+// sessionTitleMinWidth is the least room a session's terminal title gets.
+// Below it the clipped text says too little to be worth the columns.
+const sessionTitleMinWidth = 12
+
 // layoutRow keeps the tail (state and age) at the right edge. The name
-// and Git branch share the remaining space before optional details.
-func layoutRow(name, branch, dirtyMark string, details []string, tail string, width int) string {
+// and Git branch share the remaining space before optional details. The
+// terminal title comes last and only takes room nothing else claimed; title
+// renders it for the columns it is given.
+func layoutRow(name, branch, dirtyMark string, details []string, title func(width int) string, tail string, width int) string {
 	if width <= 0 {
 		parts := []string{name}
 		if branch != "" {
 			parts = append(parts, branch+dirtyMark)
 		}
 		parts = append(parts, details...)
+		if title != nil {
+			parts = append(parts, title(0))
+		}
 		if tail != "" {
 			parts = append(parts, tail)
 		}
@@ -430,6 +439,11 @@ func layoutRow(name, branch, dirtyMark string, details []string, tail string, wi
 			break
 		}
 		line += " " + fitLine(detail, left)
+	}
+	if title != nil {
+		if left := room - lipgloss.Width(line) - 1; left >= sessionTitleMinWidth {
+			line += " " + title(left)
+		}
 	}
 	if tail == "" {
 		return line
@@ -597,16 +611,17 @@ type tableCell struct {
 
 // layoutTableRow lays a workspace row out in the columns of cols: name,
 // branch, then the details, with the tail (state and age) at the right edge.
-func layoutTableRow(name, branch, dirtyMark string, details []string, tail string, width int, cols tableColumns) string {
-	return layoutTableCells([]tableCell{{text: name}, {text: branch, suffix: dirtyMark}}, details, cols.start(2), tail, width, cols)
+func layoutTableRow(name, branch, dirtyMark string, details []string, title func(width int) string, tail string, width int, cols tableColumns) string {
+	return layoutTableCells([]tableCell{{text: name}, {text: branch, suffix: dirtyMark}}, details, cols.start(2), title, tail, width, cols)
 }
 
 // layoutTableCells puts cells[i] at cols.start(i) and the details from
 // detailStart on, with the tail at the right edge. A cell wider than its
 // column pushes the rest of its row right instead of being cut, so a long
 // path stays readable when the row has room for it. A cell or detail that
-// no longer fits is left out.
-func layoutTableCells(cells []tableCell, details []string, detailStart int, tail string, width int, cols tableColumns) string {
+// no longer fits is left out. As in layoutRow, the terminal title follows the
+// details when room is left for it.
+func layoutTableCells(cells []tableCell, details []string, detailStart int, title func(width int) string, tail string, width int, cols tableColumns) string {
 	room := width
 	if tail != "" {
 		room = max(1, width-lipgloss.Width(tail)-1)
@@ -644,6 +659,20 @@ func layoutTableCells(cells []tableCell, details []string, detailStart int, tail
 		}
 		if !place(start, detail, "", 6) {
 			break
+		}
+	}
+	if title != nil {
+		// With no details the title starts where they would.
+		start := 0
+		if len(details) == 0 {
+			start = detailStart
+		}
+		lead := len(tableGutter)
+		if w := lipgloss.Width(line); w+lead <= start {
+			lead = start - w
+		}
+		if left := room - lipgloss.Width(line) - lead; left >= sessionTitleMinWidth {
+			line += strings.Repeat(" ", lead) + title(left)
 		}
 	}
 	if tail == "" {
