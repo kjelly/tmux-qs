@@ -522,12 +522,23 @@ func (m model) renderEntry(idx int, isCursor bool) string {
 		if branch != "" {
 			details = append([]string{branch + dirtyMark}, details...)
 		}
-		return layoutTableCells(cells, details, 0, m.rowTail(trimmed), m.listWidth(), cols)
+		return layoutTableCells(cells, details, 0, nil, m.rowTail(trimmed), m.listWidth(), cols)
+	}
+	var title func(int) string
+	if si, ok := m.sessionInfo[trimmed]; ok && si.title != "" && m.cfg().UI.ShowSessionTitle() {
+		title = func(width int) string {
+			text := si.title
+			if width > 0 {
+				// The brackets take two columns each.
+				text = fitLine(text, width-4)
+			}
+			return m.styles.dim.Render("「" + text + "」")
+		}
 	}
 	if table {
-		return layoutTableRow(b.String(), branch, dirtyMark, details, m.rowTail(trimmed), m.listWidth(), cols)
+		return layoutTableRow(b.String(), branch, dirtyMark, details, title, m.rowTail(trimmed), m.listWidth(), cols)
 	}
-	return layoutRow(b.String(), branch, dirtyMark, details, m.rowTail(trimmed), m.listWidth())
+	return layoutRow(b.String(), branch, dirtyMark, details, title, m.rowTail(trimmed), m.listWidth())
 }
 
 // rowNamePrefix is the pin, current and mark labels ahead of a row's name.

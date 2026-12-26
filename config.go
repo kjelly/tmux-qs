@@ -84,6 +84,13 @@ func (c ClipboardConfig) ValidatedMaxBytes() int {
 type UIConfig struct {
 	Backend       string `toml:"backend"`
 	FloatingModal bool   `toml:"floating_modal"`
+	// SessionTitle shows the terminal title of each session's active pane
+	// in the session list. A pointer so an omitted value stays on.
+	SessionTitle *bool `toml:"session_title"`
+}
+
+func (u UIConfig) ShowSessionTitle() bool {
+	return u.SessionTitle == nil || *u.SessionTitle
 }
 
 // TagsConfig controls how tags are shown in the session list. Tag filtering
