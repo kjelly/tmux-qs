@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -101,6 +102,8 @@ func shouldUseTmuxClientLastSession(tmuxEnv, popupClient string) bool {
 	return strings.TrimSpace(tmuxEnv) != "" || strings.TrimSpace(popupClient) != ""
 }
 
+var errNoLastWorkspace = errors.New("no previous or other client session: no previous session in a different workspace")
+
 // switchClientToLastSession asks tmux to restore the previous workspace for
 // client. If this client has no previous session in a different workspace,
 // it falls back to the most recently active other client's workspace. An empty
@@ -122,7 +125,7 @@ func switchClientToLastSession(client string) error {
 	if err != nil {
 		return fmt.Errorf("read tmux client history: %w", err)
 	}
-	lastErr := fmt.Errorf("no previous session in a different workspace")
+	var lastErr error
 	if previousSession != "" && !sameSessionWorkspace(currentSession, previousSession) {
 		// Use the inspected target: another switch between the history read
 		// and this command can change what switch-client -l would select.
@@ -134,7 +137,13 @@ func switchClientToLastSession(client string) error {
 	}
 	session, err := lastActiveOtherTmuxClientSession(currentClient)
 	if err != nil {
-		return fmt.Errorf("no previous or other client session: %w", lastErr)
+		return err
+	}
+	if session == "" {
+		if lastErr != nil {
+			return fmt.Errorf("no previous or other client session: %w", lastErr)
+		}
+		return errNoLastWorkspace
 	}
 	if err := tmuxRun(switchClientSessionArgs(currentClient, session)...); err != nil {
 		return fmt.Errorf("switch to recent client session %q: %w", session, err)
@@ -189,10 +198,7 @@ func lastActiveOtherTmuxClientSession(currentClient string) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("list tmux clients: %w", err)
 	}
-	if session := mostRecentOtherClientSession(lines, currentClient); session != "" {
-		return session, nil
-	}
-	return "", fmt.Errorf("no other tmux client session")
+	return mostRecentOtherClientSession(lines, currentClient), nil
 }
 
 type clientSessionActivity struct {

@@ -17,7 +17,7 @@
 - **砍掉 session 可復原**（`Alt-u` 重建剛砍掉的 session，含 layout）
 - Waiting 清單逐 pane 顯示 Agent 狀態；可直接進入目標 pane，並恢復 Codex / Claude 對話
 - 進階 **Resurrect**：保存 window/pane layout、cwd 與執行中程式，並可週期自動存檔
-- 離開時不開 TUI 的 CLI 捷徑（`--last` / `--back` / `--forward`）
+- 快速切換 session 的 CLI 捷徑（`--last` / `--back` / `--forward`）
 
 依賴外部指令：`tmux`（硬依賴）、`zoxide`（可選，用於 `Ctrl-x` / `Alt-r` 來源）、
 `git`（branch 偵測、自動偵測 tag）、`xdg-open`（`Alt-o` 開啟 git remote）。
@@ -87,7 +87,7 @@ bind-key -n M-q run-shell -b 'TMUX_QS_CLIENT=#{q:client_name} TMUX_QS_CALLER_PAN
 # bind-key -n C-q run-shell -b 'TMUX_QS_CLIENT=#{q:client_name} TMUX_QS_CALLER_PANE=#{q:pane_id} TMUX_QS_CALLER_CWD=#{q:pane_current_path} exec tmux-qs --toggle'
 ```
 
-若要從 tmux pane 按一次就切換，把兩行的 `--toggle` 改成 `--last`。
+若要從 tmux pane 按一次就切換，把兩行的 `--toggle` 改成 `--last`。若沒有上一個不同的工作區，且其他 client 也沒有可切換的工作區，會直接開啟 picker 供你選擇 session。
 picker 開啟時使用 [`[keybindings]`](docs/configuration.md#keybindings) 的 `toggle-close` 設定。
 
 如果 terminal 不是 xterm 相容類型，請把 `xterm*` 改成實際的 `$TERM` pattern。

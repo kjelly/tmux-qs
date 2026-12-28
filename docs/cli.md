@@ -10,7 +10,7 @@ Usage: tmux-qs [options] [session-name | %pane-id]
   -l, --list          列出所有作用中的 tmux sessions
   -k, --kill NAME     刪除指定的 tmux session
   --toggle            切換：優先回 previous session，否則跟隨最近活動的其他 client
-  --last              不開 TUI，直接使用相同的 previous／其他 client fallback
+  --last              在 tmux 內切換到上一個或其他 client 的工作區，無可用目標時開啟 picker
   --back              不開 TUI，回到 visit stack 上一個 session
   --forward           不開 TUI，前進到 visit stack 下一個 session
   --eink              建立／連線目前 session 的 -eink grouped session（不決定主題）

@@ -55,7 +55,7 @@ Options:
   --toggle        Open TUI, or if one is already open, close it and switch
                   to the previous or another active client's session.
                   Designed for binding to a single key.
-  --last          Switch to the previous or another client's session (no TUI)
+  --last          In tmux, switch workspaces or open the picker if none is available
   --back          Go back one step in the visit stack (no TUI)
   --forward       Go forward one step in the visit stack (no TUI)
   --snippets      Open the snippet picker for the current session's active pane.
@@ -306,13 +306,14 @@ func main() {
 		// decided to fall through to the normal picker flow
 	}
 
-	// Fast-path: --last, --back, --forward skip the TUI entirely.
+	// Only fall through to the picker when tmux has no alternative workspace.
 	if lastSession {
-		if err := lastSessionSwitch(); err != nil {
+		if err := lastSessionSwitch(); err == nil {
+			return
+		} else if !errors.Is(err, errNoLastWorkspace) {
 			fmt.Fprintln(os.Stderr, err)
 			os.Exit(1)
 		}
-		return
 	}
 	if visitBack {
 		if err := visitStackBack(); err != nil {
@@ -389,7 +390,6 @@ func main() {
 	// fast-path flag and no explicit server/socket override), try to
 	// resume the previous list state. We suppress restore when:
 	//   - any fast-path flag is set (--last/--back/--forward/--toggle)
-	//     — they skip the TUI entirely
 	//   - --all-servers is set — last-view is single-server
 	//   - --server/--socket is set — the user is targeting a different
 	//     server than the one the cache was recorded against
