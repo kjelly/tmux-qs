@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -335,7 +336,7 @@ func TestLastSessionSwitchSkipsEinkPair(t *testing.T) {
 			want := tc.want
 			for range 2 {
 				err := lastSessionSwitch()
-				if (err != nil) != tc.wantErr {
+				if (err != nil) != tc.wantErr || (tc.wantErr && !errors.Is(err, errNoLastWorkspace)) {
 					t.Fatalf("lastSessionSwitch() = %v, wantErr %t", err, tc.wantErr)
 				}
 				lines, err := tmuxRunLines("list-clients", "-F", "#{client_name}\t#{client_session}")

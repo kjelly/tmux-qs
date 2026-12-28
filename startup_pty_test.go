@@ -167,3 +167,28 @@ func TestPTYStartupCachedSession(t *testing.T) {
 		})
 	}
 }
+
+func TestPTYLastWithoutTargetOpensPicker(t *testing.T) {
+	withTestTmuxServer(t)
+	binary := buildTestBinary(t)
+	cmd := "TMUX_QS_CLIENT=#{q:client_name} exec " + shellQuote(binary) + " --last"
+	if err := tmuxRun("bind-key", "-n", "C-q", "run-shell", "-b", cmd); err != nil {
+		t.Fatal(err)
+	}
+	if err := tmuxRun("set-option", "status-left", "ready"); err != nil {
+		t.Fatal(err)
+	}
+	env := append(isolatedPTYEnv(t), "TMUX_TMPDIR="+os.Getenv("TMUX_TMPDIR"))
+	proc := startPTY(t, "tmux", env, 35, 120, "-L", getTmuxServer().value, "attach", "-t", "qs-test-root")
+	waitForPTYOutput(t, proc, 5*time.Second, func(s string) bool {
+		return containsVisible(s, "ready")
+	})
+	writePTY(t, proc, "\x11")
+	out := waitForPTYOutput(t, proc, 10*time.Second, func(s string) bool {
+		return containsVisible(s, "[Sessions]") || containsVisible(s, "returned 1")
+	})
+	if !containsVisible(out, "[Sessions]") {
+		t.Fatal("Ctrl-q returned 1 instead of opening the session picker")
+	}
+	writePTY(t, proc, "\x1b")
+}
