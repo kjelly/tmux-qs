@@ -54,16 +54,16 @@ func executeCommand(cmd string) error {
 	cfg := loadConfig()
 	for _, c := range cfg.Commands {
 		if c.Name == cmd {
-			execCmd := c.Cmd
 			currSess := currentSessionName()
 			if currSess == "" {
 				currSess = "qs"
 			}
-			if strings.Contains(execCmd, "{session}") {
-				execCmd = strings.ReplaceAll(execCmd, "{session}", currSess)
+			if len(c.Argv) > 0 {
+				return launchUserProgram(c, currSess, currentSessionPath())
 			}
-			if strings.Contains(execCmd, "{path}") {
-				execCmd = strings.ReplaceAll(execCmd, "{path}", currentSessionPath())
+			execCmd := c.Cmd
+			if strings.Contains(execCmd, "{session}") || strings.Contains(execCmd, "{path}") {
+				execCmd = substituteShellPlaceholders(execCmd, currSess, currentSessionPath())
 			}
 
 			if os.Getenv("TMUX") == "" {

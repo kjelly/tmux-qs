@@ -810,7 +810,7 @@ func loadCommands() ([]string, error) {
 	}
 	cfg := loadConfig()
 	for _, c := range cfg.Commands {
-		if c.Name != "" && c.Cmd != "" {
+		if c.runnable() {
 			cmds = append(cmds, c.Name)
 		}
 	}

@@ -151,9 +151,20 @@ type ResurrectConfig struct {
 	AutoSaveInterval string   `toml:"auto_save_interval"`
 }
 
+// UserCommandConfig is one [[command]] entry of the Commands source. Cmd is a
+// shell command line run by sh -c without a terminal. Argv starts a program
+// directly, without a shell, where Open says; it wins when both are set.
 type UserCommandConfig struct {
-	Name string `toml:"name"`
-	Cmd  string `toml:"cmd"`
+	Name string   `toml:"name"`
+	Cmd  string   `toml:"cmd"`
+	Argv []string `toml:"argv"`
+	// Open is where an Argv program runs: "window" (default), "split",
+	// "popup" or "background".
+	Open string `toml:"open"`
+	// Cwd is the working directory of an Argv program; default "{path}".
+	Cwd string `toml:"cwd"`
+	// Keep leaves the window, split or popup open after an Argv program exits.
+	Keep bool `toml:"keep"`
 }
 
 // SnippetConfig is one canned snippet that can be inserted into a
@@ -954,6 +965,19 @@ poll_interval  = "5s"
 # [[command]]
 # name = "Git: Pull current session"
 # cmd = "tmux send-keys -t {session} 'git pull' Enter"
+#
+# cmd runs through sh -c without a terminal. {session} and {path} are quoted
+# for the shell, so a path with spaces or shell operators stays one argument.
+#
+# argv starts a program directly, without a shell; each element is one argument
+# and placeholders are inserted as is. It wins when cmd is also set.
+#   open = "window" (default) | "split" | "popup" | "background"
+#   cwd  = working directory, default "{path}"
+#   keep = true leaves the window, split or popup open after the program exits
+# [[command]]
+# name = "tmux-ai: PR loop"
+# argv = ["tmux-ai", "pr-loop"]
+# open = "window"
 `
 
 func writeExampleConfig(path string) error {
