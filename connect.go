@@ -542,8 +542,9 @@ func applyTemplateOn(t TemplateConfig, sessionName, path string, server tmuxServ
 	// Build window layout if defined.
 	if len(t.Windows) > 0 {
 		for i, w := range t.Windows {
-			cmd := strings.ReplaceAll(w.Command, "{session}", sessionName)
-			cmd = strings.ReplaceAll(cmd, "{path}", path)
+			// Typed into the pane's own shell, which need not be POSIX: the
+			// quoting is exact for sh-like shells and best effort elsewhere.
+			cmd := substituteShellPlaceholders(w.Command, sessionName, path)
 			if i == 0 {
 				// First window: rename the default window and send command.
 				if w.Name != "" {
@@ -570,8 +571,7 @@ func applyTemplateOn(t TemplateConfig, sessionName, path string, server tmuxServ
 	}
 	// Execute shell commands.
 	for _, cmd := range t.Commands {
-		cmd = strings.ReplaceAll(cmd, "{session}", sessionName)
-		cmd = strings.ReplaceAll(cmd, "{path}", path)
+		cmd = substituteShellPlaceholders(cmd, sessionName, path)
 		_ = runAction("sh", "-c", cmd)
 	}
 }

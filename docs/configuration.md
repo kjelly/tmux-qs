@@ -115,6 +115,7 @@ event_updates = true # 支援時以 monitor 喚醒；false 僅使用 polling（�
 
 # Optional: templates 自動套用 split / 額外命令
 # {session}、{path} 會被替換為 session 名稱與路徑
+# （值含空白或 shell 特殊字元時會自動加上引號）
 # [[template]]
 # name = "node-template"
 # detect_files = ["package.json"]
@@ -131,6 +132,19 @@ event_updates = true # 支援時以 monitor 喚醒；false 僅使用 polling（�
 # [[command]]
 # name = "Git: Pull current session"
 # cmd = "tmux send-keys -t {session} 'git pull' Enter"
+#
+# cmd 由 sh -c 執行且不接終端。{session}、{path} 會依所在的引號情境自動加上
+# shell 引號，路徑含空白或 shell 運算子時仍是單一參數。
+#
+# argv 不經 shell 直接啟動程式：每個元素是一個參數，佔位符原樣帶入。
+# 同時設定 cmd 與 argv 時以 argv 為準。
+#   open = "window"（預設）| "split" | "popup" | "background"
+#   cwd  = 工作目錄，預設 "{path}"
+#   keep = true 時，程式結束後保留 window／split／popup
+# [[command]]
+# name = "tmux-ai: PR loop"
+# argv = ["tmux-ai", "pr-loop"]
+# open = "window"
 
 # Optional: pane-aware snippets (Space for current session; Ctrl-s for selected target). commands matches the target pane's
 # foreground command; omit it for a snippet available in every pane. The

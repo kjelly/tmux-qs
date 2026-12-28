@@ -102,6 +102,21 @@ poll_interval  = "5s"
 #   "tmux split-window -h -c {path} -t {session}",
 #   "tmux send-keys -t {session}:0.1 'npm run dev' Enter"
 # ]
+
+# Optional: user-defined commands for the Command Palette (Ctrl-o).
+# cmd runs through sh -c without a terminal; {session} and {path} are quoted
+# for the shell. argv starts a program directly, without a shell.
+#   open = "window" (default) | "split" | "popup" | "background"
+#   cwd  = working directory, default "{path}"
+#   keep = true leaves the window, split or popup open after the program exits
+# [[command]]
+# name = "Git: Pull current session"
+# cmd = "tmux send-keys -t {session} 'git pull' Enter"
+#
+# [[command]]
+# name = "tmux-ai: PR loop"
+# argv = ["tmux-ai", "pr-loop"]
+# open = "window"
 [[snippet]]
 name = 'Ctrl-A'
 commands = []

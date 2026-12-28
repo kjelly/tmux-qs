@@ -196,6 +196,13 @@ $XDG_CONFIG_HOME/tmux-qs/pinned.txt
   - `Tmux: Kill Server (Danger)` — `tmux kill-server`；`Enter` 後先顯示確認畫面，預設停在 `[Cancel]`
 - **使用者自定**：在 config 用 `[[command]]` 定義，`{session}` 與 `{path}`
   會在執行時被替換成目前 attached session 的名稱與 cwd
+  - `cmd`：交給 `sh -c` 執行的指令字串，不接終端。佔位符的值會自動加上 shell 引號
+    （已寫在 `'…'` 或 `"…"` 內的佔位符則依該引號跳脫），路徑含空白或 `;`、`$( )` 時不會被拆開或當成指令。
+  - `argv`：不經 shell 直接啟動程式，適合 `tmux-ai`、`lazygit` 這類互動程式。`open` 決定位置：
+    `window`（預設，新 window）、`split`（分割開啟 picker 的 pane）、`popup`、`background`（不接終端，picker 關閉後繼續執行）。
+    `cwd` 預設為 `{path}`。程式結束後 window／split／popup 會關閉；設定 `keep = true` 可保留畫面查看輸出。
+    picker 本身在 popup 內時，`open = "popup"` 直接在該 popup 執行；`keep = true` 時結束後按 `Enter`（手把 A）關閉。
+    直接啟動不會載入 shell 的 rc 檔，程式需在 tmux server 的 `PATH` 上，或寫絕對路徑（支援 `~/`）。
 
 ---
 
